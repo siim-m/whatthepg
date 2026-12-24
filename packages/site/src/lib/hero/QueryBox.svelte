@@ -3,6 +3,7 @@
   interface Props {
     sql: string;
     readonly canRun: boolean;
+    /** Whether there is something to stop. */
     readonly isRunning: boolean;
     readonly onRun: () => void;
     readonly onStop: () => void;
@@ -42,7 +43,8 @@
     if (press.key !== 'Enter' || press.shiftKey || press.isComposing) return;
 
     press.preventDefault();
-    press.currentTarget.form?.requestSubmit();
+
+    if (!press.repeat) press.currentTarget.form?.requestSubmit();
   };
 </script>
 
@@ -51,7 +53,7 @@
   onsubmit={(event) => {
     event.preventDefault();
 
-    if (canRun && !isRunning && sql.trim() !== '') onRun();
+    if (canRun) onRun();
   }}
 >
   <textarea
@@ -69,8 +71,12 @@
     type={isSlow ? 'button' : 'submit'}
     class="rounded-control border-ink bg-ink text-paper enabled:hover:bg-muted disabled:border-quiet disabled:bg-ground disabled:text-dim min-h-12 w-20 shrink-0 border-2 pt-0.5 text-[1.0625rem] font-bold disabled:cursor-default"
     disabled={isRunning ? !isSlow : !canRun}
-    onclick={() => {
-      if (isSlow) onStop();
+    onclick={(event) => {
+      if (!isSlow) return;
+
+      // WARNING: by the end of this click the button is one that submits again.
+      event.preventDefault();
+      onStop();
     }}
   >
     {isSlow ? 'Stop' : 'Run'}

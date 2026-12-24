@@ -66,11 +66,11 @@
       return undefined;
     }
 
-    const draw = (): void => {
-      const now = untrack(() => clock);
-
-      renderer.draw({ x: 0, y: 0, scale: devicePixelRatio }, [now, now]);
-    };
+    const draw = (): void =>
+      renderer.draw(
+        devicePixelRatio,
+        untrack(() => clock)
+      );
 
     let request: number | undefined;
 

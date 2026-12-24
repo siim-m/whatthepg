@@ -54,7 +54,7 @@
       it.
     </p>
   </Prose>
-  <Nearby height={36}><PairMap name="lookup" /></Nearby>
+  <Nearby height={{ phone: 34, tablet: 36, desktop: 36 }}><PairMap name="lookup" /></Nearby>
   <Prose>
     <p>
       This Postgres keeps a log of its way through the code, so comparing the two logs shows where
@@ -64,7 +64,7 @@
   </Prose>
   <Recorded
     name="lookup"
-    height={48}
+    height={{ phone: 59, tablet: 46, desktop: 61 }}
   >
     {#snippet children(pair, atlas)}
       <div class="column-wide">
@@ -94,7 +94,7 @@
   </Prose>
   <Recorded
     name="lookup"
-    height={26}
+    height={{ phone: 42, tablet: 28, desktop: 28 }}
   >
     {#snippet children(pair)}
       <div class="column-wide">

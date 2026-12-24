@@ -41,7 +41,7 @@
   </Prose>
   <Recorded
     name="breeding"
-    height={26}
+    height={{ phone: 52, tablet: 32, desktop: 32 }}
   >
     {#snippet children(pair)}
       <div class="column-wide">

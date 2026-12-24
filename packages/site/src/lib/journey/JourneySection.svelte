@@ -51,7 +51,7 @@
     class="column-wide mt-8 scroll-mt-4"
     bind:this={machine}
   >
-    <Nearby height={52}>
+    <Nearby height={{ phone: 78, tablet: 61, desktop: 52 }}>
       <TimeMachine
         {atlas}
         {run}

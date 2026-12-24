@@ -3,12 +3,12 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import Button from '#lib/controls/Button.svelte';
   import { getLab } from '#lib/data/Lab.svelte.ts';
+  import { watchReader } from '#lib/reading/Reader.ts';
+  import { keepInPlace } from '#lib/reading/ReadersPlace.ts';
   import { Task } from '#lib/run/Task.svelte.ts';
   import * as AddressBar from './AddressBar.ts';
   import CopyLink from './CopyLink.svelte';
-  import { keepInPlace } from './KeepInPlace.ts';
   import { type Preset, presetOf, presets } from './Presets.ts';
-  import { watchReader } from './Reader.ts';
   import Results, { type View } from './Results.svelte';
   import Status from './Status.svelte';
   import * as Trial from './Trial.ts';

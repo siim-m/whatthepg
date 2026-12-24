@@ -5,10 +5,16 @@
   import { cellOf } from './Cell.ts';
   import Problem from './Problem.svelte';
 
-  const { run }: { readonly run: Run } = $props();
+  interface Props {
+    readonly run: Run;
+    /** Whether to show all that was kept, and leave the scrolling to what it is in. */
+    readonly isWhole?: boolean;
+  }
 
-  const maxRows = 50;
-  const maxNotices = 20;
+  const { run, isWhole = false }: Props = $props();
+
+  const maxRows = $derived(isWhole ? Number.POSITIVE_INFINITY : 50);
+  const maxNotices = $derived(isWhole ? Number.POSITIVE_INFINITY : 20);
   const reply = $derived(run.reply);
   const result = $derived(reply.results.at(-1));
 
@@ -68,8 +74,11 @@
 {:else if result !== undefined && result.copied.length > 0}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div
-    class="max-h-96 overflow-auto font-mono text-[0.8125rem] leading-relaxed whitespace-pre"
-    tabindex="0"
+    class={[
+      'font-mono text-[0.8125rem] leading-relaxed whitespace-pre',
+      !isWhole && 'max-h-96 overflow-auto',
+    ]}
+    tabindex={isWhole ? undefined : 0}
   >
     {#each result.copied.slice(0, maxRows) as line, index (index)}
       <div class="min-h-[1lh]">{@render cell(line)}</div>
@@ -81,8 +90,8 @@
 {:else if result !== undefined && result.columns.length > 0}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div
-    class="max-h-96 overflow-auto"
-    tabindex="0"
+    class={[!isWhole && 'max-h-96 overflow-auto']}
+    tabindex={isWhole ? undefined : 0}
   >
     <table class="tabular text-label text-left">
       <thead class="bg-paper text-muted sticky top-0">

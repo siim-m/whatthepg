@@ -43,7 +43,7 @@ enum
 };
 
 /* How much one query may send back or list as plans before it fails. */
-#define MAX_OUTPUT (64 * 1024 * 1024)
+#define MAX_OUTPUT (16 * 1024 * 1024)
 
 typedef struct Output
 {

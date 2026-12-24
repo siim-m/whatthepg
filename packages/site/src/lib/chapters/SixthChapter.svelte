@@ -34,7 +34,7 @@
   </Prose>
   <Recorded
     name="sixth"
-    height={28}
+    height={{ phone: 55, tablet: 33, desktop: 33 }}
   >
     {#snippet children(pair)}
       <div class="column-wide">

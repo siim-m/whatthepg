@@ -1,5 +1,6 @@
 <script lang="ts">
   import { browser } from '$app/env';
+  import { snapshot } from '$app/navigation';
   import { onDestroy } from 'svelte';
   import AboutSection from '#lib/about/AboutSection.svelte';
   import AlreadyChapter from '#lib/chapters/AlreadyChapter.svelte';
@@ -15,8 +16,8 @@
   import { chaptersOf } from '#lib/hero/Chapters.ts';
   import DirectionBoard from '#lib/hero/DirectionBoard.svelte';
   import Hero from '#lib/hero/Hero.svelte';
+  import { followInnerLinks, placeInChapter, returnTo } from '#lib/hero/InnerLinks.ts';
   import JourneySection from '#lib/journey/JourneySection.svelte';
-  import { holdAtTop } from '#lib/playground/HoldAtTop.ts';
   import PlaygroundSection from '#lib/playground/PlaygroundSection.svelte';
 
   const { data } = $props();
@@ -32,21 +33,15 @@
 
   if (browser) onDestroy(lab.dispose);
 
-  const goToHash = (): void => {
-    const target = document.getElementById(location.hash.slice(1));
+  // WARNING: the router remembers how far down the page a reader was, which is another place once its figures are built.
+  snapshot({ id: 'place', capture: placeInChapter, restore: returnTo });
 
-    if (target !== null) holdAtTop(target);
-  };
+  const start = (page: HTMLElement) => {
+    page.dataset['isRunning'] = '';
 
-  // WARNING: the browser gives a reader who reloads or comes back their old place on the page.
-  const arrive = () => {
-    const [visit] = performance.getEntriesByType('navigation');
-
-    if (visit instanceof PerformanceNavigationTiming && visit.type === 'navigate') goToHash();
+    return followInnerLinks();
   };
 </script>
-
-<svelte:window onhashchange={goToHash} />
 
 <svelte:head>
   <title>{title}</title>
@@ -95,7 +90,7 @@
   />
 </svelte:head>
 
-<main {@attach arrive}>
+<main {@attach start}>
   <Hero
     sourceLines={data.summary.sourceLines}
     mapFileBytes={data.mapFileBytes}
@@ -135,7 +130,7 @@
         from there.
       </p>
     </div>
-    <Nearby height={200}><JourneySection /></Nearby>
+    <Nearby height={{ phone: 481, tablet: 330, desktop: 253 }}><JourneySection /></Nearby>
   </section>
 
   <LimitChapter facts={data.summary.limit} />

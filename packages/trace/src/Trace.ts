@@ -213,7 +213,7 @@ export interface Totals {
   readonly calls: number;
 }
 
-/** How much of Postgres a run went through. */
+/** How much of Postgres a run went through. A header's function counts once for each name it is compiled under. */
 export const totals = (atlas: Atlas.Atlas, trace: Trace): Totals => {
   const names = new Set<string>();
   const files = new Set<number>();
@@ -227,7 +227,7 @@ export const totals = (atlas: Atlas.Atlas, trace: Trace): Totals => {
     const file = atlas.index.fileOf[index] ?? 0;
 
     calls += hits;
-    names.add(`${file}:${atlas.index.lines[index]}`);
+    names.add(`${file}:${atlas.index.lines[index]}:${atlas.index.names[index]}`);
     files.add(file);
   }
 

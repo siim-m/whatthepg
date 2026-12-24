@@ -3,7 +3,7 @@
   import * as Format from '#lib/figures/Format.ts';
   import Nearby from '#lib/figures/Nearby.svelte';
   import Prose from '#lib/figures/Prose.svelte';
-  import { holdAtTop } from './HoldAtTop.ts';
+  import { holdAtTop } from '#lib/reading/HoldAtTop.ts';
   import Playground from './Playground.svelte';
   import * as Shared from './Shared.ts';
   import { tables } from './Shop.ts';
@@ -64,7 +64,7 @@
       </p>
     </Prose>
     <Nearby
-      height={40}
+      height={{ phone: 57, tablet: 33, desktop: 30 }}
       isWanted={link !== undefined}
     >
       <Playground
@@ -73,7 +73,10 @@
       />
     </Nearby>
     <Prose>
-      <details>
+      <details
+        id="shop"
+        class="scroll-mt-8"
+      >
         <summary class="font-bold">What is in the shop</summary>
         {#each tables as { name, rows, columns } (name)}
           <h3><code>{name}</code></h3>

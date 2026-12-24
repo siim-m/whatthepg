@@ -1,15 +1,8 @@
 <!-- @component A road sign with the chapters as its exits, which is the page's table of contents. -->
 <script lang="ts">
-  import { holdAtTop } from '#lib/playground/HoldAtTop.ts';
   import type { ChapterLink } from './Chapters.ts';
 
   const { chapters }: { readonly chapters: ReadonlyArray<ChapterLink> } = $props();
-
-  const goTo = (id: string): void => {
-    const chapter = document.querySelector<HTMLElement>(`#${id}`);
-
-    if (chapter !== null) holdAtTop(chapter);
-  };
 </script>
 
 <nav
@@ -19,10 +12,7 @@
   <ol>
     {#each chapters as { id, title } (id)}
       <li>
-        <a
-          href="#{id}"
-          onclick={() => goTo(id)}
-        >
+        <a href="#{id}">
           <svg
             viewBox="0 0 40 48"
             preserveAspectRatio="none"

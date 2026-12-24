@@ -1,6 +1,5 @@
 /** A name to set above its area, on the lowest of the lines where it has room. */
 export interface Label {
-  readonly text: string;
   /** Where the area starts, and a stem comes down from a name on a higher line. */
   readonly x: number;
   /** Where the text starts, which is further left when it would run off the page. */
@@ -31,7 +30,7 @@ export const place = (
 
   for (const { name, x } of areas.toReversed()) {
     const width = widthOf(name);
-    const label = { text: name, x, textX: Math.max(0, Math.min(x, rightEdge - width)), width };
+    const label = { x, textX: Math.max(0, Math.min(x, rightEdge - width)), width };
     let lane = 0;
 
     while (lane <= placed.length && placed.some((other) => isInTheWay(label, lane, other))) {

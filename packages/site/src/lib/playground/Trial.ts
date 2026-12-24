@@ -27,7 +27,7 @@ export interface Trial {
   readonly stops: readonly [a: Stop | undefined, b: Stop | undefined];
 }
 
-class NothingToRun extends Error {}
+const { NothingToRun } = Script;
 
 const sessions = {
   a: { name: 'playground-a', setup: [] },

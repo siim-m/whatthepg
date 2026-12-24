@@ -4,6 +4,7 @@
   import type { MapData } from '#lib/data/AtlasFiles.ts';
   import * as Format from '#lib/figures/Format.ts';
   import type { Run } from '#lib/run/Run.ts';
+  import FunctionList from './FunctionList.svelte';
   import * as Functions from './Functions.ts';
   import * as LineCounts from './LineCounts.ts';
   import * as MapLayout from './MapLayout.ts';
@@ -121,6 +122,9 @@
     y: event.offsetY,
   });
 
+  let isListOpen = $state(false);
+  let lister = $state.raw<HTMLElement>();
+
   const wentThrough = ({ totals }: Run): string =>
     `${Format.count(totals.functions)} functions in ${Format.plural(totals.files, 'file', 'files')}`;
 
@@ -181,11 +185,9 @@
         {/each}
       </div>
     {/if}
-    <button
-      type="button"
-      class={['absolute inset-0', pointed === undefined && 'cursor-default']}
+    <div
+      class={['absolute inset-0', pointed !== undefined && 'cursor-pointer']}
       aria-hidden="true"
-      tabindex="-1"
       onpointermove={(event) => {
         pointer = event.pointerType === 'touch' ? undefined : placeOfEvent(event);
       }}
@@ -193,9 +195,13 @@
       onclick={(event) => {
         const found = pointed ?? functionAt(placeOfEvent(event), fingerReach);
 
-        if (found !== undefined) onOpen?.(found.functionIndex, found.line);
+        if (found === undefined) return;
+
+        // WARNING: the page gives the focus back to what had it, and this map can't have it.
+        lister?.focus({ preventScroll: true });
+        onOpen?.(found.functionIndex, found.line);
       }}
-    ></button>
+    ></div>
     {#if pointed !== undefined && pointer !== undefined}
       <MapTip
         {atlas}
@@ -208,8 +214,28 @@
       />
     {/if}
   </div>
-  <p class="hint">Tap a {runs.length > 1 ? 'colored' : 'blue'} mark to read its function.</p>
+  {#if runs.length > 0}
+    <p class="hint">
+      <span class="tap">Tap a {runs.length > 1 ? 'colored' : 'blue'} mark, or</span>
+      <button
+        bind:this={lister}
+        type="button"
+        class="lister"
+        onclick={() => (isListOpen = true)}
+      >
+        list the functions
+      </button><span class="tap">.</span>
+    </p>
+  {/if}
 </div>
+
+<FunctionList
+  {atlas}
+  {runs}
+  isOpen={isListOpen}
+  onPick={(functionIndex) => onOpen?.(functionIndex, atlas.index.lines[functionIndex] ?? 1)}
+  onClose={() => (isListOpen = false)}
+/>
 
 <style>
   .map {
@@ -240,15 +266,52 @@
   }
 
   .hint {
-    display: none;
     padding-top: 0.5rem;
     color: var(--color-muted);
     font-size: var(--text-label);
   }
 
-  @media (hover: none) {
+  .lister {
+    position: relative;
+    margin-block: -0.75rem;
+    padding-block: 0.75rem;
+    text-decoration: underline;
+    text-decoration-color: var(--color-quiet);
+    text-underline-offset: 0.25em;
+  }
+
+  @media (hover: hover) {
     .hint {
-      display: block;
+      padding: 0;
+    }
+
+    .tap {
+      display: none;
+    }
+
+    .lister {
+      position: absolute;
+      bottom: 0.5rem;
+      left: 0.5rem;
+      min-height: 2.75rem;
+      margin: 0;
+      padding: 0.125rem 1rem 0;
+      border: 2px solid var(--color-ink);
+      border-radius: var(--radius-control);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    .lister::first-letter {
+      text-transform: uppercase;
+    }
+
+    /* It shows itself to the keyboard only; those with a mouse have the marks. */
+    .lister:not(:focus-visible) {
+      clip-path: inset(50%);
+      pointer-events: none;
     }
   }
 </style>

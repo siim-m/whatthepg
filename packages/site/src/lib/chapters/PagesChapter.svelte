@@ -22,7 +22,7 @@
       you have just seen on page 1.
     </p>
   </Prose>
-  <Nearby height={48}>
+  <Nearby height={{ phone: 73, tablet: 79, desktop: 37 }}>
     <div class="column-wide"><PagesFigure /></div>
   </Nearby>
   <Prose>
@@ -40,7 +40,7 @@
   </Prose>
   <Recorded
     name="pages"
-    height={26}
+    height={{ phone: 63, tablet: 42, desktop: 42 }}
   >
     {#snippet children(pair)}
       <div class="column-wide">

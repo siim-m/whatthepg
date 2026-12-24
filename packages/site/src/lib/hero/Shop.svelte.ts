@@ -19,41 +19,33 @@ export class Shop {
 
   hasStartedOver = $state(false);
 
+  /** The script that runs as soon as Postgres is there, or would have if it had come. */
+  waiting = $state<string>();
+
   readonly #lab: Lab;
 
   readonly #onOutcome: (outcome: Outcome | undefined) => void;
 
-  /** Hands every outcome out, or undefined when Postgres gave none. */
+  /** Hands every outcome out, or undefined when Postgres was there and gave none. */
   constructor(lab: Lab, onOutcome: (outcome: Outcome | undefined) => void) {
     this.#lab = lab;
     this.#onOutcome = onOutcome;
   }
 
-  /** Runs a script and records its last statement. */
+  /** Runs a script and records its last statement, once Postgres is there. */
   readonly run = (script: string, { isFresh = false } = {}): void => {
-    this.task.start(async () => {
+    this.waiting = script;
+    this.task.start(async (isStale) => {
       this.hasStartedOver = false;
 
-      if (isFresh && this.mayHaveChanged) await this.#reset();
-
-      const statements = await this.#lab.split(session, script);
-
-      if (statements.length === 0) return;
-
       try {
-        const outcome = await Script.perform(this.#lab, session, statements, true);
+        if (isFresh && this.mayHaveChanged) await this.#reset();
 
-        if (outcome === undefined) return;
+        const statements = await this.#take(script);
 
-        const failedAt = outcome.stoppedAt ?? statements.length - 1;
-        const hasFailed = outcome.run.reply.error !== undefined;
-
-        this.#noteChanges(statements.slice(0, hasFailed ? failedAt : undefined));
-
-        this.#onOutcome({ ...outcome, statements: statements.length });
+        if (!isStale()) await this.#perform(statements);
       } catch (error) {
-        this.#noteChanges(statements.slice(0, -1));
-        this.#onOutcome(undefined);
+        if (this.waiting === undefined) this.#onOutcome(undefined);
 
         throw error;
       }
@@ -66,6 +58,34 @@ export class Shop {
       await this.#reset();
       this.hasStartedOver = true;
     });
+  };
+
+  readonly #take = async (script: string): Promise<ReadonlyArray<Statement>> => {
+    const statements = script.trim() === '' ? [] : await this.#lab.split(session, script);
+
+    this.waiting = undefined;
+
+    if (statements.length === 0) throw new Script.NothingToRun();
+
+    return statements;
+  };
+
+  readonly #perform = async (statements: ReadonlyArray<Statement>): Promise<void> => {
+    try {
+      const outcome = await Script.perform(this.#lab, session, statements, true);
+
+      if (outcome === undefined) return;
+
+      const failedAt = outcome.stoppedAt ?? statements.length - 1;
+      const hasFailed = outcome.run.reply.error !== undefined;
+
+      this.#noteChanges(statements.slice(0, hasFailed ? failedAt : undefined));
+      this.#onOutcome({ ...outcome, statements: statements.length });
+    } catch (error) {
+      this.#noteChanges(statements.slice(0, -1));
+
+      throw error;
+    }
   };
 
   readonly #reset = async (): Promise<void> => {
