@@ -26,13 +26,16 @@ const recordingEnd = '\u001E';
 
 const recordedMark = '\u0001';
 
+// WARNING: Postgres' makefiles refuse to build libpq with coverage counters unless this says they are meant.
 const make = (...words: ReadonlyArray<string>) =>
-  run(['make', `-j${availableParallelism()}`, ...words], { directory: buildRoot });
+  run(['make', `-j${availableParallelism()}`, 'enable_coverage=yes', ...words], {
+    directory: buildRoot,
+  });
 
 const buildNative = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem;
 
-  if (yield* files.exists(`${installRoot}/bin/postgres`)) return;
+  if (yield* files.exists(`${installRoot}/share/extension/pageinspect.control`)) return;
 
   yield* files.makeDirectory(buildRoot, { recursive: true });
   yield* run(

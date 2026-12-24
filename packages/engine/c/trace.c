@@ -18,7 +18,7 @@
 
 #define MAX_DEPTH 8192
 #define EDGE_SLOTS (1 << 16)
-#define EVENT_CAPACITY (6 * 1024 * 1024)
+#define EVENT_CAPACITY (4 * 1024 * 1024)
 #define EVENT_RESERVE (512 * 1024)
 #define MAX_EVENT_WORDS 5
 #define TICK_MASK ((1 << 20) - 1)
@@ -40,6 +40,7 @@ typedef struct Edge
 } Edge;
 
 int			wyq_recording = 0;
+const int	wyq_trace_can_pause = 1;
 uint32_t	wyq_call_limit = 24;
 uint32_t	wyq_region_limit = 24;
 

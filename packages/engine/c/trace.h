@@ -44,6 +44,9 @@ extern void wyq_trace_stop(void);
 extern void wyq_trace_probe(uint32_t kind, const uint32_t *words, uint32_t count);
 extern int	wyq_trace_is_quiet(void);
 
+/* Whether clearing wyq_recording keeps what follows out of the trace. */
+extern const int wyq_trace_can_pause;
+
 /* The driver implements this: called once every million or so function calls. */
 extern void wyq_tick(void);
 

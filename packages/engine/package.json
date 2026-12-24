@@ -3,6 +3,13 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./postgres.mjs": {
+      "types": "./postgres.d.mts",
+      "default": "./dist/postgres.mjs"
+    },
+    "./*": "./src/*.ts"
+  },
   "dependencies": {
     "@effect/platform-node": "catalog:",
     "@wyq/trace": "workspace:*",

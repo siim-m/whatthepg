@@ -1,6 +1,5 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { gunzipSync } from 'node:zlib';
 import * as Atlas from '@wyq/trace/Atlas';
 import * as Explain from '@wyq/trace/Explain';
 import * as Fork from '@wyq/trace/Fork';
@@ -8,11 +7,7 @@ import * as Plan from '@wyq/trace/Plan';
 import * as Probe from '@wyq/trace/Probe';
 import * as Trace from '@wyq/trace/Trace';
 import * as Wire from '@wyq/trace/Wire';
-import * as Schema from 'effect/Schema';
-import { loadModule } from './runtime/LoadModule.ts';
-import * as Postgres from './runtime/Postgres.ts';
-
-const engineRoot = `${import.meta.dirname}/..`;
+import * as NodeServer from './runtime/NodeServer.ts';
 
 const { values: flags, positionals: queries } = parseArgs({
   allowPositionals: true,
@@ -23,41 +18,12 @@ const { values: flags, positionals: queries } = parseArgs({
     plan: { type: 'boolean', default: false },
     forks: { type: 'string', default: '14' },
     warm: { type: 'string', default: '2' },
-    data: { type: 'string', default: `${engineRoot}/.work/wasm/data` },
   },
 });
 
-const directory = function* (from: string, to: string): Generator<Postgres.File> {
-  yield { path: to, mode: 0o700, data: undefined };
+const { atlas, detailOf, sourceOf } = NodeServer.openAtlas();
 
-  for (const entry of readdirSync(from, { withFileTypes: true })) {
-    const [source, path] = [`${from}/${entry.name}`, `${to}/${entry.name}`];
-
-    if (entry.isDirectory()) yield* directory(source, path);
-    else yield { path, mode: 0o600, data: readFileSync(source) };
-  }
-};
-
-const files = function* (): Generator<Postgres.File> {
-  yield* directory(`${engineRoot}/.work/wasm/root/share`, '/pg/share');
-  yield* directory(`${engineRoot}/.work/wasm/root/lib`, '/pg/lib');
-  yield* directory(flags.data, '/pg/data');
-  yield { path: '/pg/bin', mode: 0o700, data: undefined };
-  yield { path: '/pg/bin/postgres', mode: 0o700, data: new Uint8Array() };
-};
-
-const readAtlasFile = (path: string): string =>
-  gunzipSync(readFileSync(`${engineRoot}/dist/wasm/atlas/${path}.gz`)).toString('latin1');
-
-const atlas = Atlas.make(
-  Schema.decodeSync(Schema.fromJsonString(Atlas.Index))(readAtlasFile('index.json'))
-);
-
-const createModule = await loadModule(`${engineRoot}/dist/wasm/postgres.mjs`);
-
-const postgres = await Postgres.boot(createModule, files(), {
-  onLog: (line) => line.trim() !== '' && console.error(line),
-});
+const postgres = await NodeServer.boot();
 
 const run = (sql: string, recorded: boolean) => {
   const result = postgres.run(sql, { recorded });
@@ -79,39 +45,6 @@ const describePlan = (node: Plan.PlanNode, depth = 0): string =>
       ` ${node['Sort Space Type'] ?? ''} ${node['Sort Space Used'] ?? ''} ${node['Heap Fetches'] === undefined ? '' : `heap fetches ${node['Heap Fetches']}`}`,
     ...(node.Plans ?? []).map((child) => describePlan(child, depth + 1)),
   ].join('\n');
-
-const details = new Map<number, Atlas.FileDetail>();
-const sources = new Map<number, ReadonlyArray<string>>();
-
-const detailOf = (functionIndex: number): Atlas.FunctionDetail | undefined => {
-  const file = atlas.index.fileOf[functionIndex] ?? 0;
-  let detail = details.get(file);
-
-  if (detail === undefined) {
-    detail = Schema.decodeSync(Schema.fromJsonString(Atlas.FileDetail))(
-      readAtlasFile(`files/${file}.json`)
-    );
-    details.set(file, detail);
-  }
-
-  return detail.functions.find(
-    (candidate) =>
-      candidate.line === atlas.index.lines[functionIndex] &&
-      candidate.name === atlas.index.names[functionIndex]
-  );
-};
-
-const sourceOf = (functionIndex: number): ReadonlyArray<string> => {
-  const file = atlas.index.fileOf[functionIndex] ?? 0;
-  let source = sources.get(file);
-
-  if (source === undefined) {
-    source = readAtlasFile(`source/${file}.txt`).split('\n');
-    sources.set(file, source);
-  }
-
-  return source;
-};
 
 const show = (value: Explain.Value | undefined): string =>
   value === undefined

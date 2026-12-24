@@ -138,12 +138,13 @@ on_executor_end(QueryDesc *query)
 {
 	int			recording = wyq_recording;
 
-	if (executor_depth == 0 && query->estate != NULL)
+	if (executor_depth == 0 && query->estate != NULL && (!recording || wyq_trace_can_pause))
 	{
 		MemoryContext previous = MemoryContextSwitchTo(query->estate->es_query_cxt);
-		ExplainState *state = NewExplainState();
+		ExplainState *state;
 
 		wyq_recording = 0;
+		state = NewExplainState();
 		state->analyze = query->instrument_options != 0;
 		state->buffers = state->analyze;
 		state->costs = true;

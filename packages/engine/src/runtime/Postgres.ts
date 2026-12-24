@@ -101,6 +101,9 @@ export const settings = {
   log_min_messages: 'fatal',
 };
 
+/** Makes ANALYZE sample the same rows every time; see c/shims.c. */
+export const seed = '19';
+
 const decoder = new TextDecoder();
 
 const makePostgresOwnFiles = (module: Module): void => {
@@ -152,6 +155,7 @@ export const boot = async (
     preRun: [
       ({ ENV }) => {
         ENV['WYQ_SERVE'] = '1';
+        ENV['WYQ_SEED'] = seed;
       },
     ],
   });

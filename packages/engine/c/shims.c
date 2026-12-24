@@ -6,6 +6,8 @@
  * build renames Postgres' calls to the wyq_ functions here instead.
  */
 #include <errno.h>
+#include <stdbool.h>
+#include <stdint.h>
 #include <pwd.h>
 #include <semaphore.h>
 #include <stdio.h>
@@ -230,4 +232,31 @@ int
 wyq_pclose(FILE *stream)
 {
 	return fclose(stream);
+}
+
+/*
+ * The linker sends calls to Postgres' pg_strong_random() here. With WYQ_SEED set
+ * the bytes repeat, so ANALYZE samples the same rows in every build and browser.
+ */
+extern bool __real_pg_strong_random(void *buffer, size_t length);
+
+bool
+__wrap_pg_strong_random(void *buffer, size_t length)
+{
+	static uint64_t state = 0;
+	const char *seed = getenv("WYQ_SEED");
+	unsigned char *bytes = buffer;
+
+	if (seed == NULL)
+		return __real_pg_strong_random(buffer, length);
+	if (state == 0)
+		state = strtoull(seed, NULL, 10) | 1;
+	for (size_t i = 0; i < length; i++)
+	{
+		state ^= state << 13;
+		state ^= state >> 7;
+		state ^= state << 17;
+		bytes[i] = (unsigned char) (state >> 32);
+	}
+	return true;
 }
