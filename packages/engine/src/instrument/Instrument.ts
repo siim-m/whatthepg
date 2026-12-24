@@ -338,6 +338,18 @@ export const instrument = (ir: string, options: Options): Unit => {
       return typeAtAddress.get(address) ?? (target === undefined ? undefined : debug.type(target));
     };
 
+    // WARNING: clang leaves the address of a union's member out, as it is that of the union.
+    const memberOfUnion = (
+      holder: DebugInfo.CType | undefined,
+      assigned: string
+    ): DebugInfo.CType | undefined => {
+      const member = /(?:->|\.)(\w+)$/u.exec(assigned)?.[1];
+
+      return holder?.struct === undefined || holder.isPointer || member === undefined
+        ? undefined
+        : debug.member(holder.struct, member, 0);
+    };
+
     const temporary = (): string => {
       nextValue += 1;
 
@@ -599,7 +611,7 @@ export const instrument = (ir: string, options: Options): Unit => {
 
         if (location === undefined || name === undefined) return;
 
-        const known = typeAt(target);
+        const known = memberOfUnion(typeAt(target), name) ?? typeAt(target);
         // WARNING: C can cast a pointer without a trace here, but not to something that this fits.
         const ctype = known?.bits === storeBits.get(type) ? known : undefined;
         const isFloat = type === 'double' || type === 'float';

@@ -4,12 +4,15 @@ target datalayout = "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-i128:128-f128:64-n32:6
 target triple = "wasm32-unknown-emscripten"
 
 %struct.Header = type { i16, i16, [4 x i32] }
+%union.Token = type { i32 }
 
 $__covrec_C75A9C6D3FEB6215u = comdat any
 
 $__covrec_24C90E62894EBDE0u = comdat any
 
 $__covrec_21A8B38447C752A5u = comdat any
+
+$__covrec_EBB27081C0FEAE53u = comdat any
 
 $__covrec_BCCA2EC2D5D94ADFu = comdat any
 
@@ -19,15 +22,17 @@ $__covrec_4D2957F45EDC634Bu = comdat any
 @last_error = hidden global i32 0, align 4, !dbg !0
 @__profn_advance = private constant [7 x i8] c"advance"
 @__profn_fill = private constant [4 x i8] c"fill"
+@__profn_scan = private constant [4 x i8] c"scan"
 @__profn_guard = private constant [5 x i8] c"guard"
 @__profn_branches.c_double_it = private constant [20 x i8] c"branches.c:double_it"
 @__covrec_C75A9C6D3FEB6215u = linkonce_odr hidden constant <{ i64, i32, i64, i64, [214 x i8] }> <{ i64 -4081778119220174315, i32 214, i64 1103564073666427386, i64 -2346833048993268106, [214 x i8] c"\03\01\01\01\12\01\05\02\09\02\09\02\09F\0D\02\09\1E\09#\05\01\11\02\09\02\09F\15\02\09F\15\02\09\05\09\00\09\02\09\17\01\1B\01\0B\02\10\03\01\00\01\01\01\06\00\0F \05\02\00\06\00\0F\05\00\10\01\83\80\80\80\08\0C\01\03\00\07F\00\0A\01\82\80\80\80\08F\01\02\042F\00\06\00\13 \0D\12\00\06\00\13\14\00\0E\00\13\0D\00\14\01\83\80\80\80\08\0D\01\03\00\10\1A\01\12\00\1B \11F\00\12\00\1B\11\00\1D\00 \11\00!\01\83\80\80\80\08\11\01\03\00\10F\01\09\00\17 \156\00\09\00\17\15\00\19\00\9A\80\80\80\08\15\00\1A\00*6\00-\002\04\05\02\14\00D?\00\17\00:\00\00B\00C \00B\00B\00C\01F\01\0F\00\10" }>, section "__llvm_covfun", comdat, align 8
 @__covrec_24C90E62894EBDE0u = linkonce_odr hidden constant <{ i64, i32, i64, i64, [93 x i8] }> <{ i64 2650665672057470432, i32 93, i64 262463375444412165, i64 -2346833048993268106, [93 x i8] c"\01\01\03\01\05\01\09\01\0D\0D\01*\01\08\02\01\01\06\00\1A \05\02\00\06\00\1A\05\00\1B\01\83\80\80\80\08\05\01\03\00\16\01\01\06\00\19 \09\06\00\06\00\19\09\00\1A\01\83\80\80\80\08\09\01\03\00\10\01\01\06\00\18 \0D\0A\00\06\00\18\0D\00\19\01\83\80\80\80\08\0D\01\03\00\1E" }>, section "__llvm_covfun", comdat, align 8
 @__covrec_21A8B38447C752A5u = linkonce_odr hidden constant <{ i64, i32, i64, i64, [14 x i8] }> <{ i64 2425385780060312229, i32 14, i64 0, i64 -2346833048993268106, [14 x i8] c"\01\01\00\02\01D\01\0B\02\10\02\01\00\01" }>, section "__llvm_covfun", comdat, align 8
-@__covrec_BCCA2EC2D5D94ADFu = linkonce_odr hidden constant <{ i64, i32, i64, i64, [51 x i8] }> <{ i64 -4843007034937226529, i32 51, i64 11262329944, i64 -2346833048993268106, [51 x i8] c"\01\01\01\01\05\07\01S\01\04\02\01\01\06\00  \05\02\00\06\00 \05\00!\01\83\80\80\80\08\05\01\03\00\16\02\00\17\01\82\80\80\80\08\02\01\02\00\0A" }>, section "__llvm_covfun", comdat, align 8
+@__covrec_EBB27081C0FEAE53u = linkonce_odr hidden constant <{ i64, i32, i64, i64, [14 x i8] }> <{ i64 -1462983226350981549, i32 14, i64 0, i64 -2346833048993268106, [14 x i8] c"\01\01\00\02\01Y\01\06\02\10\02\01\00\01" }>, section "__llvm_covfun", comdat, align 8
+@__covrec_BCCA2EC2D5D94ADFu = linkonce_odr hidden constant <{ i64, i32, i64, i64, [51 x i8] }> <{ i64 -4843007034937226529, i32 51, i64 11262329944, i64 -2346833048993268106, [51 x i8] c"\01\01\01\01\05\07\01c\01\04\02\01\01\06\00  \05\02\00\06\00 \05\00!\01\83\80\80\80\08\05\01\03\00\16\02\00\17\01\82\80\80\80\08\02\01\02\00\0A" }>, section "__llvm_covfun", comdat, align 8
 @__covrec_4D2957F45EDC634Bu = linkonce_odr hidden constant <{ i64, i32, i64, i64, [9 x i8] }> <{ i64 5560071922040726347, i32 9, i64 24, i64 -2346833048993268106, [9 x i8] c"\01\01\00\01\01\15\01\02\02" }>, section "__llvm_covfun", comdat, align 8
 @__llvm_coverage_mapping = private constant { { i32, i32, i32, i32 }, [59 x i8] } { { i32, i32, i32, i32 } { i32 0, i32 59, i32 0, i32 6 }, [59 x i8] c"\028\00,/wyq/packages/engine/src/instrument/fixtures\0Abranches.c" }, section "__llvm_covmap", align 8
-@llvm.used = appending global [6 x ptr] [ptr @__covrec_C75A9C6D3FEB6215u, ptr @__covrec_24C90E62894EBDE0u, ptr @__covrec_21A8B38447C752A5u, ptr @__covrec_BCCA2EC2D5D94ADFu, ptr @__covrec_4D2957F45EDC634Bu, ptr @__llvm_coverage_mapping], section "llvm.metadata"
+@llvm.used = appending global [7 x ptr] [ptr @__covrec_C75A9C6D3FEB6215u, ptr @__covrec_24C90E62894EBDE0u, ptr @__covrec_21A8B38447C752A5u, ptr @__covrec_EBB27081C0FEAE53u, ptr @__covrec_BCCA2EC2D5D94ADFu, ptr @__covrec_4D2957F45EDC634Bu, ptr @__llvm_coverage_mapping], section "llvm.metadata"
 
 ; Function Attrs: nounwind
 define hidden double @judge(i32 noundef %count, double noundef %cost) #0 !dbg !24 {
@@ -287,35 +292,62 @@ entry:
 }
 
 ; Function Attrs: nounwind
-define hidden i32 @guard(ptr noundef %place) #0 !dbg !229 {
+define hidden void @scan(ptr noundef %token, i32 noundef %value) #0 !dbg !229 {
+entry:
+  %token.addr = alloca ptr, align 4
+  %value.addr = alloca i32, align 4
+  %local = alloca %union.Token, align 4
+  store ptr %token, ptr %token.addr, align 4
+    #dbg_declare(ptr %token.addr, !242, !DIExpression(), !245)
+  store i32 %value, ptr %value.addr, align 4
+    #dbg_declare(ptr %value.addr, !243, !DIExpression(), !246)
+  call void @llvm.instrprof.increment(ptr @__profn_scan, i64 0, i32 1, i32 0), !dbg !247
+  call void @llvm.lifetime.start.p0(ptr %local), !dbg !248
+    #dbg_declare(ptr %local, !244, !DIExpression(), !249)
+  %0 = load i32, ptr %value.addr, align 4, !dbg !250
+  %1 = load ptr, ptr %token.addr, align 4, !dbg !251
+  store i32 %0, ptr %1, align 4, !dbg !252
+  %2 = load i32, ptr %value.addr, align 4, !dbg !253
+  store i32 %2, ptr %local, align 4, !dbg !254
+  %3 = load ptr, ptr %token.addr, align 4, !dbg !255
+  call void @llvm.memcpy.p0.p0.i32(ptr align 4 %3, ptr align 4 %local, i32 4, i1 false), !dbg !256
+  call void @llvm.lifetime.end.p0(ptr %local), !dbg !257
+  ret void, !dbg !258
+}
+
+; Function Attrs: nocallback nofree nosync nounwind willreturn memory(argmem: readwrite)
+declare void @llvm.memcpy.p0.p0.i32(ptr noalias writeonly captures(none), ptr noalias readonly captures(none), i32, i1 immarg) #2
+
+; Function Attrs: nounwind
+define hidden i32 @guard(ptr noundef %place) #0 !dbg !259 {
 entry:
   %retval = alloca i32, align 4
   %place.addr = alloca ptr, align 4
   store ptr %place, ptr %place.addr, align 4
-    #dbg_declare(ptr %place.addr, !233, !DIExpression(), !234)
-  call void @llvm.instrprof.increment(ptr @__profn_guard, i64 11262329944, i32 2, i32 0), !dbg !235
-  %0 = load ptr, ptr %place.addr, align 4, !dbg !236
-  %call = call i32 @__sigsetjmp(ptr noundef %0, i32 noundef 0) #4, !dbg !238
-  %cmp = icmp eq i32 %call, 0, !dbg !239
-  br i1 %cmp, label %if.then, label %if.end, !dbg !240
+    #dbg_declare(ptr %place.addr, !263, !DIExpression(), !264)
+  call void @llvm.instrprof.increment(ptr @__profn_guard, i64 11262329944, i32 2, i32 0), !dbg !265
+  %0 = load ptr, ptr %place.addr, align 4, !dbg !266
+  %call = call i32 @__sigsetjmp(ptr noundef %0, i32 noundef 0) #4, !dbg !268
+  %cmp = icmp eq i32 %call, 0, !dbg !269
+  br i1 %cmp, label %if.then, label %if.end, !dbg !270
 
 if.then:                                          ; preds = %entry
-  call void @llvm.instrprof.increment(ptr @__profn_guard, i64 11262329944, i32 2, i32 1), !dbg !241
-  %call1 = call i32 @double_it(i32 noundef 1), !dbg !242
-  store i32 %call1, ptr %retval, align 4, !dbg !243
-  br label %return, !dbg !243
+  call void @llvm.instrprof.increment(ptr @__profn_guard, i64 11262329944, i32 2, i32 1), !dbg !271
+  %call1 = call i32 @double_it(i32 noundef 1), !dbg !272
+  store i32 %call1, ptr %retval, align 4, !dbg !273
+  br label %return, !dbg !273
 
 if.end:                                           ; preds = %entry
-  store i32 0, ptr %retval, align 4, !dbg !244
-  br label %return, !dbg !244
+  store i32 0, ptr %retval, align 4, !dbg !274
+  br label %return, !dbg !274
 
 return:                                           ; preds = %if.end, %if.then
-  %1 = load i32, ptr %retval, align 4, !dbg !245
-  ret i32 %1, !dbg !246
+  %1 = load i32, ptr %retval, align 4, !dbg !275
+  ret i32 %1, !dbg !276
 }
 
 ; Function Attrs: returns_twice
-declare !dbg !247 i32 @__sigsetjmp(ptr noundef, i32 noundef) #3
+declare !dbg !277 i32 @__sigsetjmp(ptr noundef, i32 noundef) #3
 
 attributes #0 = { nounwind "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="generic" "target-features"="+bulk-memory,+bulk-memory-opt,+call-indirect-overlong,+exception-handling,+multivalue,+mutable-globals,+nontrapping-fptoint,+reference-types,+sign-ext" }
 attributes #1 = { nounwind }
@@ -556,24 +588,54 @@ attributes #4 = { returns_twice }
 !226 = !DILocation(line: 78, column: 29, scope: !164, atomGroup: 8, atomRank: 1)
 !227 = !DILocation(line: 79, column: 1, scope: !164)
 !228 = !DILocation(line: 79, column: 1, scope: !164, atomGroup: 9, atomRank: 1)
-!229 = distinct !DISubprogram(name: "guard", scope: !3, file: !3, line: 82, type: !230, scopeLine: 83, flags: DIFlagPrototyped | DIFlagAllCallsDescribed, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !2, retainedNodes: !232, keyInstructions: true)
+!229 = distinct !DISubprogram(name: "scan", scope: !3, file: !3, line: 88, type: !230, scopeLine: 89, flags: DIFlagPrototyped | DIFlagAllCallsDescribed, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !2, retainedNodes: !241, keyInstructions: true)
 !230 = !DISubroutineType(types: !231)
-!231 = !{!11, !185}
-!232 = !{!233}
-!233 = !DILocalVariable(name: "place", arg: 1, scope: !229, file: !3, line: 82, type: !185)
-!234 = !DILocation(line: 82, column: 13, scope: !229)
-!235 = !DILocation(line: 0, scope: !229)
-!236 = !DILocation(line: 84, column: 18, scope: !237)
-!237 = distinct !DILexicalBlock(scope: !229, file: !3, line: 84, column: 6)
-!238 = !DILocation(line: 84, column: 6, scope: !237)
-!239 = !DILocation(line: 84, column: 28, scope: !237, atomGroup: 1, atomRank: 2)
-!240 = !DILocation(line: 84, column: 28, scope: !237, atomGroup: 1, atomRank: 1)
-!241 = !DILocation(line: 0, scope: !237)
-!242 = !DILocation(line: 85, column: 10, scope: !237, atomGroup: 2, atomRank: 2)
-!243 = !DILocation(line: 85, column: 3, scope: !237, atomGroup: 2, atomRank: 1)
-!244 = !DILocation(line: 86, column: 2, scope: !229, atomGroup: 3, atomRank: 1)
-!245 = !DILocation(line: 87, column: 1, scope: !229, atomGroup: 4, atomRank: 2)
-!246 = !DILocation(line: 87, column: 1, scope: !229, atomGroup: 4, atomRank: 1)
-!247 = !DISubprogram(name: "__sigsetjmp", scope: !3, file: !3, line: 15, type: !248, flags: DIFlagPrototyped, spFlags: DISPFlagOptimized)
-!248 = !DISubroutineType(types: !249)
-!249 = !{!11, !185, !11}
+!231 = !{null, !232, !11}
+!232 = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !233, size: 32)
+!233 = !DIDerivedType(tag: DW_TAG_typedef, name: "Token", file: !3, line: 85, baseType: !234)
+!234 = distinct !DICompositeType(tag: DW_TAG_union_type, name: "Token", file: !3, line: 81, size: 32, elements: !235)
+!235 = !{!236, !237}
+!236 = !DIDerivedType(tag: DW_TAG_member, name: "ival", scope: !234, file: !3, line: 83, baseType: !11, size: 32)
+!237 = !DIDerivedType(tag: DW_TAG_member, name: "str", scope: !234, file: !3, line: 84, baseType: !238, size: 32)
+!238 = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !239, size: 32)
+!239 = !DIDerivedType(tag: DW_TAG_const_type, baseType: !240)
+!240 = !DIBasicType(name: "char", size: 8, encoding: DW_ATE_signed_char)
+!241 = !{!242, !243, !244}
+!242 = !DILocalVariable(name: "token", arg: 1, scope: !229, file: !3, line: 88, type: !232)
+!243 = !DILocalVariable(name: "value", arg: 2, scope: !229, file: !3, line: 88, type: !11)
+!244 = !DILocalVariable(name: "local", scope: !229, file: !3, line: 90, type: !233)
+!245 = !DILocation(line: 88, column: 13, scope: !229)
+!246 = !DILocation(line: 88, column: 24, scope: !229)
+!247 = !DILocation(line: 0, scope: !229)
+!248 = !DILocation(line: 90, column: 2, scope: !229)
+!249 = !DILocation(line: 90, column: 9, scope: !229)
+!250 = !DILocation(line: 92, column: 16, scope: !229, atomGroup: 1, atomRank: 2)
+!251 = !DILocation(line: 92, column: 2, scope: !229)
+!252 = !DILocation(line: 92, column: 14, scope: !229, atomGroup: 1, atomRank: 1)
+!253 = !DILocation(line: 93, column: 15, scope: !229, atomGroup: 2, atomRank: 2)
+!254 = !DILocation(line: 93, column: 13, scope: !229, atomGroup: 2, atomRank: 1)
+!255 = !DILocation(line: 94, column: 3, scope: !229)
+!256 = !DILocation(line: 94, column: 11, scope: !229, atomGroup: 3, atomRank: 1)
+!257 = !DILocation(line: 95, column: 1, scope: !229)
+!258 = !DILocation(line: 95, column: 1, scope: !229, atomGroup: 4, atomRank: 1)
+!259 = distinct !DISubprogram(name: "guard", scope: !3, file: !3, line: 98, type: !260, scopeLine: 99, flags: DIFlagPrototyped | DIFlagAllCallsDescribed, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !2, retainedNodes: !262, keyInstructions: true)
+!260 = !DISubroutineType(types: !261)
+!261 = !{!11, !185}
+!262 = !{!263}
+!263 = !DILocalVariable(name: "place", arg: 1, scope: !259, file: !3, line: 98, type: !185)
+!264 = !DILocation(line: 98, column: 13, scope: !259)
+!265 = !DILocation(line: 0, scope: !259)
+!266 = !DILocation(line: 100, column: 18, scope: !267)
+!267 = distinct !DILexicalBlock(scope: !259, file: !3, line: 100, column: 6)
+!268 = !DILocation(line: 100, column: 6, scope: !267)
+!269 = !DILocation(line: 100, column: 28, scope: !267, atomGroup: 1, atomRank: 2)
+!270 = !DILocation(line: 100, column: 28, scope: !267, atomGroup: 1, atomRank: 1)
+!271 = !DILocation(line: 0, scope: !267)
+!272 = !DILocation(line: 101, column: 10, scope: !267, atomGroup: 2, atomRank: 2)
+!273 = !DILocation(line: 101, column: 3, scope: !267, atomGroup: 2, atomRank: 1)
+!274 = !DILocation(line: 102, column: 2, scope: !259, atomGroup: 3, atomRank: 1)
+!275 = !DILocation(line: 103, column: 1, scope: !259, atomGroup: 4, atomRank: 2)
+!276 = !DILocation(line: 103, column: 1, scope: !259, atomGroup: 4, atomRank: 1)
+!277 = !DISubprogram(name: "__sigsetjmp", scope: !3, file: !3, line: 15, type: !278, flags: DIFlagPrototyped, spFlags: DISPFlagOptimized)
+!278 = !DISubroutineType(types: !279)
+!279 = !{!11, !185, !11}

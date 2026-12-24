@@ -113,6 +113,16 @@ describe('instrument', () => {
     );
   });
 
+  it('knows the members of unions', () => {
+    const scan = unit.functions.find(({ name }) => name === 'scan');
+
+    expect(scan?.values.map(({ name, type }) => [name, type])).toEqual([
+      ['value', 'int'],
+      ['token->ival', 'int'],
+      ['local.ival', 'int'],
+    ]);
+  });
+
   it('keeps the sign of values, comparisons and results', () => {
     const kinds = advance?.siteKinds ?? '';
 

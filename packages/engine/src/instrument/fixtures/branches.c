@@ -78,6 +78,22 @@ fill(Page *page, unsigned int *hash, int at, void *raw)
 	((unsigned int *) raw)[at] = 5;
 }
 
+typedef union Token
+{
+	int			ival;
+	const char *str;
+} Token;
+
+void
+scan(Token *token, int value)
+{
+	Token		local;
+
+	token->ival = value;
+	local.ival = value;
+	*token = local;
+}
+
 int
 guard(void *place)
 {
