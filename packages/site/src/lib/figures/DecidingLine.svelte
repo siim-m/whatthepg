@@ -18,12 +18,8 @@
     readonly after?: number;
     /** Which call of the function to show, from 0, where the runs don’t part in it. */
     readonly call?: number;
-    /** Which value to show when the line ran more than once. */
-    readonly pick?: 'first' | 'last';
-    /** Which value to show when a line has several, by the start of its text. */
+    /** Which value to show when a line has several, by the start of its text; otherwise the last. */
     readonly only?: string;
-    /** Turns a recorded value into words, such as a type's name for its number. */
-    readonly reword?: (text: string) => string;
   }
 
   const {
@@ -35,9 +31,7 @@
     before = 4,
     after = 6,
     call,
-    pick = 'last',
     only,
-    reword = (text) => text,
   }: Props = $props();
 
   const lab = getLab();
@@ -67,12 +61,12 @@
               (only === undefined || note.text.startsWith(only))
           );
 
-          const note = pick === 'first' ? here[0] : here.at(-1);
+          const note = here.at(-1);
           const text = note?.text ?? outcomeOf(found, found.hits[index] ?? (() => 0));
 
           return text === undefined
             ? []
-            : [{ line: lastLine, side, text: `${labels[index]}: ${reword(text)}` }];
+            : [{ line: lastLine, side, text: `${labels[index]}: ${text}` }];
         })
   );
 </script>

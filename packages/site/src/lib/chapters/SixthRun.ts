@@ -16,6 +16,8 @@ export const session = {
     "SELECT * FROM orders WHERE status = 'cancelled' ORDER BY placed_at DESC LIMIT 10",
     prepareSql,
   ],
+  // WARNING: every EXECUTE counts, so a server that has to start over must repeat them.
+  remembersReads: true,
 };
 
 export const Execution = Schema.Struct({
@@ -30,13 +32,22 @@ export const Execution = Schema.Struct({
 
 export type Execution = typeof Execution.Type;
 
-export const Facts = Schema.Struct({ executions: Schema.Array(Execution) });
+export const Facts = Schema.Struct({
+  executions: Schema.Array(Execution),
+  /** The same statement once more, after ANALYZE made Postgres plan it again. */
+  afterAnalyze: Execution,
+  /** How many different statuses Postgres believes there are. */
+  statuses: Schema.Int,
+});
 
 export type Facts = typeof Facts.Type;
 
+/** SYNC: choose_custom_plan() in Postgres' plancache.c plans for the exact value this many times. */
+export const tries = 5;
+
 const counterOf = (atlas: Atlas.Atlas, run: Run.Run): number =>
   Look.comparisonsIn(atlas, run.trace, 'choose_custom_plan')
-    .map(([left, right]) => (right === 5 ? left : undefined))
+    .map(([left, right]) => (right === tries ? left : undefined))
     .find((left) => left !== undefined) ?? 0;
 
 export const executionOf = (atlas: Atlas.Atlas, run: Run.Run): Execution => {
@@ -66,8 +77,22 @@ export const measure = async (
     executions.push(await runner.run(session, sql));
   }
 
+  await runner.run(session, 'ANALYZE orders', { isRecorded: false });
+
+  const afterAnalyze = await runner.run(session, sql);
+
+  const counted = await runner.run(
+    session,
+    "SELECT n_distinct FROM pg_stats WHERE tablename = 'orders' AND attname = 'status'",
+    { isRecorded: false }
+  );
+
   return {
-    facts: { executions: executions.map((run) => executionOf(atlas, run)) },
+    facts: {
+      executions: executions.map((run) => executionOf(atlas, run)),
+      afterAnalyze: executionOf(atlas, afterAnalyze),
+      statuses: Number(Run.rows(counted)[0]?.[0]),
+    },
     runs: executions.slice(4, 6),
   };
 };

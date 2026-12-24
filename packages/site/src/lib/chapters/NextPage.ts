@@ -11,48 +11,55 @@ export type Order = 'country' | 'country, id';
 export const sqlFor = (page: number, order: Order): string =>
   `SELECT id, name, country FROM users ORDER BY ${order} LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`;
 
-const rowPages = 12;
+export const Person = Schema.Tuple([Schema.Int, Schema.String, Schema.String]);
 
-/** What clicking through every page of the table gave, for one ORDER BY. */
-export const Walk = Schema.Struct({
-  /** The first few pages with their rows. */
-  shown: Schema.Array(Schema.Array(Schema.Array(Schema.String))),
-  /** The ids on every page, in order. */
-  pages: Schema.Array(Schema.Array(Schema.Int)),
+/** A row of the list. */
+export type Person = typeof Person.Type;
+
+/** What going through every page of the table gave. */
+export const Facts = Schema.Struct({
+  /** Everyone, in the order of `country, id`. */
+  people: Schema.Array(Person),
+  /** The ids on every page when sorted by country alone. */
+  byCountry: Schema.Array(Schema.Array(Schema.Int)),
 });
-
-export type Walk = typeof Walk.Type;
-
-export const Facts = Schema.Struct({ users: Schema.Int, country: Walk, countryAndId: Walk });
 
 export type Facts = typeof Facts.Type;
 
-export const rowsOf = (run: Run.Run): ReadonlyArray<ReadonlyArray<string>> =>
-  Run.rows(run).map((row) => row.map((cell) => cell ?? ''));
+/** Asks for one page. */
+export const ask = async (
+  runner: Runner,
+  page: number,
+  order: Order
+): Promise<ReadonlyArray<Person>> => {
+  const run = await runner.run(session, sqlFor(page, order), { isRecorded: false });
 
-const walk = async (runner: Runner, order: Order, pageCount: number): Promise<Walk> => {
-  const shown: Array<ReadonlyArray<ReadonlyArray<string>>> = [];
-  const pages: Array<ReadonlyArray<number>> = [];
+  if (run.reply.error !== undefined) throw new Error(run.reply.error.message);
 
-  for (let page = 1; page <= pageCount; page += 1) {
-    const rows = rowsOf(await runner.run(session, sqlFor(page, order), { isRecorded: false }));
+  return Run.rows(run).map(([id, name, country]) => [Number(id), name ?? '', country ?? '']);
+};
 
-    pages.push(rows.map(([id]) => Number(id)));
+const askForAll = async (
+  runner: Runner,
+  order: Order,
+  pageCount: number
+): Promise<ReadonlyArray<ReadonlyArray<Person>>> => {
+  const pages: Array<ReadonlyArray<Person>> = [];
 
-    if (page <= rowPages) shown.push(rows);
-  }
+  for (let page = 1; page <= pageCount; page += 1) pages.push(await ask(runner, page, order));
 
-  return { shown, pages };
+  return pages;
 };
 
 export const measure = async (runner: Runner): Promise<Facts> => {
   const counted = await runner.run(session, 'SELECT count(*) FROM users', { isRecorded: false });
-  const users = Number(Run.rows(counted)[0]?.[0]);
+  const pageCount = Number(Run.rows(counted)[0]?.[0]) / pageSize;
+  const byCountry = await askForAll(runner, 'country', pageCount);
+  const byCountryAndId = await askForAll(runner, 'country, id', pageCount);
 
   return {
-    users,
-    country: await walk(runner, 'country', users / pageSize),
-    countryAndId: await walk(runner, 'country, id', users / pageSize),
+    people: byCountryAndId.flat(),
+    byCountry: byCountry.map((page) => page.map(([id]) => id)),
   };
 };
 
