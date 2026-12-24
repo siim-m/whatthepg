@@ -27,6 +27,8 @@ export interface Result {
   readonly words: Uint32Array;
   readonly counts: Uint32Array;
   readonly milliseconds: number;
+  /** Whether it wrote anything, be it from inside a function. */
+  readonly wrote: boolean;
 }
 
 interface Attributes {
@@ -60,6 +62,7 @@ export interface Module {
   readonly _wyq_split: (sql: number) => void;
   readonly _wyq_statements: () => number;
   readonly _wyq_statements_length: () => number;
+  readonly _wyq_wrote: () => number;
   readonly _wyq_reply: () => number;
   readonly _wyq_reply_length: () => number;
   readonly _wyq_plans: () => number;
@@ -215,6 +218,7 @@ export const boot = async (
 
       return {
         milliseconds,
+        wrote: module._wyq_wrote() !== 0,
         reply: bytes(module._wyq_reply(), module._wyq_reply_length()),
         plans: decoder
           .decode(bytes(module._wyq_plans(), module._wyq_plans_length()))

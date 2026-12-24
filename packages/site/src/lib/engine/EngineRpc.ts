@@ -6,19 +6,16 @@ import { Session } from '#lib/run/Session.ts';
 export const Status = Schema.TaggedUnion({
   Downloading: { received: Schema.Finite, total: Schema.Finite },
   Ready: {},
-  Failed: { reason: Schema.String },
+  Failed: { reason: Schema.String, canRetry: Schema.Boolean },
 });
 
 export type Status = typeof Status.Type;
 
+/** Why there is no answer, in words for the reader. */
 export class EngineFailed extends Schema.TaggedError<
   EngineFailed,
   { readonly brand: unique symbol }
->()('EngineFailed', { reason: Schema.String }) {
-  override get message(): string {
-    return `Postgres crashed in this tab (${this.reason.replace(/\.$/u, '')}). The next query starts a new one.`;
-  }
-}
+>()('EngineFailed', { message: Schema.String }) {}
 
 /** One statement of a script. */
 export const Statement = Schema.Struct({

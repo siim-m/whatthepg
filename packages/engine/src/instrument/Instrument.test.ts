@@ -95,6 +95,24 @@ describe('instrument', () => {
     ]);
   });
 
+  it('follows pointers, nested structs and arrays to a type, and says so where it can’t', () => {
+    const fill = unit.functions.find(({ name }) => name === 'fill');
+
+    expect(fill?.values.map(({ name, type }) => [name, type])).toEqual([
+      ['at', 'int'],
+      ['local.flags2', 'unsigned short'],
+      ['page->header.flags2', 'unsigned short'],
+      ['page->next->flags', 'unsigned short'],
+      ['page->header.hashes[at]', 'unsigned int'],
+      ['*hash', 'unsigned int'],
+      ['*hash', 'unsigned int'],
+      ['((unsigned int *) raw)[at]', 'unknown'],
+    ]);
+    expect(fill?.values.slice(1, 7).map(({ site }) => fill.siteKinds[site])).toEqual(
+      Array.from({ length: 6 }, () => 'u')
+    );
+  });
+
   it('keeps the sign of values, comparisons and results', () => {
     const kinds = advance?.siteKinds ?? '';
 

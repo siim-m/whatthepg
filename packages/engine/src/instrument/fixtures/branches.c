@@ -49,6 +49,35 @@ advance(Scan *scan, unsigned int last, Direction direction)
 	return scan->block;
 }
 
+typedef struct Header
+{
+	unsigned short flags;
+	unsigned short flags2;
+	unsigned int hashes[4];
+} Header;
+
+typedef struct Page
+{
+	int			kind;
+	Header		header;
+	Header	   *next;
+} Page;
+
+void
+fill(Page *page, unsigned int *hash, int at, void *raw)
+{
+	Header		local;
+
+	local.flags2 = 40000;
+	page->header.flags2 = local.flags2;
+	page->next->flags = 50000;
+	page->header.hashes[at] = 3000000000u;
+	*hash = 4000000000u;
+	hash++;
+	*hash = 1;
+	((unsigned int *) raw)[at] = 5;
+}
+
 int
 guard(void *place)
 {

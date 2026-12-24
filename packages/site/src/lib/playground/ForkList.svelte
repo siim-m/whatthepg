@@ -8,8 +8,7 @@
   import SourceLink from '#lib/figures/SourceLink.svelte';
   import * as Decide from '#lib/run/Decide.ts';
   import Braid from './Braid.svelte';
-  import { mainForks } from './MainForks.ts';
-  import { placeOf } from './Places.ts';
+  import { overview, startAt } from './Places.ts';
 
   interface Props {
     readonly atlas: Atlas.Atlas;
@@ -23,33 +22,12 @@
   const lab = getLab();
   const comparison = $derived(Decide.compare(atlas, pair));
 
-  const forks = $derived(mainForks(atlas, [pair[0].trace, pair[1].trace], comparison.forks));
-
-  const places = $derived(
-    await Promise.all(
-      forks.map(async (entry) => ({
-        ...entry,
-        ...placeOf(atlas, pair, entry.fork, await lab.functionSource(entry.fork.functionIndex)),
-      }))
-    )
-  );
-
-  const start = $derived.by(() => {
-    const wanted = places.findIndex(
-      ({ source, line, lastLine }) =>
-        source.detail.name === opensAt?.functionName &&
-        opensAt.line >= line &&
-        opensAt.line <= lastLine
-    );
-
-    const heaviest = Math.max(...places.map(({ weight }) => weight));
-
-    return wanted === -1 ? places.findIndex(({ weight }) => weight === heaviest) : wanted;
-  });
+  const seen = $derived(await overview(atlas, pair, comparison.forks, lab.functionSource));
+  const places = $derived(seen.places);
 
   let picked = $state.raw<{ readonly pair: Decide.Pair; readonly index: number }>();
 
-  const index = $derived(picked?.pair === pair ? picked.index : Math.max(0, start));
+  const index = $derived(picked?.pair === pair ? picked.index : startAt(places, opensAt));
   const place = $derived(places[index]);
 
   const pick = (wanted: number): void => {
@@ -70,6 +48,16 @@
         })
   );
 
+  const partOnlyIn = $derived.by(() => {
+    const isAboutText = seen.asides.has('Text');
+
+    if (!isAboutText) return 'The two part only in housekeeping, such as caches, locks and memory.';
+
+    return seen.asides.has('Housekeeping')
+      ? 'The two part only where Postgres reads the text, in the scanner and the grammar, and in housekeeping such as caches and memory.'
+      : 'The two part only where Postgres reads the text, in the scanner and the grammar.';
+  });
+
   const hasSameCounts = $derived(
     pair[0].trace.counts.every((count, site) => count === pair[1].trace.counts[site])
   );
@@ -77,8 +65,8 @@
 
 {#if place === undefined}
   <p class="py-6 text-[1.0625rem]">
-    {#if comparison.forks.length > 0}
-      The two part only in housekeeping, such as caches, locks and memory.
+    {#if seen.total > 0}
+      {partOnlyIn}
     {:else if hasSameCounts}
       Both queries went the same way through the code, step for step.
     {:else}
@@ -163,11 +151,15 @@
       />
     </figure>
   </div>
-  {#if !comparison.isWhole}
-    <p class="text-label text-muted mt-3">
-      These runs were too long to log in full, so there can be forks that aren’t listed.
-    </p>
-  {/if}
+  <p class="text-label text-muted mt-3 max-w-[46rem]">
+    {#if seen.total > places.length}
+      These are {Format.count(places.length)} of the {Format.count(seen.total)} times they part, the
+      ones that say most. The scanner, the grammar, memory and caches are left out.
+    {/if}
+    {#if !comparison.isWhole}
+      The runs were too long to log in full, so there can be more.
+    {/if}
+  </p>
 {/if}
 
 <style>

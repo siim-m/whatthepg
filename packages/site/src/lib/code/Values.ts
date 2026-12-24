@@ -29,7 +29,15 @@ export const formatNumber = (value: number): string => {
 
 const identifierTypes = new Set(['Oid', 'TransactionId', 'BlockNumber', 'RelFileNumber', 'Buffer']);
 
-const meaninglessTypes = new Set(['Datum', 'uintptr_t', 'bits8', 'bits16', 'bits32', 'uint64']);
+const meaninglessTypes = new Set([
+  'unknown',
+  'Datum',
+  'uintptr_t',
+  'bits8',
+  'bits16',
+  'bits32',
+  'uint64',
+]);
 
 export const formatValue = (
   value: Explain.Value,

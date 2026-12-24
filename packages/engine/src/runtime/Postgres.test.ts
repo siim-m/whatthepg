@@ -162,20 +162,50 @@ describe.skipIf(!existsSync(`${outputRoot}/postgres.wasm`))('the built server', 
     }
   });
 
-  it('survives a log that fills up deep inside recursion', () => {
-    server.run(`CREATE FUNCTION fill(depth int) RETURNS bigint LANGUAGE plpgsql AS $$
-        BEGIN
-          IF depth > 0 THEN RETURN fill(depth - 1); END IF;
-          RETURN (SELECT count(*) FROM generate_series(1, 20) a, generate_series(1, 20) b, generate_series(1, 20) c,
-            LATERAL (SELECT md5(a.a::text || b.b || c.c) ORDER BY 1) d, LATERAL (SELECT upper(d.md5)) e);
-        END $$`);
-    server.run("SET max_stack_depth = '2MB'");
+  it('says where a log that fills up starts to miss things, and stays in order', () => {
+    const tables = Array.from({ length: 60 }, (_, index) => index);
 
-    const trace = traceOf('SELECT fill(60), fill(30), fill(10)');
+    const trace = traceOf(`DO $$ BEGIN
+      ${tables
+        .map(
+          (
+            index
+          ) => `CREATE TABLE busy_${index} AS SELECT i, md5(i::text) AS t FROM generate_series(1, 50) AS i;
+      CREATE INDEX ON busy_${index} (t);
+      ANALYZE busy_${index};
+      PERFORM count(*) FROM busy_${index} a JOIN busy_${index} b USING (t) JOIN busy_${index} c USING (t) JOIN orders o ON o.id = a.i;`
+        )
+        .join('\n')}
+    END $$`);
 
+    expect(trace.completeUntil).toBeLessThan(trace.eventCount);
     expect(trace.words.length).toBeLessThanOrEqual(4 * 1024 * 1024);
     expect(errorOf('SELECT 1')).toBeUndefined();
-    server.run('RESET max_stack_depth');
+
+    const strays = Array.from({ length: trace.eventCount }, (_, at) => at).filter((at) => {
+      const site = trace.words[trace.offsets[at] ?? 0] ?? 0;
+
+      return (
+        site >= atlas.index.firstSite &&
+        atlas.functionOfSite[site] !== trace.frames.functionIndex[trace.frameOf[at] ?? 0]
+      );
+    });
+
+    expect(strays).toEqual([]);
+  });
+
+  it('notices what functions write', () => {
+    server.run(`CREATE TABLE notes (n int);
+      CREATE FUNCTION add_note() RETURNS bigint LANGUAGE sql AS 'INSERT INTO notes VALUES (1); SELECT count(*) FROM notes'`);
+
+    expect(server.run('SELECT add_note()').wrote).toBe(true);
+    expect(server.run('SELECT * FROM notes').wrote).toBe(false);
+    server.run('BEGIN');
+    expect(server.run('SELECT add_note()').wrote).toBe(true);
+    server.run('ROLLBACK');
+    expect(server.split("SELECT set_config('work_mem', '64kB', false)")[0]?.isRepeatable).toBe(
+      false
+    );
   });
 
   it('reads numbers with the sign that the code gives them', () => {

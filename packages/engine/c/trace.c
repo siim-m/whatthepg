@@ -7,8 +7,8 @@
  * all. Calls of a function that the log holds CALL_LIMIT times are left out too,
  * and an event marks where a caller's log starts to miss them. Should the buffer
  * fill up, another marks where that happens to everything. Code that runs for the
- * first time is always logged, together with the callers that lead to it, so
- * nothing that ran is missing from the log.
+ * first time is always logged while there is any room, together with the callers
+ * that lead to it.
  */
 #include <stdbool.h>
 #include <stdlib.h>

@@ -5,11 +5,11 @@ import type { Postgres } from '@wyq/engine/runtime/Postgres';
 import * as Atlas from '@wyq/trace/Atlas';
 import type * as Plan from '@wyq/trace/Plan';
 import { beforeAll, describe, expect, it } from 'vitest';
+import type { FunctionSource } from '#lib/data/AtlasFiles.ts';
 import * as Decide from '#lib/run/Decide.ts';
 import * as Look from '#lib/run/Look.ts';
 import * as Run from '#lib/run/Run.ts';
-import { mainForks } from './MainForks.ts';
-import { placeOf } from './Places.ts';
+import { overview, startAt } from './Places.ts';
 import { type Preset, presets } from './Presets.ts';
 import { tables } from './Shop.ts';
 
@@ -57,33 +57,71 @@ describe.skipIf(!existsSync(`${outputRoot}/postgres.wasm`))('the playground', ()
     }
   }, 120_000);
 
-  it.each(presets)('opens "$name" at the fork it is about', ({ name, fork }) => {
-    const pair = pairOf(name);
-    const { forks } = Decide.compare(atlas, pair);
+  const sourceOfFunction = async (functionIndex: number): Promise<FunctionSource> => {
+    const detail = detailOf(functionIndex);
 
-    const lines = mainForks(atlas, [pair[0].trace, pair[1].trace], forks).flatMap((entry) => {
-      const { functionIndex } = entry.fork;
-      const detail = detailOf(functionIndex);
+    if (detail === undefined) throw new Error(`The atlas has no function ${functionIndex}`);
 
-      if (detail === undefined || Atlas.nameOf(atlas, functionIndex) !== fork.functionName)
-        return [];
+    return {
+      functionIndex,
+      detail,
+      path: Atlas.pathOf(atlas, functionIndex),
+      isGenerated: false,
+      lines: sourceOf(functionIndex),
+    };
+  };
 
-      const place = placeOf(atlas, pair, entry.fork, {
-        functionIndex,
-        detail,
-        path: Atlas.pathOf(atlas, functionIndex),
-        isGenerated: false,
-        lines: sourceOf(functionIndex),
-      });
+  const see = (pair: Decide.Pair) =>
+    overview(atlas, pair, Decide.compare(atlas, pair).forks, sourceOfFunction);
 
-      return [{ from: place.line, to: place.lastLine, saw: place.saw }];
-    });
+  it.each(presets)('opens "$name" at the fork it is about', async ({ name, fork }) => {
+    const { places } = await see(pairOf(name));
+    const opened = places[startAt(places, fork)];
 
-    const opened = lines.filter(({ from, to }) => fork.line >= from && fork.line <= to);
-
-    expect(opened, JSON.stringify(lines)).toHaveLength(1);
-    expect(opened[0]?.saw[0]).not.toBe(opened[0]?.saw[1]);
+    expect(opened?.source.detail.name).toBe(fork.functionName);
+    expect(opened?.line).toBeLessThanOrEqual(fork.line);
+    expect(opened?.lastLine).toBeGreaterThanOrEqual(fork.line);
   });
+
+  it.each(presets)('shows only lines of "$name" where the runs differ', async ({ name }) => {
+    const { places } = await see(pairOf(name));
+
+    expect(places.length).toBeGreaterThan(0);
+
+    for (const { source, line, saw } of places) {
+      expect(source.lines[line - 1]?.trim(), source.detail.name).not.toMatch(/^[{}]?$/u);
+      expect(saw[0], `${source.detail.name}:${line}`).toBeDefined();
+      expect(saw[0], `${source.detail.name}:${line}`).not.toBe(saw[1]);
+    }
+  });
+
+  it.each([
+    [
+      'SELECT * FROM orders WHERE id = 42',
+      'SELECT * FROM orders WHERE id = 42.0',
+      'make_fn_arguments',
+    ],
+    [
+      'SELECT count(*) FROM users WHERE id NOT IN (SELECT user_id FROM orders)',
+      'SELECT count(*) FROM users u WHERE NOT EXISTS (SELECT FROM orders WHERE user_id = u.id)',
+      'pull_up_sublinks_qual_recurse',
+    ],
+  ])('opens %s against %s where it starts', async (a, b, functionName) => {
+    const { places } = await see([await perform(a, true), await perform(b, true)]);
+
+    expect(places[startAt(places)]?.source.detail.name).toBe(functionName);
+  });
+
+  it.each(['SELECT  *  FROM orders WHERE id = 42', 'SELECT * FROM orders WHERE (id = 42)'])(
+    'knows that %s is only read differently',
+    async (sql) => {
+      const plain = await perform('SELECT * FROM orders WHERE id = 42', true);
+      const { places, asides } = await see([plain, await perform(sql, true)]);
+
+      expect(places).toEqual([]);
+      expect(asides).toContain('Text');
+    }
+  );
 
   it('One too big: only the second reads the whole table, and neither finds an order', () => {
     const pair = pairOf('One too big');

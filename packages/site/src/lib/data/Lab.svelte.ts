@@ -76,7 +76,11 @@ export class Lab implements Runner {
       ).pipe(
         Effect.catchCause(() =>
           Effect.sync(() => {
-            this.engine = { _tag: 'Failed', reason: 'This browser could not start it' };
+            this.engine = {
+              _tag: 'Failed',
+              reason: 'This browser could not start Postgres.',
+              canRetry: true,
+            };
           })
         )
       )
@@ -132,10 +136,15 @@ export class Lab implements Runner {
 
   /** Ends whatever Postgres is doing. The servers start again when they are needed, as they were before. */
   readonly stop = (): void => {
+    this.#stopWaiting.abort(new Stopped());
+    this.tryAgain();
+  };
+
+  /** Starts Postgres over, such as after a download that failed. */
+  readonly tryAgain = (): void => {
     const runtime = this.#engineRuntime;
 
     this.#worker?.terminate();
-    this.#stopWaiting.abort(new Stopped());
     this.#stopWaiting = new AbortController();
     this.#engineRuntime = this.#makeEngine();
     this.engine = { _tag: 'Asleep' };

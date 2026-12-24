@@ -26,6 +26,7 @@ static int	read_command_byte(FILE *stream);
 
 #include "commands/explain.h"
 #include "commands/explain_format.h"
+#include "access/xact.h"
 #include "commands/defrem.h"
 #include "executor/execdesc.h"
 #include "executor/executor.h"
@@ -55,6 +56,7 @@ static Output reply;
 static Output plans;
 static Output statements;
 static bool running = false;
+static bool wrote = false;
 static bool counting_rows = false;
 static int	executor_depth = 0;
 
@@ -233,6 +235,14 @@ wyq_tick(void)
 
 static pg_stack_base_t stack_base;
 
+/* Only what writes gets a transaction id. */
+static void
+note_writes(XactEvent event, void *context)
+{
+	if (TransactionIdIsValid(GetTopTransactionIdIfAny()))
+		wrote = true;
+}
+
 static void
 start_running(void)
 {
@@ -319,6 +329,8 @@ wyq_run(const char *sql, int flags)
 
 	whereToSendOutput = DestRemote;
 	PqCommMethods = &reply_methods;
+	if (ExecutorStart_hook == NULL)
+		RegisterXactCallback(note_writes, NULL);
 	ExecutorStart_hook = on_executor_start;
 	ExecutorRun_hook = on_executor_run;
 	ExecutorFinish_hook = on_executor_finish;
@@ -326,6 +338,7 @@ wyq_run(const char *sql, int flags)
 	counting_rows = (flags & RUN_COUNTING_ROWS) != 0;
 	reply.length = 0;
 	plans.length = 0;
+	wrote = false;
 
 	if (sigsetjmp(on_error, 1) == 0)
 	{
@@ -355,6 +368,7 @@ wyq_run(const char *sql, int flags)
 	}
 	PG_exception_stack = previous;
 	stop_running();
+	note_writes(XACT_EVENT_COMMIT, NULL);
 
 	if (!IsTransactionOrTransactionBlock())
 		pgstat_report_stat(true);
@@ -362,7 +376,12 @@ wyq_run(const char *sql, int flags)
 	ReadyForQuery(whereToSendOutput);
 }
 
-/* Finds what writes or locks rows; functions that do so stay unseen. */
+/* Functions that change something without a transaction id to show for it. */
+static const char *const telling_functions[] = {
+	"nextval", "setval", "set_config", "pg_advisory_lock", "pg_try_advisory_lock"
+};
+
+/* Finds what writes or locks; what other functions do only shows in wyq_wrote(). */
 static bool
 has_side_effects(Node *node, void *context)
 {
@@ -381,8 +400,11 @@ has_side_effects(Node *node, void *context)
 			{
 				const char *name = strVal(llast(((FuncCall *) node)->funcname));
 
-				if (strcmp(name, "nextval") == 0 || strcmp(name, "setval") == 0)
-					return true;
+				for (int i = 0; i < lengthof(telling_functions); i++)
+				{
+					if (strcmp(name, telling_functions[i]) == 0)
+						return true;
+				}
 			}
 			break;
 		default:
@@ -477,6 +499,13 @@ EXPORTED uint32_t
 wyq_statements_length(void)
 {
 	return statements.length;
+}
+
+/* Whether the last run wrote anything, be it from inside a function. */
+EXPORTED int
+wyq_wrote(void)
+{
+	return wrote;
 }
 
 EXPORTED const char *

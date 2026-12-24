@@ -13,6 +13,9 @@
 
   const lab = getLab();
   const [atlas, [a, b]] = $derived(await Promise.all([lab.atlas(), lab.recording(name)]));
+
+  // WARNING: a pair written out in the template would be another one at every look, and figures tell pairs apart by identity.
+  const pair = $derived(a === undefined || b === undefined ? undefined : ([a, b] as const));
 </script>
 
-{#if a !== undefined && b !== undefined}{@render children([a, b], atlas)}{/if}
+{#if pair !== undefined}{@render children(pair, atlas)}{/if}

@@ -5,10 +5,11 @@ import * as Wire from '@wyq/trace/Wire';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import type * as Stream from 'effect/Stream';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
-import { download } from '#lib/data/Download.ts';
+import { download, DownloadFailed } from '#lib/data/Download.ts';
 import type { Session } from '#lib/run/Session.ts';
 import { EngineFailed, type RawRun, type Statement, Status } from './EngineRpc.ts';
 
@@ -26,7 +27,8 @@ const maxServers = 3;
 
 const reportEvery = 200_000;
 
-const queryCanceled = '57014';
+// SYNC: these are a query that ran into `statement_timeout`, and one that c/driver.c stops for sending too much.
+const outOfPatience = new Set(['57014', '54000']);
 
 // SYNC: Postgres ends every reply with ReadyForQuery, whose last byte is I, T or E for the state of the transaction.
 const inFailedTransaction = 'E'.charCodeAt(0);
@@ -53,7 +55,21 @@ const copyBytes = (words: Uint32Array): Uint8Array<ArrayBuffer> =>
   new Uint8Array(new Uint8Array(words.buffer, words.byteOffset, words.byteLength));
 
 const reasonOf = (cause: unknown): string =>
-  cause instanceof Error ? cause.message : String(cause);
+  (cause instanceof Error ? cause.message : String(cause)).replace(/\.$/u, '');
+
+const crashed = (cause: unknown): EngineFailed =>
+  EngineFailed.make({
+    message: `Postgres crashed in this tab (${reasonOf(cause)}). The next query starts a new one.`,
+  });
+
+const isDownloadFailure = Schema.is(DownloadFailed);
+
+const loadFailure = (error: { readonly cause?: unknown }): string =>
+  isDownloadFailure(error)
+    ? 'Postgres could not be downloaded.'
+    : `This browser could not start Postgres (${reasonOf(error.cause ?? error)}).`;
+
+const patiently = { times: 3, schedule: Schedule.exponential('1 second') };
 
 const make = Effect.gen(function* () {
   const status = yield* SubscriptionRef.make<Status>(
@@ -63,9 +79,12 @@ const make = Effect.gen(function* () {
   const root = new URL(self.name);
 
   const load = Effect.gen(function* () {
-    const sizes = yield* Effect.tryPromise(async () =>
-      (await fetch(new URL(files.sizes, root))).text()
-    ).pipe(Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(Sizes))));
+    const sizes = yield* download(new URL(files.sizes, root).href).pipe(
+      Effect.retry(patiently),
+      Effect.map((bytes) =>
+        Schema.decodeSync(Schema.fromJsonString(Sizes))(new TextDecoder().decode(bytes))
+      )
+    );
 
     const total = sizes.code + sizes.shop;
     let received = 0;
@@ -83,13 +102,19 @@ const make = Effect.gen(function* () {
       );
     };
 
-    const [code, shop] = yield* Effect.all(
-      [
-        download(new URL(files.code, root).href, onBytes),
-        download(new URL(files.shop, root).href, onBytes),
-      ],
-      { concurrency: 'unbounded' }
-    );
+    const fetchFile = (path: string) =>
+      Effect.suspend(() => {
+        let arrived = 0;
+
+        return download(new URL(path, root).href, (count) => {
+          arrived += count;
+          onBytes(count);
+        }).pipe(Effect.tapError(() => Effect.sync(() => onBytes(-arrived))));
+      }).pipe(Effect.retry(patiently));
+
+    const [code, shop] = yield* Effect.all([fetchFile(files.code), fetchFile(files.shop)], {
+      concurrency: 'unbounded',
+    });
 
     const module = yield* Effect.tryPromise(() => WebAssembly.compile(code));
     const shopFiles = yield* Archive.read(shop);
@@ -98,12 +123,16 @@ const make = Effect.gen(function* () {
 
     return { module, shopFiles };
   }).pipe(
-    Effect.mapError((error) =>
-      EngineFailed.make({ reason: reasonOf('cause' in error ? error.cause : error) })
+    Effect.tapError((error) =>
+      SubscriptionRef.set(
+        status,
+        Status.cases.Failed.make({
+          reason: loadFailure(error),
+          canRetry: isDownloadFailure(error),
+        })
+      )
     ),
-    Effect.tapError(({ reason }) =>
-      SubscriptionRef.set(status, Status.cases.Failed.make({ reason }))
-    )
+    Effect.mapError((error) => EngineFailed.make({ message: loadFailure(error) }))
   );
 
   const loaded = yield* Effect.cached(load);
@@ -117,7 +146,7 @@ const make = Effect.gen(function* () {
       catch: (cause) => {
         servers.delete(name);
 
-        return EngineFailed.make({ reason: reasonOf(cause) });
+        return crashed(cause);
       },
     });
 
@@ -149,7 +178,7 @@ const make = Effect.gen(function* () {
             return {};
           },
         }),
-      catch: (cause) => EngineFailed.make({ reason: reasonOf(cause) }),
+      catch: (cause) => crashed(cause),
     });
 
     servers.set(name, postgres);
@@ -173,13 +202,16 @@ const make = Effect.gen(function* () {
       const warmUp = yield* attempt(session.name, () => server.run(sql));
       const error = Wire.errorOf(warmUp.reply);
 
-      if (error === undefined) continue;
+      if (error === undefined && !warmUp.wrote) continue;
 
-      if (error.code === queryCanceled) return warmUp;
+      if (error !== undefined && outOfPatience.has(error.code)) return warmUp;
 
-      // WARNING: an error can leave a transaction that refuses the next try, so that starts on a new server.
-      servers.delete(session.name);
-      server = yield* open(session);
+      // WARNING: a function can write, and an error can leave a transaction that refuses the next try, so that starts on a new server.
+      if (warmUp.wrote || warmUp.reply.at(-1) === inFailedTransaction) {
+        servers.delete(session.name);
+        server = yield* open(session);
+      }
+
       break;
     }
 
@@ -206,7 +238,7 @@ const make = Effect.gen(function* () {
 
       const statements = yield* attempt(session.name, () => server.split(sql));
 
-      const { words, counts, reply, plans, milliseconds } = yield* record(
+      const { words, counts, reply, plans, milliseconds, wrote } = yield* record(
         session,
         sql,
         isRecorded,
@@ -216,7 +248,7 @@ const make = Effect.gen(function* () {
       return {
         milliseconds,
         plans,
-        changedNothing: statements.every(({ isRepeatable }) => isRepeatable),
+        changedNothing: !wrote && statements.every(({ isRepeatable }) => isRepeatable),
         reply: new Uint8Array(reply),
         words: copyBytes(words),
         counts: copyBytes(counts),

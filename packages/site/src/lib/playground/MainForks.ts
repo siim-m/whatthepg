@@ -3,70 +3,105 @@ import * as Explain from '@wyq/trace/Explain';
 import type * as Fork from '@wyq/trace/Fork';
 import type { Trace } from '@wyq/trace/Trace';
 
+const readingText = [/\/parser\/(?:gram|scan)\.c$/u, /^src\/common\/kwlookup\.c$/u];
+
 const housekeeping = [
   /\/storage\/(?:buffer|lmgr|ipc|file|smgr|aio)\//u,
   /\/utils\/(?:mmgr|hash|cache|activity|resowner|sort\/sortsupport)/u,
   /\/backend\/(?:nodes|lib|libpq)\//u,
   /\/executor\/instrument\.c$/u,
-  /\/parser\/(?:gram|scan)\.c$/u,
   /^src\/(?:include|common|port)\//u,
 ];
 
-const maxForks = 14;
+// WARNING: this jumps from step to step through a table of addresses, so what its conditions say isn't what sent it anywhere.
+const jumpingFunctions = new Set(['ExecInterpExpr']);
 
-const tellingBonus = 12;
+const maxCandidates = 28;
 
-const loopPenalty = 8;
+/** What it adds to the weight of a fork that the runs compared other numbers there. */
+export const tellingBonus = 12;
+
+interface Compared {
+  readonly site: number;
+  readonly numbers: string;
+}
+
+const isBySite =
+  (site: number) =>
+  (compared: Compared): boolean =>
+    compared.site === site;
 
 const comparedBefore = (
   atlas: Atlas.Atlas,
   trace: Trace,
   frame: number,
-  event: number
-): { readonly site: number; readonly numbers: string; readonly times: number } | undefined => {
-  const siteOf = (at: number): number => trace.words[trace.offsets[at] ?? 0] ?? 0;
+  event: number,
+  isWanted: (compared: Compared) => boolean,
+  farthest: number
+): Compared | undefined => {
   const start = trace.frames.start[frame] ?? 0;
-  let last = event - 1;
 
-  while (last > start && trace.frameOf[last] !== frame) last -= 1;
+  for (let at = event - 1, seen = 0; at > start && seen < farthest; at -= 1) {
+    if (trace.frameOf[at] !== frame) continue;
 
-  const site = siteOf(last);
+    seen += 1;
 
-  if (atlas.roleOfSite[site] !== Atlas.roles.Comparison) return undefined;
+    const site = trace.words[trace.offsets[at] ?? 0] ?? 0;
 
-  let times = 0;
+    if (atlas.roleOfSite[site] !== Atlas.roles.Comparison) continue;
 
-  for (let at = start; at <= last; at += 1) {
-    if (trace.frameOf[at] === frame && siteOf(at) === site) times += 1;
+    const numbers = ([0, 1] as const)
+      .map((side) => Explain.valueAt(atlas, trace, at, side)?.value)
+      .join();
+
+    if (isWanted({ site, numbers })) return { site, numbers };
   }
 
-  const numbers = ([0, 1] as const)
-    .map((side) => Explain.valueAt(atlas, trace, last, side)?.value)
-    .join();
+  return undefined;
+};
 
-  return { site, numbers, times };
+const hasComparedOthers = (
+  atlas: Atlas.Atlas,
+  runs: readonly [a: Trace, b: Trace],
+  { frames, events, detour }: Fork.Fork
+): boolean => {
+  // WARNING: only the run that turned off is sure to have just compared; the other can have gone on since.
+  const [turned, other] = detour[0] > 0 ? ([0, 1] as const) : ([1, 0] as const);
+
+  const find = (side: 0 | 1, isWanted: (compared: Compared) => boolean, farthest: number) =>
+    comparedBefore(atlas, runs[side], frames[side] ?? 0, events[side], isWanted, farthest);
+
+  const just = find(turned, () => true, 1);
+
+  if (just === undefined) return false;
+
+  const same = find(other, isBySite(just.site), Number.POSITIVE_INFINITY);
+
+  return same !== undefined && same.numbers !== just.numbers;
 };
 
 const weigh = (
   atlas: Atlas.Atlas,
   runs: readonly [a: Trace, b: Trace],
-  { frames, events, detour, rounds }: Fork.Fork
+  fork: Fork.Fork
 ): number => {
-  const size = Math.log2(1 + Math.max(...detour, ...(rounds ?? [])));
-  const [frameOfA, frameOfB] = frames;
+  const size = Math.log2(1 + Math.max(...fork.detour, ...(fork.rounds ?? [])));
 
-  if (frameOfA === undefined || frameOfB === undefined) return size + tellingBonus;
+  const tells =
+    fork.kind === 'Later' || (fork.kind === 'Turn' && hasComparedOthers(atlas, runs, fork));
 
-  if (rounds !== undefined) return size;
+  return size + (tells ? tellingBonus : 0);
+};
 
-  const a = comparedBefore(atlas, runs[0], frameOfA, events[0]);
-  const b = comparedBefore(atlas, runs[1], frameOfB, events[1]);
+/** Where runs part that the reader isn't shown, because it says nothing about the query. */
+export type Aside = 'Text' | 'Housekeeping';
 
-  if (a === undefined || b === undefined || a.site !== b.site || a.numbers === b.numbers) {
-    return size;
-  }
+export const asideOf = (atlas: Atlas.Atlas, functionIndex: number): Aside | undefined => {
+  const path = Atlas.pathOf(atlas, functionIndex);
 
-  return size + tellingBonus - (a.times > 1 ? loopPenalty : 0);
+  if (readingText.some((pattern) => pattern.test(path))) return 'Text';
+
+  return housekeeping.some((pattern) => pattern.test(path)) ? 'Housekeeping' : undefined;
 };
 
 export interface MainFork {
@@ -77,7 +112,7 @@ export interface MainFork {
   readonly weight: number;
 }
 
-/** The forks worth looking at, one for each place in the code, in the order they came up. */
+/** The forks that may be worth looking at, one for each place in the code, the most telling first. */
 export const mainForks = (
   atlas: Atlas.Atlas,
   runs: readonly [a: Trace, b: Trace],
@@ -86,9 +121,9 @@ export const mainForks = (
   const places = new Map<string, MainFork>();
 
   for (const fork of forks) {
-    const path = Atlas.pathOf(atlas, fork.functionIndex);
+    const isJump = jumpingFunctions.has(Atlas.nameOf(atlas, fork.functionIndex));
 
-    if (housekeeping.some((pattern) => pattern.test(path))) continue;
+    if (isJump || asideOf(atlas, fork.functionIndex) !== undefined) continue;
 
     const place = [fork.functionIndex, ...fork.next].join();
     const known = places.get(place);
@@ -106,6 +141,5 @@ export const mainForks = (
 
   return [...places.values()]
     .toSorted((one, other) => other.weight - one.weight)
-    .slice(0, maxForks)
-    .toSorted((one, other) => one.fork.events[0] - other.fork.events[0]);
+    .slice(0, maxCandidates);
 };

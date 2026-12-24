@@ -3,6 +3,8 @@ export interface DebugInfo {
   readonly location: (id: number) => { readonly line: number; readonly column: number } | undefined;
   readonly variable: (id: number) => Variable | undefined;
   readonly subprogram: (id: number) => Subprogram | undefined;
+  /** The type that a metadata node describes, such as a pointer's `target`. */
+  readonly type: (id: number) => CType;
   /** The type of the member called `name` that is `offset` bytes into a struct. */
   readonly member: (struct: number, name: string, offset: number) => CType | undefined;
   readonly enumerators: () => ReadonlyMap<string, ReadonlyArray<readonly [number, string]>>;
@@ -16,6 +18,10 @@ export interface CType {
   readonly isBoolean: boolean;
   readonly isUnsigned: boolean;
   readonly isPointer: boolean;
+  /** How large its values are; undefined for structs and arrays. */
+  readonly bits: number | undefined;
+  /** The metadata of what a pointer points to, or an array holds. */
+  readonly target: number | undefined;
   /** The metadata of the struct or union that it is or points to. */
   readonly struct: number | undefined;
 }
@@ -67,6 +73,8 @@ const unknownType: CType = {
   isBoolean: false,
   isUnsigned: false,
   isPointer: false,
+  bits: undefined,
+  target: undefined,
   struct: undefined,
 };
 
@@ -120,6 +128,8 @@ export const make = (nodes: ReadonlyMap<number, string>): DebugInfo => {
         isBoolean: encoding === 'DW_ATE_boolean',
         isUnsigned: encoding.includes('unsigned'),
         isPointer: false,
+        bits: numberField(text, 'size'),
+        target: undefined,
         struct: undefined,
       };
     } else if (text.includes('DW_TAG_enumeration_type')) {
@@ -128,11 +138,18 @@ export const make = (nodes: ReadonlyMap<number, string>): DebugInfo => {
         name: name ?? 'enum',
         enumName: name ?? enumAwaitingTypedef,
         isUnsigned: enumeratorsOf(text).every(([value]) => value >= 0),
+        bits: numberField(text, 'size'),
       };
     } else if (text.includes('DW_TAG_pointer_type')) {
       const { name: target, struct } = base();
 
-      type = { ...unknownType, name: `${target} *`.replace('* *', '**'), isPointer: true, struct };
+      type = {
+        ...unknownType,
+        name: `${target} *`.replace('* *', '**'),
+        isPointer: true,
+        target: referenceField(text, 'baseType'),
+        struct,
+      };
     } else if (text.includes('DW_TAG_typedef')) {
       const inner = base();
 
@@ -142,7 +159,11 @@ export const make = (nodes: ReadonlyMap<number, string>): DebugInfo => {
         enumName: inner.enumName === enumAwaitingTypedef ? name : inner.enumName,
       };
     } else if (text.includes('DIDerivedType')) type = base();
-    else if (text.includes('DICompositeType')) {
+    else if (text.includes('DW_TAG_array_type')) {
+      const target = referenceField(text, 'baseType');
+
+      type = { ...unknownType, name: `${base().name} []`, target };
+    } else if (text.includes('DICompositeType')) {
       type = { ...unknownType, name: name ?? 'struct', struct: id };
     }
 
@@ -216,6 +237,7 @@ export const make = (nodes: ReadonlyMap<number, string>): DebugInfo => {
         returnType: returnTypeId === undefined ? undefined : resolveType(returnTypeId, 0),
       };
     },
+    type: (id) => resolveType(id, 0),
     member: (struct, name, offset) => memberOf(struct, name, offset * bitsPerByte),
     enumerators: () => {
       const enums = new Map<string, ReadonlyArray<readonly [number, string]>>();

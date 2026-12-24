@@ -78,8 +78,19 @@ const comparePattern =
 
 const loadPattern = /^ {2}(%[^ ]+) = load [a-z0-9]+, ptr (%[^,]+),/u;
 
-const memberPattern =
-  /^ {2}(%([^ ]+?)(\d*)) = getelementptr inbounds nuw i8, ptr (%[^,]+), i32 (\d+)/u;
+const memberPattern = /^ {2}(%([^ ]+)) = getelementptr inbounds nuw i8, ptr (%[^,]+), i32 (\d+)/u;
+
+const elementPattern =
+  /^ {2}(%(arrayidx|arraydecay|incdec\.ptr|add\.ptr)\d*) = getelementptr .*?, ptr (%[^,]+), /u;
+
+const storeBits = new Map([
+  ['i8', 8],
+  ['i16', 16],
+  ['i32', 32],
+  ['i64', 64],
+  ['float', 32],
+  ['double', 64],
+]);
 
 const switchPattern = /^ {2}switch (i8|i16|i32) ([^,]+), label /u;
 
@@ -321,6 +332,12 @@ export const instrument = (ir: string, options: Options): Unit => {
       return base + kinds.length - 1;
     };
 
+    const typeAt = (address: string): DebugInfo.CType | undefined => {
+      const target = typeOfValue.get(address)?.target;
+
+      return typeAtAddress.get(address) ?? (target === undefined ? undefined : debug.type(target));
+    };
+
     const temporary = (): string => {
       nextValue += 1;
 
@@ -496,28 +513,41 @@ export const instrument = (ir: string, options: Options): Unit => {
       if (detail !== 'Everything') return;
 
       if (line.includes(' = load ')) {
-        const match = loadPattern.exec(line);
-        const type = typeAtAddress.get(match?.[2] ?? '');
+        const [, result = '', address = ''] = loadPattern.exec(line) ?? [];
+        const type = typeAt(address);
 
-        if (type !== undefined) typeOfValue.set(match?.[1] ?? '', type);
+        if (type !== undefined) typeOfValue.set(result, type);
 
         return;
       }
 
       if (line.includes(' = getelementptr ')) {
-        const match = memberPattern.exec(line);
+        const element = elementPattern.exec(line);
 
-        if (match === null) return;
+        if (element !== null) {
+          const [, result = '', step = '', holder = ''] = element;
+          const type = typeOfValue.get(holder);
 
-        const [, address = '', name = '', digits = '', holder = '', offset = '0'] = match;
-        const { struct } = typeOfValue.get(holder) ?? typeAtAddress.get(holder) ?? {};
+          if (type !== undefined && step.endsWith('.ptr')) typeOfValue.set(result, type);
+          else {
+            const target = (type ?? typeAtAddress.get(holder))?.target;
+
+            if (target !== undefined) typeAtAddress.set(result, debug.type(target));
+          }
+
+          return;
+        }
+
+        const [, address = '', name = '', holder = '', offset = '0'] =
+          memberPattern.exec(line) ?? [];
+
+        const struct = (typeOfValue.get(holder) ?? typeAtAddress.get(holder))?.struct;
 
         if (struct === undefined) return;
 
-        // WARNING: clang numbers addresses with the same name, and some members' own names end in digits.
-        const type =
-          debug.member(struct, `${name}${digits}`, Number(offset)) ??
-          debug.member(struct, name, Number(offset));
+        const type = memberNames(name)
+          .map((candidate) => debug.member(struct, candidate, Number(offset)))
+          .find((candidate) => candidate !== undefined);
 
         if (type !== undefined) typeAtAddress.set(address, type);
 
@@ -569,14 +599,17 @@ export const instrument = (ir: string, options: Options): Unit => {
 
         if (location === undefined || name === undefined) return;
 
-        const ctype = typeAtAddress.get(target);
+        const known = typeAt(target);
+        // WARNING: C can cast a pointer without a trace here, but not to something that this fits.
+        const ctype = known?.bits === storeBits.get(type) ? known : undefined;
+        const isFloat = type === 'double' || type === 'float';
 
         logValue(
           type,
           value,
           {
             name,
-            type: ctype?.name ?? (type === 'double' || type === 'float' ? 'double' : 'int'),
+            type: ctype?.name ?? (isFloat ? 'double' : unknownType),
             enumName: ctype?.enumName,
             line: location.line,
             column: location.column,
@@ -709,6 +742,16 @@ export const instrument = (ir: string, options: Options): Unit => {
     functions,
     enums: debug.enumerators(),
   };
+};
+
+/** SYNC: packages/site/src/lib/code/Values.ts leaves values of this type out. */
+const unknownType = 'unknown';
+
+// WARNING: clang numbers names that it uses again, so `t_infomask2168` is `t_infomask2`.
+const memberNames = (name: string): ReadonlyArray<string> => {
+  const digits = /\d*$/u.exec(name)?.[0].length ?? 0;
+
+  return Array.from({ length: digits + 1 }, (_, count) => name.slice(0, name.length - count));
 };
 
 const depthSlot = '%wyq_depth';
