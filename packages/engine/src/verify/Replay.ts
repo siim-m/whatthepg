@@ -46,6 +46,11 @@ const replay = Effect.gen(function* () {
   yield* Effect.log(
     `${total.sameReplies} of ${total.statements} statements got the same reply, and ${total.samePlans} of ${total.plans} plans are the same`
   );
+
+  if (total.sameReplies < total.statements || total.samePlans < total.plans) {
+    return yield* Effect.die('The server that GCC built gave other answers than the browser build');
+  }
+
   yield* files.writeFileString(
     `${outputRoot}/replay.json`,
     yield* Schema.encodeEffect(Schema.fromJsonString(Replay))(total)

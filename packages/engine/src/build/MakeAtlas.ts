@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 import { gzipSync } from 'node:zlib';
 import type * as Atlas from '@wyq/trace/Atlas';
 import type * as CoverageMap from '../instrument/CoverageMap.ts';
 import { basesFile, buildRoot, outputRoot, sourceRoot, unitRoot } from './Paths.ts';
-import { version } from './Source.ts';
 import type { InstrumentedFunction, Unit } from './Unit.ts';
 
 const atlasRoot = `${outputRoot}/atlas`;
@@ -14,8 +14,6 @@ const isGenerated = (file: string): boolean => !existsSync(`${sourceRoot}/${file
 
 const readSource = (file: string): string =>
   readFileSync(`${isGenerated(file) ? buildRoot : sourceRoot}/${file}`, 'latin1');
-
-const compactCount = (count: CoverageMap.Count): Array<number> => [...count];
 
 /** Where a macro is used in the function's own text, for a branch inside the macro. */
 const useOf = (
@@ -104,7 +102,7 @@ const detailOf = (
       region.start.column,
       end.line,
       end.column,
-      compactCount(countOf(files, region)),
+      countOf(files, region),
     ];
   });
   const branches = files.flatMap((file, index) =>
@@ -114,16 +112,7 @@ const detailOf = (
           ? ([branch.start.line, branch.start.column, branch.end.line, branch.end.column] as const)
           : useOf(files, mainFile, index);
 
-      return place === undefined
-        ? []
-        : [
-            [
-              ...place,
-              compactCount(branch.whenTrue),
-              compactCount(branch.whenFalse),
-              index !== mainFile,
-            ],
-          ];
+      return place === undefined ? [] : [[...place, branch.whenTrue, branch.whenFalse]];
     })
   );
 
@@ -131,8 +120,6 @@ const detailOf = (
     name: entry.name,
     line: entry.line,
     end: Math.max(entry.line, ...regions.map((region) => region[3])),
-    returnType: entry.returnType?.name ?? 'void',
-    returnEnum: entry.returnType?.enumName,
     regions,
     branches,
     values: entry.values,
@@ -155,6 +142,8 @@ const bases: Record<string, number> = JSON.parse(readFileSync(basesFile, 'utf8')
 const files = new Map<string, number>();
 const details = new Map<string, Map<string, Atlas.FunctionDetail>>();
 const enums: Record<string, Record<string, string>> = {};
+/** Names that several files give to enums of their own, such as those that bison writes. */
+const ambiguousEnums = new Set<string>();
 const names: Array<string> = [];
 const fileOf: Array<number> = [];
 const lines: Array<number> = [];
@@ -165,7 +154,12 @@ for (const [name] of Object.entries(bases).toSorted(([, one], [, other]) => one 
   const unit: Unit = JSON.parse(readFileSync(`${unitRoot}/${name}.json`, 'utf8'));
 
   for (const [enumName, values] of Object.entries(unit.enums)) {
-    enums[enumName] ??= Object.fromEntries(values.map(([value, label]) => [String(value), label]));
+    const labels = Object.fromEntries(values.map(([value, label]) => [String(value), label]));
+    const known = enums[enumName];
+
+    if (known !== undefined && !isDeepStrictEqual(known, labels)) ambiguousEnums.add(enumName);
+
+    enums[enumName] = labels;
   }
 
   for (const entry of unit.functions) {
@@ -187,12 +181,11 @@ for (const [name] of Object.entries(bases).toSorted(([, one], [, other]) => one 
   }
 }
 
-const used = new Set(['NodeTag', 'UpperRelationKind']);
+/** SYNC: packages/trace/src/Probe.ts reads these. */
+const used = new Set(['NodeTag', 'UpperRelationKind', 'JoinType', 'AggStrategy']);
 
 for (const functions of details.values()) {
   for (const detail of functions.values()) {
-    if (detail.returnEnum !== undefined) used.add(detail.returnEnum);
-
     for (const { enumName } of detail.values) if (enumName !== undefined) used.add(enumName);
   }
 }
@@ -222,7 +215,6 @@ for (const [file, index] of files) {
 }
 
 const index: Atlas.Index = {
-  postgres: version,
   firstSite,
   files: [...files.keys()].map((file) => ({ path: file, lines: lineCounts.get(file) ?? 0 })),
   names,
@@ -230,7 +222,9 @@ const index: Atlas.Index = {
   lines,
   ends,
   kinds,
-  enums: Object.fromEntries(Object.entries(enums).filter(([name]) => used.has(name))),
+  enums: Object.fromEntries(
+    Object.entries(enums).filter(([name]) => used.has(name) && !ambiguousEnums.has(name))
+  ),
 };
 
 write('index.json', JSON.stringify(index));

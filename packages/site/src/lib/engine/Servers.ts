@@ -1,6 +1,7 @@
 import createModule from '@wyq/engine/postgres.mjs';
+import * as Archive from '@wyq/engine/runtime/Archive';
 import * as Postgres from '@wyq/engine/runtime/Postgres';
-import * as Tar from '@wyq/engine/runtime/Tar';
+import * as Wire from '@wyq/trace/Wire';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -9,7 +10,7 @@ import type * as Stream from 'effect/Stream';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
 import { download } from '#lib/data/Download.ts';
 import type { Session } from '#lib/run/Session.ts';
-import { EngineFailed, type RawRun, Status } from './EngineRpc.ts';
+import { EngineFailed, type RawRun, type Statement, Status } from './EngineRpc.ts';
 
 /** SYNC: packages/site/scripts/Assets.ts puts these files there and writes their sizes. */
 const files = {
@@ -25,10 +26,7 @@ const maxServers = 3;
 
 const reportEvery = 200_000;
 
-interface Server {
-  readonly postgres: Postgres.Postgres;
-  readonly boot: number;
-}
+const queryCanceled = '57014';
 
 export class Servers extends Context.Service<
   Servers,
@@ -37,8 +35,13 @@ export class Servers extends Context.Service<
     readonly run: (
       session: Session,
       sql: string,
-      isRecorded: boolean
+      isRecorded: boolean,
+      warmUps: number
     ) => Effect.Effect<RawRun, EngineFailed>;
+    readonly split: (
+      session: Session,
+      script: string
+    ) => Effect.Effect<ReadonlyArray<Statement>, EngineFailed>;
     readonly close: (name: string) => Effect.Effect<void>;
   }
 >()('@wyq/site/lib/engine/Servers') {}
@@ -86,10 +89,11 @@ const make = Effect.gen(function* () {
     );
 
     const module = yield* Effect.tryPromise(() => WebAssembly.compile(code));
+    const shopFiles = yield* Archive.read(shop);
 
     yield* SubscriptionRef.set(status, Status.cases.Ready.make({}));
 
-    return { module, shop };
+    return { module, shopFiles };
   }).pipe(
     Effect.mapError((error) =>
       EngineFailed.make({ reason: reasonOf('cause' in error ? error.cause : error) })
@@ -100,28 +104,41 @@ const make = Effect.gen(function* () {
   );
 
   const loaded = yield* Effect.cached(load);
-  const servers = new Map<string, Server>();
-  let boots = 0;
+  const servers = new Map<string, Postgres.Postgres>();
 
-  const open = Effect.fnUntraced(function* (session: Session) {
-    const running = servers.get(session.name);
+  // WARNING: a server that an error of the browser's came out of is in no state to go on.
+  const attempt = <A>(name: string, use: () => A): Effect.Effect<A, EngineFailed> =>
+    Effect.try({
+      try: use,
+      catch: (cause) => {
+        servers.delete(name);
+
+        return EngineFailed.make({ reason: reasonOf(cause) });
+      },
+    });
+
+  const open = Effect.fnUntraced(function* ({ name, setup }: Session) {
+    const running = servers.get(name);
 
     if (running !== undefined) {
-      servers.delete(session.name);
-      servers.set(session.name, running);
+      servers.delete(name);
+      servers.set(name, running);
 
       return running;
     }
 
-    const { module, shop } = yield* loaded;
+    const { module, shopFiles } = yield* loaded;
 
-    for (const name of [...servers.keys()].slice(0, Math.max(0, servers.size - maxServers + 1))) {
-      servers.delete(name);
+    for (const waiting of [...servers.keys()].slice(
+      0,
+      Math.max(0, servers.size - maxServers + 1)
+    )) {
+      servers.delete(waiting);
     }
 
     const postgres = yield* Effect.tryPromise({
       try: () =>
-        Postgres.boot(createModule, Tar.read(shop), {
+        Postgres.boot(createModule, shopFiles, {
           instantiateWasm: (imports, receive) => {
             receive(new WebAssembly.Instance(module, imports), module);
 
@@ -131,14 +148,37 @@ const make = Effect.gen(function* () {
       catch: (cause) => EngineFailed.make({ reason: reasonOf(cause) }),
     });
 
-    for (const sql of session.setup) postgres.run(sql);
+    servers.set(name, postgres);
+    yield* attempt(name, () => {
+      for (const sql of setup) postgres.run(sql);
+    });
 
-    boots += 1;
-    const server = { postgres, boot: boots };
+    return postgres;
+  });
 
-    servers.set(session.name, server);
+  const record = Effect.fnUntraced(function* (
+    session: Session,
+    sql: string,
+    isRecorded: boolean,
+    warmUps: number
+  ) {
+    let server = yield* open(session);
 
-    return server;
+    for (let time = 0; time < warmUps; time += 1) {
+      const warmUp = yield* attempt(session.name, () => server.run(sql));
+      const error = Wire.errorOf(warmUp.reply);
+
+      if (error === undefined) continue;
+
+      if (error.code === queryCanceled) return warmUp;
+
+      // WARNING: an error can leave a transaction that refuses the next try, so that starts on a new server.
+      servers.delete(session.name);
+      server = yield* open(session);
+      break;
+    }
+
+    return yield* attempt(session.name, () => server.run(sql, { recorded: isRecorded }));
   });
 
   yield* Effect.forkScoped(Effect.ignore(loaded));
@@ -146,30 +186,31 @@ const make = Effect.gen(function* () {
   return Servers.of({
     status: SubscriptionRef.changes(status),
     close: (name) => Effect.sync(() => servers.delete(name)),
-    run: Effect.fn('Servers.run')(function* (session, sql, isRecorded) {
+    split: Effect.fn('Servers.split')(function* (session, script) {
       const server = yield* open(session);
 
-      return yield* Effect.try({
-        try: () => {
-          const { words, counts, reply, plans, milliseconds } = server.postgres.run(sql, {
-            recorded: isRecorded,
-          });
+      return yield* attempt(session.name, () => server.split(script));
+    }),
+    run: Effect.fn('Servers.run')(function* (session, sql, isRecorded, warmUps) {
+      const server = yield* open(session);
 
-          return {
-            milliseconds,
-            plans,
-            boot: server.boot,
-            reply: new Uint8Array(reply),
-            words: copyBytes(words),
-            counts: copyBytes(counts),
-          };
-        },
-        catch: (cause) => {
-          servers.delete(session.name);
+      const statements = yield* attempt(session.name, () => server.split(sql));
 
-          return EngineFailed.make({ reason: reasonOf(cause) });
-        },
-      });
+      const { words, counts, reply, plans, milliseconds } = yield* record(
+        session,
+        sql,
+        isRecorded,
+        warmUps
+      );
+
+      return {
+        milliseconds,
+        plans,
+        changedNothing: statements.every(({ isRepeatable }) => isRepeatable),
+        reply: new Uint8Array(reply),
+        words: copyBytes(words),
+        counts: copyBytes(counts),
+      };
     }),
   });
 });

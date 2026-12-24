@@ -2,18 +2,7 @@ import * as Schema from 'effect/Schema';
 import type { RawProbe, Trace } from './Trace.ts';
 
 /** SYNC: packages/engine/c/probes.c reports these kinds. */
-const kind = { relation: 1, page: 2, plannerRel: 3, path: 4, pathsKept: 5, cheapest: 6 } as const;
-
-export const Relation = Schema.Struct({
-  number: Schema.Finite,
-  oid: Schema.Finite,
-  name: Schema.String,
-  kind: Schema.String,
-  pages: Schema.Finite,
-  tuples: Schema.Finite,
-});
-
-export type Relation = typeof Relation.Type;
+const kind = { plannerRel: 1, path: 2, pathsKept: 3, cheapest: 4 } as const;
 
 const PlannerRel = Schema.Struct({
   rel: Schema.Finite,
@@ -39,10 +28,8 @@ const PathRow = Schema.Struct({
   sorted: Schema.Finite,
   needs: Schema.optional(Schema.Array(Schema.Finite)),
   index: Schema.optional(Schema.String),
-  selectivity: Schema.optional(Schema.Finite),
-  outer: Schema.optional(Schema.Finite),
-  inner: Schema.optional(Schema.Finite),
   join: Schema.optional(Schema.Finite),
+  strategy: Schema.optional(Schema.Finite),
 });
 
 const PathsKept = Schema.Struct({
@@ -58,15 +45,6 @@ const Cheapest = Schema.Struct({
   rows: Schema.Finite,
 });
 
-export interface PageAccess {
-  readonly at: number;
-  readonly relation: number;
-  readonly fork: number;
-  readonly block: number;
-  /** Whether the page was already in shared buffers. */
-  readonly wasInMemory: boolean;
-}
-
 /** A way to get rows that the planner costed. */
 export interface PathOffer {
   readonly at: number;
@@ -76,14 +54,16 @@ export interface PathOffer {
   /** The plan node this path becomes, such as `T_IndexScan`. */
   readonly node: string;
   readonly index: string | undefined;
+  /** For joins, the `JoinType`, such as `JOIN_ANTI`. */
+  readonly join: string | undefined;
+  /** For grouping, the `AggStrategy`, such as `AGG_HASHED`. */
+  readonly strategy: string | undefined;
   readonly disabled: number;
   readonly startup: number;
   readonly total: number;
   readonly rows: number;
-  readonly selectivity: number | undefined;
   readonly isSorted: boolean;
   readonly isParameterized: boolean;
-  readonly inputs: ReadonlyArray<number>;
   /** What became of it: beaten on arrival, or pushed out by the offer with that number. */
   readonly rejected: boolean;
   readonly replacedBy: number | undefined;
@@ -106,37 +86,14 @@ const decode = <S extends Schema.Top & { readonly DecodingServices: never }>(
   probe: RawProbe
 ): S['Type'] => Schema.decodeSync(Schema.fromJsonString(schema))(textOf(probe.words));
 
-export const relations = (trace: Trace): ReadonlyMap<number, Relation> => {
-  const found = new Map<number, Relation>();
-
-  for (const probe of trace.probes) {
-    if (probe.kind !== kind.relation) continue;
-
-    const relation = decode(Relation, probe);
-
-    found.set(relation.number, relation);
-  }
-
-  return found;
-};
-
-export const pages = (trace: Trace): ReadonlyArray<PageAccess> =>
-  trace.probes
-    .filter((probe) => probe.kind === kind.page)
-    .map(({ at, words }) => ({
-      at,
-      relation: words[0] ?? 0,
-      fork: words[1] ?? 0,
-      block: words[2] ?? 0,
-      wasInMemory: words[3] === 1,
-    }));
-
-/** Every path the planner weighed, in order, with what became of each. */
+/** The paths that the planner weighed first, in order, with what became of each. */
 export const paths = (
   trace: Trace,
-  nodeTags: Readonly<Record<string, string>>,
-  upperKinds: Readonly<Record<string, string>>
+  enums: Readonly<Record<string, Readonly<Record<string, string>>>>
 ): ReadonlyArray<PathOffer> => {
+  const labelIn = (name: string, value: number | undefined): string | undefined =>
+    value === undefined ? undefined : enums[name]?.[value];
+
   const offers: Array<{
     -readonly [Key in keyof PathOffer]: PathOffer[Key];
   }> = [];
@@ -148,7 +105,8 @@ export const paths = (
   const previouslyKept = new Map<number, ReadonlySet<number>>();
 
   const labelOf = (rel: number, relids: ReadonlyArray<number>): string =>
-    labels.get(rel) ?? relids.map((id) => aliases.get(id) ?? `#${id}`).join(', ');
+    // WARNING: a join has a number of its own here, but no name.
+    labels.get(rel) ?? relids.flatMap((id) => aliases.get(id) ?? []).join(', ');
 
   for (const probe of trace.probes) {
     switch (probe.kind) {
@@ -161,7 +119,7 @@ export const paths = (
           rel.rel,
           rel.upper === undefined
             ? (rel.alias ?? '')
-            : (upperKinds[rel.upper] ?? `step ${rel.upper}`)
+            : (labelIn('UpperRelationKind', rel.upper) ?? `step ${rel.upper}`)
         );
         break;
       }
@@ -174,20 +132,16 @@ export const paths = (
           at: probe.at,
           target: labelOf(path.rel, path.relids),
           rel: path.rel,
-          node: nodeTags[path.plan] ?? `node ${path.plan}`,
+          node: labelIn('NodeTag', path.plan) ?? `node ${path.plan}`,
           index: path.index,
+          join: labelIn('JoinType', path.join),
+          strategy: labelIn('AggStrategy', path.strategy),
           disabled: path.disabled,
           startup: path.startup,
           total: path.total,
           rows: path.rows,
-          selectivity: path.selectivity,
           isSorted: path.sorted > 0,
           isParameterized: path.needs !== undefined,
-          inputs: [path.outer, path.inner].flatMap((address) => {
-            const offer = address === undefined ? undefined : offerAt.get(address);
-
-            return offer === undefined ? [] : [offer];
-          }),
           rejected: false,
           replacedBy: undefined,
           isCheapest: false,

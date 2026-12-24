@@ -1,11 +1,14 @@
 /*
  * Records what Postgres does, in order, within a bounded buffer.
  *
- * Every hit is counted. The ordered log leaves out repeats: a call made more
- * than `call_limit` times by one activation of its caller, and a region run
- * more than `region_limit` times by one activation of its function, are counted
- * but not logged. Code that runs for the first time is always logged, together
- * with the callers that lead to it, so nothing that ran is missing from the log.
+ * Every hit is counted. The ordered log leaves out repeats: a call that one
+ * activation of a function has made REPEAT_LIMIT times already, and a region it
+ * has run that often. A call that ends logs how often its repeated regions ran in
+ * all. Calls of a function that the log holds CALL_LIMIT times are left out too,
+ * and an event marks where a caller's log starts to miss them. Should the buffer
+ * fill up, another marks where that happens to everything. Code that runs for the
+ * first time is always logged, together with the callers that lead to it, so
+ * nothing that ran is missing from the log.
  */
 #include <stdbool.h>
 #include <stdlib.h>
@@ -17,10 +20,17 @@
 #include "wyq_sites.h"
 
 #define MAX_DEPTH 8192
-#define EDGE_SLOTS (1 << 16)
+#define MAX_REPEATED (1 << 16)
+#define MAX_SAVED (1 << 18)
+#define REPEAT_LIMIT 24
+#define CALL_LIMIT 2000
 #define EVENT_CAPACITY (4 * 1024 * 1024)
 #define EVENT_RESERVE (512 * 1024)
 #define MAX_EVENT_WORDS 5
+
+/* What a frame may still need: to resume it, its gap, its skipped calls, its exit, its unwinding. */
+#define FRAME_WORDS (2 + 2 + 2 + 3 + 2)
+#define REPEATED_WORDS 3
 #define TICK_MASK ((1 << 20) - 1)
 
 typedef struct Frame
@@ -28,53 +38,81 @@ typedef struct Frame
 	uint32_t	function_site;
 	uint32_t	serial;
 	uint32_t	skipped;
+	uint32_t	first_repeated;
+	uint32_t	first_saved;
 	bool		logged;
 	bool		muted;
+	bool		has_gap;
 } Frame;
 
-typedef struct Edge
+typedef struct Saved
 {
-	uint32_t	caller_serial;
-	uint32_t	callee;
-	uint32_t	calls;
-} Edge;
+	uint32_t	site;
+	uint32_t	serial;
+	uint32_t	hits;
+} Saved;
 
 int			wyq_recording = 0;
 const int	wyq_trace_can_pause = 1;
-uint32_t	wyq_call_limit = 24;
-uint32_t	wyq_region_limit = 24;
 
 /* The browser reads these three through the exported getters below. */
 static uint32_t counts[WYQ_SITE_COUNT];
 static uint32_t *events = NULL;
 static uint32_t event_count = 0;
 
-static uint32_t region_serial[WYQ_SITE_COUNT];
-static uint32_t region_hits[WYQ_SITE_COUNT];
-static Edge edges[EDGE_SLOTS];
+/* For each site, the activation that ran it last and how often it has. */
+static uint32_t serial_of[WYQ_SITE_COUNT];
+static uint32_t hits_of[WYQ_SITE_COUNT];
+
+/* For each function's first site, how many activations it has on the stack. */
+static uint32_t active[WYQ_SITE_COUNT];
+
+/* For each function's first site, how many activations the log holds. */
+static uint32_t logged_calls[WYQ_SITE_COUNT];
+
 static Frame frames[MAX_DEPTH];
 static int32_t depth = 0;
+static uint32_t repeated[MAX_REPEATED];
+static uint32_t repeated_count = 0;
+static Saved saved[MAX_SAVED];
+static uint32_t saved_count = 0;
 static uint32_t next_serial = 1;
 static uint32_t overflow_depth = 0;
 static uint32_t ticks = 0;
-
-/* Past this point the log keeps only first-time code. */
-static inline bool
-log_is_filling(void)
-{
-	return event_count > EVENT_CAPACITY - EVENT_RESERVE;
-}
-
-static inline bool
-log_is_full(void)
-{
-	return event_count > EVENT_CAPACITY - MAX_EVENT_WORDS - 2 * MAX_DEPTH;
-}
+static bool is_cut = false;
 
 static inline void
 put(uint32_t word)
 {
 	events[event_count++] = word;
+}
+
+static inline bool
+has_room_for(uint32_t words)
+{
+	return event_count + words + REPEATED_WORDS * repeated_count +
+		FRAME_WORDS * (uint32_t) (depth + 2) <= EVENT_CAPACITY;
+}
+
+/* Marks the point from which the log leaves out more than repeats. */
+static void
+mark_cut(void)
+{
+	if (is_cut || !has_room_for(MAX_EVENT_WORDS))
+		return;
+	is_cut = true;
+	put(WYQ_EVENT_CUT);
+	put(0);
+}
+
+/* Past this point the log keeps only first-time code. */
+static inline bool
+log_is_filling(void)
+{
+	if (event_count <= EVENT_CAPACITY - EVENT_RESERVE)
+		return false;
+	mark_cut();
+	return true;
 }
 
 static inline void
@@ -88,18 +126,18 @@ flush_skipped(Frame *frame)
 	}
 }
 
-/* Logs the frames above the current one that were left out so far. */
+/* Logs the frames up to `last` that were left out so far. */
 static void
-log_ancestors(void)
+log_frames(int32_t last)
 {
-	int32_t		first = depth;
+	int32_t		first = last;
 
 	while (first > 0 && !frames[first].logged)
 		first--;
-	if (first < depth && frames[first].skipped > 0)
+	if (first < last && frames[first].skipped > 0)
 		frames[first].skipped--;
 	flush_skipped(&frames[first]);
-	for (int32_t i = first + 1; i <= depth; i++)
+	for (int32_t i = first + 1; i <= last; i++)
 	{
 		put(WYQ_EVENT_RESUMED);
 		put(frames[i].function_site);
@@ -107,19 +145,116 @@ log_ancestors(void)
 	}
 }
 
+/* Counts what `frame` does at `site`, which activations further up may be counting too. */
 static inline uint32_t
-count_call(uint32_t caller_serial, uint32_t callee)
+count_hit(Frame *frame, uint32_t site, bool is_shared)
 {
-	uint32_t	slot = (caller_serial * 2654435761u ^ callee * 40503u) & (EDGE_SLOTS - 1);
-	Edge	   *edge = &edges[slot];
-
-	if (edge->caller_serial != caller_serial || edge->callee != callee)
+	if (serial_of[site] != frame->serial)
 	{
-		edge->caller_serial = caller_serial;
-		edge->callee = callee;
-		edge->calls = 0;
+		if (is_shared && serial_of[site] != 0)
+		{
+			if (saved_count < MAX_SAVED)
+				saved[saved_count++] = (Saved) {site, serial_of[site], hits_of[site]};
+			else
+				mark_cut();
+		}
+		serial_of[site] = frame->serial;
+		hits_of[site] = 0;
 	}
-	return ++edge->calls;
+	return ++hits_of[site];
+}
+
+/* Whether something that runs at `site` belongs in the log. */
+static inline bool
+admit(uint32_t site)
+{
+	Frame	   *frame = &frames[depth];
+	bool		first_time = counts[site]++ == 0;
+
+	if (overflow_depth > 0 || !has_room_for(MAX_EVENT_WORDS + REPEATED_WORDS))
+		return false;
+	if (frame->muted)
+	{
+		if (!first_time)
+			return false;
+	}
+	else
+	{
+		uint32_t	hits = count_hit(frame, site, active[frame->function_site] > 1);
+
+		if (hits > REPEAT_LIMIT + 1)
+			return false;
+		if (hits == REPEAT_LIMIT + 1)
+		{
+			if (repeated_count < MAX_REPEATED)
+			{
+				repeated[repeated_count++] = site;
+				return false;
+			}
+			mark_cut();
+		}
+	}
+	if (!frame->logged)
+		log_frames(depth);
+	else
+		flush_skipped(frame);
+	return true;
+}
+
+/* Takes the current frame off the stack, after logging what it left out. */
+static Frame *
+pop(void)
+{
+	Frame	   *frame = &frames[depth];
+
+	if (frame->logged)
+	{
+		flush_skipped(frame);
+		for (uint32_t i = frame->first_repeated; i < repeated_count; i++)
+		{
+			put(WYQ_EVENT_REPEATED);
+			put(repeated[i]);
+			put(hits_of[repeated[i]]);
+		}
+	}
+	repeated_count = frame->first_repeated;
+	while (saved_count > frame->first_saved)
+	{
+		Saved	   *entry = &saved[--saved_count];
+
+		serial_of[entry->site] = entry->serial;
+		hits_of[entry->site] = entry->hits;
+	}
+	active[frame->function_site]--;
+	depth--;
+	return frame;
+}
+
+/* Ends the frames above `target`, which an error jumped out of. */
+static void
+unwind(int32_t target)
+{
+	overflow_depth = 0;
+	while (depth > target)
+	{
+		if (pop()->logged)
+		{
+			put(WYQ_EVENT_UNWOUND);
+			put(1);
+		}
+	}
+}
+
+/* Marks the point from which a frame's log misses calls that aren't repeats. */
+static inline void
+mark_gap(Frame *frame)
+{
+	if (frame->has_gap || !frame->logged || !has_room_for(MAX_EVENT_WORDS))
+		return;
+	frame->has_gap = true;
+	flush_skipped(frame);
+	put(WYQ_EVENT_GAP);
+	put(0);
 }
 
 void
@@ -128,79 +263,63 @@ wyq_enter(uint32_t site)
 	Frame	   *caller;
 	Frame	   *frame;
 	bool		first_time;
-
-	if (!wyq_recording)
-		return;
-	if (depth + 1 >= MAX_DEPTH)
-	{
-		overflow_depth++;
-		counts[site]++;
-		return;
-	}
+	bool		muted;
 
 	if ((++ticks & TICK_MASK) == 0)
 		wyq_tick();
+	if (!wyq_recording)
+		return;
 
 	first_time = counts[site]++ == 0;
+	if (depth + 1 >= MAX_DEPTH)
+	{
+		overflow_depth++;
+		mark_cut();
+		return;
+	}
+
 	caller = &frames[depth];
+	muted = caller->muted || log_is_filling() ||
+		count_hit(caller, site, true) > REPEAT_LIMIT;
+	if (!muted && logged_calls[site] >= CALL_LIMIT)
+	{
+		muted = true;
+		mark_gap(caller);
+	}
 	frame = &frames[++depth];
 	frame->function_site = site;
 	frame->serial = next_serial++;
 	frame->skipped = 0;
+	frame->first_repeated = repeated_count;
+	frame->first_saved = saved_count;
 	frame->logged = false;
-	frame->muted = !first_time &&
-		(caller->muted || log_is_filling() ||
-		 count_call(caller->serial, site) > wyq_call_limit);
+	frame->muted = muted && !first_time;
+	frame->has_gap = false;
+	active[site]++;
 
-	if (log_is_full())
-		frame->muted = true;
-	else if (!frame->muted)
+	if ((first_time || !muted) && has_room_for(MAX_EVENT_WORDS))
 	{
 		if (caller->logged)
-		{
 			flush_skipped(caller);
-			put(site);
-			frame->logged = true;
-		}
 		else
-			log_ancestors();
-		return;
+			log_frames(depth - 1);
+		put(site);
+		frame->logged = true;
+		logged_calls[site]++;
 	}
-
-	if (caller->logged)
-		caller->skipped++;
+	else
+	{
+		frame->muted = true;
+		if (caller->logged)
+			caller->skipped++;
+	}
 }
 
 void
 wyq_region(uint32_t site)
 {
-	Frame	   *frame;
-	bool		first_time;
-
-	if (!wyq_recording)
-		return;
-	first_time = counts[site]++ == 0;
-	if (overflow_depth > 0 || log_is_full())
-		return;
-
-	frame = &frames[depth];
-	if (!first_time)
-	{
-		if (frame->muted)
-			return;
-		if (region_serial[site] != frame->serial)
-		{
-			region_serial[site] = frame->serial;
-			region_hits[site] = 0;
-		}
-		if (++region_hits[site] > wyq_region_limit)
-			return;
-	}
-	if (!frame->logged)
-		log_ancestors();
-	else
-		flush_skipped(frame);
-	put(site);
+	if (wyq_recording && admit(site))
+		put(site);
 }
 
 /* A region that a branchless expression, such as `a ? 1 : 0`, may have run. */
@@ -209,36 +328,6 @@ wyq_region_if(uint32_t site, uint64_t ran)
 {
 	if (ran != 0)
 		wyq_region(site);
-}
-
-/* Whether a value seen at `site` belongs in the log. */
-static inline bool
-admit_value(uint32_t site)
-{
-	Frame	   *frame;
-	bool		first_time;
-
-	first_time = counts[site]++ == 0;
-	if (overflow_depth > 0 || log_is_full())
-		return false;
-	frame = &frames[depth];
-	if (!first_time)
-	{
-		if (frame->muted)
-			return false;
-		if (region_serial[site] != frame->serial)
-		{
-			region_serial[site] = frame->serial;
-			region_hits[site] = 0;
-		}
-		if (++region_hits[site] > wyq_region_limit)
-			return false;
-	}
-	if (!frame->logged)
-		log_ancestors();
-	else
-		flush_skipped(frame);
-	return true;
 }
 
 static inline void
@@ -260,7 +349,7 @@ double_bits(double value)
 void
 wyq_value_i32(uint32_t site, uint32_t value)
 {
-	if (wyq_recording && admit_value(site))
+	if (wyq_recording && admit(site))
 	{
 		put(site);
 		put(value);
@@ -270,7 +359,7 @@ wyq_value_i32(uint32_t site, uint32_t value)
 void
 wyq_value_i64(uint32_t site, uint64_t value)
 {
-	if (wyq_recording && admit_value(site))
+	if (wyq_recording && admit(site))
 	{
 		put(site);
 		put_i64(value);
@@ -286,7 +375,7 @@ wyq_value_f64(uint32_t site, double value)
 void
 wyq_compare_i32(uint32_t site, uint32_t left, uint32_t right)
 {
-	if (wyq_recording && admit_value(site))
+	if (wyq_recording && admit(site))
 	{
 		put(site);
 		put(left);
@@ -297,7 +386,7 @@ wyq_compare_i32(uint32_t site, uint32_t left, uint32_t right)
 void
 wyq_compare_i64(uint32_t site, uint64_t left, uint64_t right)
 {
-	if (wyq_recording && admit_value(site))
+	if (wyq_recording && admit(site))
 	{
 		put(site);
 		put_i64(left);
@@ -315,20 +404,12 @@ wyq_compare_f64(uint32_t site, double left, double right)
 static inline bool
 leave(void)
 {
-	Frame	   *frame;
-
 	if (overflow_depth > 0)
 	{
 		overflow_depth--;
 		return false;
 	}
-	if (depth == 0)
-		return false;
-	frame = &frames[depth--];
-	if (!frame->logged)
-		return false;
-	flush_skipped(frame);
-	return true;
+	return depth > 0 && pop()->logged;
 }
 
 void
@@ -364,38 +445,28 @@ wyq_exit_f64(uint32_t site, double value)
 	wyq_exit_i64(site, double_bits(value));
 }
 
-/* setjmp returned a second time: an error jumped out of the frames above. */
-void
-wyq_setjmp(uint32_t function_site, int32_t returned)
+/* What a function that calls setjmp keeps, to come back to. */
+int32_t
+wyq_depth(void)
 {
-	uint32_t	unwound = 0;
+	return depth;
+}
 
-	if (!wyq_recording || returned == 0)
-		return;
-	overflow_depth = 0;
-	while (depth > 0 && frames[depth].function_site != function_site)
-	{
-		if (frames[depth].logged)
-		{
-			flush_skipped(&frames[depth]);
-			unwound++;
-		}
-		depth--;
-	}
-	if (unwound > 0)
-	{
-		put(WYQ_EVENT_UNWOUND);
-		put(unwound);
-	}
+/* setjmp returned to the function at `target`; the second time, an error jumped there. */
+void
+wyq_setjmp(int32_t target, int32_t returned)
+{
+	if (wyq_recording && returned != 0)
+		unwind(target);
 }
 
 void
 wyq_trace_probe(uint32_t kind, const uint32_t *words, uint32_t count)
 {
-	if (event_count + count + 3 + MAX_DEPTH * 2 > EVENT_CAPACITY)
+	if (!has_room_for(count + 3))
 		return;
 	if (!frames[depth].logged)
-		log_ancestors();
+		log_frames(depth);
 	else
 		flush_skipped(&frames[depth]);
 	put(WYQ_EVENT_PROBE);
@@ -405,32 +476,35 @@ wyq_trace_probe(uint32_t kind, const uint32_t *words, uint32_t count)
 	event_count += count;
 }
 
-/* Whether the current frame is a repeat that the log leaves out. */
-int
-wyq_trace_is_quiet(void)
-{
-	return !wyq_recording || overflow_depth > 0 || frames[depth].muted;
-}
-
-void
+bool
 wyq_trace_start(void)
 {
 	if (events == NULL)
 		events = malloc(EVENT_CAPACITY * sizeof(uint32_t));
+	if (events == NULL)
+		return false;
 	memset(counts, 0, sizeof(counts));
-	memset(region_serial, 0, sizeof(region_serial));
-	memset(edges, 0, sizeof(edges));
+	memset(serial_of, 0, sizeof(serial_of));
+	memset(active, 0, sizeof(active));
+	memset(logged_calls, 0, sizeof(logged_calls));
 	event_count = 0;
 	depth = 0;
+	repeated_count = 0;
+	saved_count = 0;
 	overflow_depth = 0;
 	next_serial = 1;
-	frames[0] = (Frame) {.function_site = 0, .serial = next_serial++, .logged = true};
+	is_cut = false;
+	frames[0] = (Frame) {.serial = next_serial++, .logged = true};
 	wyq_recording = 1;
+	return true;
 }
 
 void
 wyq_trace_stop(void)
 {
+	if (!wyq_recording)
+		return;
+	unwind(0);
 	wyq_recording = 0;
 }
 
@@ -438,7 +512,6 @@ const uint32_t *wyq_trace_events(void);
 const uint32_t *wyq_trace_counts(void);
 uint32_t	wyq_trace_event_count(void);
 uint32_t	wyq_trace_site_count(void);
-void		wyq_trace_set_limits(uint32_t calls, uint32_t regions);
 
 const uint32_t *
 wyq_trace_events(void)
@@ -462,11 +535,4 @@ uint32_t
 wyq_trace_site_count(void)
 {
 	return WYQ_SITE_COUNT;
-}
-
-void
-wyq_trace_set_limits(uint32_t calls, uint32_t regions)
-{
-	wyq_call_limit = calls;
-	wyq_region_limit = regions;
 }

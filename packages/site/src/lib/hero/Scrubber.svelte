@@ -12,6 +12,8 @@
   const { phases, events, clock, onSeek }: Props = $props();
 
   const steps = 1000;
+
+  let before: number | undefined;
 </script>
 
 <div
@@ -40,6 +42,11 @@
     aria-label="Position in the run"
     aria-valuetext="Event {Math.round(clock * events)} of {events}"
     oninput={(event) => onSeek(Number(event.currentTarget.value) / steps)}
+    onpointerdown={() => (before = clock)}
+    onpointercancel={() => {
+      // WARNING: a finger that scrolls the page past the slider moves it first, and then cancels.
+      if (before !== undefined) onSeek(before);
+    }}
   />
 </div>
 

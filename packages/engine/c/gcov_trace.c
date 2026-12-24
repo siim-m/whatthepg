@@ -13,11 +13,12 @@ extern void wyq_probes_reset(void);
 int			wyq_recording = 0;
 const int	wyq_trace_can_pause = 0;
 
-void
+bool
 wyq_trace_start(void)
 {
 	wyq_recording = 1;
 	__gcov_reset();
+	return true;
 }
 
 void

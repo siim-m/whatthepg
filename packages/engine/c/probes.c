@@ -1,5 +1,5 @@
 /*
- * Reads planner and buffer structures that the generic trace can't describe.
+ * Reads planner structures that the generic trace can't describe.
  *
  * InstrumentUnit.ts calls each function here when the Postgres function it is
  * named after starts or returns. Probes only read Postgres' own structs, with
@@ -9,8 +9,6 @@
 
 #include "nodes/pathnodes.h"
 #include "parser/parsetree.h"
-#include "storage/buf_internals.h"
-#include "storage/smgr.h"
 #include "utils/rel.h"
 #include "utils/relcache.h"
 
@@ -20,32 +18,27 @@
 /* SYNC: packages/trace/src/Probe.ts reads these kinds. */
 enum
 {
-	PROBE_RELATION = 1,			/* JSON: a table or index seen for the first time */
-	PROBE_PAGE = 2,				/* relation number, fork, block, was in memory */
-	PROBE_PLANNER_REL = 3,		/* JSON: something the planner builds paths for */
-	PROBE_PATH = 4,				/* JSON: a path offered to the planner */
-	PROBE_PATHS_KEPT = 5,		/* JSON: the paths still in the running */
-	PROBE_CHEAPEST = 6			/* JSON: the cheapest path of a relation */
+	PROBE_PLANNER_REL = 1,		/* JSON: something the planner builds paths for */
+	PROBE_PATH = 2,				/* JSON: a path offered to the planner */
+	PROBE_PATHS_KEPT = 3,		/* JSON: the paths still in the running */
+	PROBE_CHEAPEST = 4			/* JSON: the cheapest path of a relation */
 };
 
 #define MAX_TEXT 8192
-#define MAX_RELATIONS 512
 #define MAX_PATH_REPORTS 6000
-#define MAX_PAGE_REPORTS 60000
 
 static char report[MAX_TEXT];
 static int	report_length;
-static RelFileNumber seen_relations[MAX_RELATIONS];
-static int	seen_count;
 static int	path_reports;
-static int	page_reports;
+
+/* The path that add_path() is looking at, if its arrival was reported. */
+static Path *offered;
 
 void
 wyq_probes_reset(void)
 {
-	seen_count = 0;
 	path_reports = 0;
-	page_reports = 0;
+	offered = NULL;
 }
 
 static void
@@ -104,46 +97,6 @@ append_relids(Relids relids)
 		first = false;
 	}
 	append("]");
-}
-
-static void
-report_relation(RelFileNumber number, Relation relation, char kind)
-{
-	if (seen_count == MAX_RELATIONS)
-		return;
-	for (int i = 0; i < seen_count; i++)
-	{
-		if (seen_relations[i] == number)
-			return;
-	}
-	seen_relations[seen_count++] = number;
-	report_length = 0;
-	append("{\"number\":%u,\"oid\":%u,\"name\":", number, RelationGetRelid(relation));
-	append_string(RelationGetRelationName(relation));
-	append(",\"kind\":\"%c\",\"pages\":%d,\"tuples\":%.17g}",
-		   kind, relation->rd_rel->relpages, relation->rd_rel->reltuples);
-	report_text(PROBE_RELATION);
-}
-
-void
-wyq_after_PinBufferForBlock(Buffer result, Relation relation, SMgrRelation smgr, char persistence,
-							ForkNumber fork, BlockNumber block, BufferAccessStrategy strategy,
-							int io_object, int io_context, bool *found)
-{
-	uint32_t	words[4];
-	int			recording = wyq_recording;
-
-	if (!recording || relation == NULL || page_reports >= MAX_PAGE_REPORTS)
-		return;
-	page_reports++;
-	wyq_recording = 0;
-	words[0] = smgr->smgr_rlocator.locator.relNumber;
-	words[1] = fork;
-	words[2] = block;
-	words[3] = *found ? 1 : 0;
-	report_relation(words[0], relation, relation->rd_rel->relkind);
-	wyq_trace_probe(PROBE_PAGE, words, lengthof(words));
-	wyq_recording = recording;
 }
 
 void
@@ -212,25 +165,22 @@ append_path(RelOptInfo *rel, Path *path)
 	{
 		case T_IndexPath:
 			append_index(((IndexPath *) path)->indexinfo);
-			append(",\"selectivity\":%.17g", ((IndexPath *) path)->indexselectivity);
 			break;
 		case T_BitmapHeapPath:
 			{
 				Path	   *source = ((BitmapHeapPath *) path)->bitmapqual;
 
 				if (IsA(source, IndexPath))
-				{
 					append_index(((IndexPath *) source)->indexinfo);
-					append(",\"selectivity\":%.17g", ((IndexPath *) source)->indexselectivity);
-				}
 			}
+			break;
+		case T_AggPath:
+			append(",\"strategy\":%d", ((AggPath *) path)->aggstrategy);
 			break;
 		case T_NestPath:
 		case T_MergePath:
 		case T_HashPath:
-			append(",\"outer\":%zu,\"inner\":%zu,\"join\":%d",
-				   (size_t) ((JoinPath *) path)->outerjoinpath,
-				   (size_t) ((JoinPath *) path)->innerjoinpath, ((JoinPath *) path)->jointype);
+			append(",\"join\":%d", ((JoinPath *) path)->jointype);
 			break;
 		default:
 			break;
@@ -246,6 +196,7 @@ wyq_before_add_path(RelOptInfo *rel, Path *path)
 	if (!recording || path_reports >= MAX_PATH_REPORTS)
 		return;
 	path_reports++;
+	offered = path;
 	wyq_recording = 0;
 	report_length = 0;
 	append_path(rel, path);
@@ -260,8 +211,9 @@ wyq_after_add_path(RelOptInfo *rel, Path *path)
 	ListCell   *cell;
 	bool		first = true;
 
-	if (!recording || path_reports >= MAX_PATH_REPORTS)
+	if (!recording || offered != path)
 		return;
+	offered = NULL;
 	wyq_recording = 0;
 	report_length = 0;
 	append("{\"rel\":%zu,\"path\":%zu,\"kept\":[", (size_t) rel, (size_t) path);
@@ -280,7 +232,7 @@ wyq_after_set_cheapest(RelOptInfo *rel)
 {
 	int			recording = wyq_recording;
 
-	if (!recording || path_reports >= MAX_PATH_REPORTS)
+	if (!recording)
 		return;
 	wyq_recording = 0;
 	report_length = 0;

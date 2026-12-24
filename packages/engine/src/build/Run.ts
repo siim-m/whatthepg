@@ -45,6 +45,24 @@ export const run = Effect.fnUntraced(function* (
   );
 });
 
+/**
+ * Blanks what bison and flex write to point the compiler back at their grammar files, whose line
+ * numbers coverage doesn't follow.
+ */
+export const blankLineDirectives = (directory: string) =>
+  run([
+    'find',
+    directory,
+    '-name',
+    '*.c',
+    '-exec',
+    'sed',
+    '--in-place',
+    's/^#line .*$//',
+    '{}',
+    '+',
+  ]);
+
 /** Logs a step of the build and how long it took. */
 export const step = <A, E, R>(
   title: string,

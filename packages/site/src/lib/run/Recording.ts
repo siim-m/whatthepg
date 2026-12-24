@@ -34,7 +34,7 @@ const bytesOf = (words: Uint32Array): Uint8Array =>
   new Uint8Array(words.buffer, words.byteOffset, words.byteLength);
 
 /** Packs runs made when the site is built into one file. */
-export const encode = (runs: ReadonlyArray<Omit<Parts, 'isLive' | 'boot'>>): Uint8Array => {
+export const encode = (runs: ReadonlyArray<Omit<Parts, 'isLive'>>): Uint8Array => {
   const parts = runs.map((run) => ({ run, counts: reachedSites(run.counts) }));
 
   const header = encoder.encode(
@@ -103,7 +103,6 @@ export const decode = (bytes: Uint8Array<ArrayBuffer>): ReadonlyArray<Parts> => 
       milliseconds: run.milliseconds,
       plans: run.plans,
       isLive: false,
-      boot: 0,
       reply,
       counts,
       words: wordsAt(run.words),

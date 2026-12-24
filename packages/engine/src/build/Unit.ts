@@ -15,7 +15,6 @@ export const ComparisonSite = Schema.Struct({
   site: Schema.Int,
   line: Schema.Int,
   column: Schema.Int,
-  isSigned: Schema.Boolean,
 });
 
 const Position = Schema.Struct({ line: Schema.Int, column: Schema.Int });
@@ -37,13 +36,6 @@ const Branch = Schema.Struct({
   whenFalse: Count,
 });
 
-const CType = Schema.Struct({
-  name: Schema.String,
-  enumName: Schema.optional(Schema.String),
-  isBoolean: Schema.Boolean,
-  isUnsigned: Schema.Boolean,
-});
-
 export const InstrumentedFunction = Schema.Struct({
   name: Schema.String,
   file: Schema.String,
@@ -54,7 +46,6 @@ export const InstrumentedFunction = Schema.Struct({
     ),
     mainFile: Schema.Int,
   }),
-  returnType: Schema.optional(CType),
   siteKinds: Schema.String,
   values: Schema.Array(ValueSite),
   comparisons: Schema.Array(ComparisonSite),

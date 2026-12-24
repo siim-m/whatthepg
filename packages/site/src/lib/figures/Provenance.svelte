@@ -1,4 +1,4 @@
-<!-- @component Says where a figure's numbers were measured. -->
+<!-- @component Says where a figure's numbers were measured, or why there are no newer ones. -->
 <script lang="ts">
   import { getLab } from '#lib/data/Lab.svelte.ts';
 
@@ -6,19 +6,23 @@
     readonly isLive: boolean;
     /** Whether Postgres is working on newer numbers. */
     readonly isRunning?: boolean;
+    /** Why Postgres has no newer numbers. */
+    readonly failure?: string | undefined;
   }
 
-  const { isLive, isRunning = false }: Props = $props();
+  const { isLive, isRunning = false, failure }: Props = $props();
 
   const lab = getLab();
 </script>
 
 <p
-  class="text-label text-muted mt-3 min-h-6"
+  class={['text-label mt-3 min-h-6', failure === undefined ? 'text-muted' : 'text-orange-deep']}
   role="status"
 >
   {#if isRunning}
     Running it in this tab.
+  {:else if failure !== undefined}
+    {failure}
   {:else if isLive}
     Measured just now, by the Postgres in this tab.
   {:else if lab.engine._tag === 'Ready'}

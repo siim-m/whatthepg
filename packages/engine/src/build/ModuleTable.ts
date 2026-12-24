@@ -1,8 +1,9 @@
 /** Loadable modules that the build links into the server. */
 export const modules = [
-  { name: 'plpgsql', directory: 'src/pl/plpgsql/src' },
-  { name: 'pageinspect', directory: 'contrib/pageinspect' },
-  { name: 'pg_trgm', directory: 'contrib/pg_trgm' },
+  { name: 'plpgsql', directory: 'src/pl/plpgsql/src', isExtension: true },
+  { name: 'pageinspect', directory: 'contrib/pageinspect', isExtension: true },
+  { name: 'pg_trgm', directory: 'contrib/pg_trgm', isExtension: true },
+  { name: 'dict_snowball', directory: 'src/backend/snowball', isExtension: false },
 ] as const;
 
 const entryPoints = ['Pg_magic_func', '_PG_init'];

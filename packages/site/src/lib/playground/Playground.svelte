@@ -11,13 +11,13 @@
   import TimeMachine from '#lib/journey/TimeMachine.svelte';
   import SourceMap from '#lib/map/SourceMap.svelte';
   import * as Run from '#lib/run/Run.ts';
+  import * as Script from '#lib/run/Script.ts';
   import ForkList from './ForkList.svelte';
   import Offers from './Offers.svelte';
   import PlanTree from './PlanTree.svelte';
   import { type Preset, presets } from './Presets.ts';
   import Rows from './Rows.svelte';
   import { fromHash, toHash } from './Shared.ts';
-  import * as Statements from './Statements.ts';
 
   const lab = getLab();
 
@@ -50,28 +50,27 @@
     readonly pair: readonly [a: Run.Run, b: Run.Run];
   }>();
 
-  const warmUps = 2;
+  const sessions = {
+    a: { name: 'playground-a', setup: [] },
+    b: { name: 'playground-b', setup: [] },
+  };
 
-  const recordLastStatement = async (side: Side): Promise<Run.Run> => {
-    const session = { name: `playground-${side}`, setup: [] };
-    const statements = Statements.split(queries[side]);
-    const last = statements.at(-1) ?? 'SELECT 1';
+  const recordBoth = async (): Promise<readonly [Run.Run, Run.Run] | undefined> => {
+    const a = await lab.split(sessions.a, queries.a);
+    const b = await lab.split(sessions.b, queries.b);
+    const isWarm = [a, b].every((statements) => statements.at(-1)?.isRepeatable === true);
 
-    await lab.reset(session);
+    await lab.reset(sessions.a);
+    await lab.reset(sessions.b);
 
-    for (const statement of statements.slice(0, -1)) {
-      const prepared = await lab.run(session, statement, { isRecorded: false });
+    const outcomes = [
+      await Script.perform(lab, sessions.a, a, isWarm),
+      await Script.perform(lab, sessions.b, b, isWarm),
+    ] as const;
 
-      if (prepared.reply.error !== undefined) return prepared;
-    }
-
-    if (Statements.isRepeatable(last)) {
-      for (let time = 0; time < warmUps; time += 1) {
-        await lab.run(session, last, { isRecorded: false });
-      }
-    }
-
-    return lab.run(session, last);
+    return outcomes[0] === undefined || outcomes[1] === undefined
+      ? undefined
+      : [outcomes[0].run, outcomes[1].run];
   };
 
   const runBoth = async (): Promise<void> => {
@@ -80,10 +79,13 @@
 
     try {
       const [atlas, map] = await Promise.all([lab.atlas(), lab.map()]);
-      const a = await recordLastStatement('a');
-      const b = await recordLastStatement('b');
+      const pair = await recordBoth();
 
-      done = { atlas, map, pair: [a, b] };
+      if (pair === undefined) return;
+
+      const [a, b] = pair;
+
+      done = { atlas, map, pair };
       event = 0;
       replaceState(toHash(queries), {});
 

@@ -8,6 +8,8 @@ import { warmUps } from './Queries.ts';
 
 const maxExamples = 15;
 
+const wantedAgreement = 0.9995;
+
 const { atlas, detailOf } = NodeServer.openAtlas();
 
 const expected = Schema.decodeSync(Schema.fromJsonString(LineCounts))(
@@ -93,3 +95,12 @@ for (const { sql, files } of expected) {
 }
 
 writeFileSync(`${outputRoot}/check.json`, Schema.encodeSync(Schema.fromJsonString(Check))(checks));
+
+const total = checks.reduce(
+  (sum, { lines, agreed }) => ({ lines: sum.lines + lines, agreed: sum.agreed + agreed }),
+  { lines: 0, agreed: 0 }
+);
+
+if (total.agreed < total.lines * wantedAgreement) {
+  throw new Error('The recorder and gcov disagree about too many lines');
+}

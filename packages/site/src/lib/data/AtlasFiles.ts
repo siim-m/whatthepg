@@ -1,7 +1,9 @@
 import * as Atlas from '@wyq/trace/Atlas';
 import * as Cache from 'effect/Cache';
 import * as Context from 'effect/Context';
+import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import * as LineCounts from '#lib/map/LineCounts.ts';
@@ -41,8 +43,17 @@ const latin1 = new TextDecoder('latin1');
 
 const maxOpenFiles = 200;
 
+const keepSuccesses = <A, E>(exit: Exit.Exit<A, E>): Duration.Input =>
+  Exit.isSuccess(exit) ? Duration.infinity : Duration.zero;
+
+const cached = Effect.fnUntraced(function* <A, E>(load: Effect.Effect<A, E>) {
+  const cache = yield* Cache.makeWith(() => load, { capacity: 1, timeToLive: keepSuccesses });
+
+  return Cache.get(cache, 'only');
+});
+
 const make = Effect.gen(function* () {
-  const atlas = yield* Effect.cached(
+  const atlas = yield* cached(
     download('atlas/index.json.gz').pipe(
       Effect.map((bytes) =>
         Atlas.make(Schema.decodeSync(Schema.fromJsonString(Atlas.Index))(utf8.decode(bytes)))
@@ -50,7 +61,7 @@ const make = Effect.gen(function* () {
     )
   );
 
-  const map = yield* Effect.cached(
+  const map = yield* cached(
     Effect.all(
       {
         shapes: download('atlas/shapes.bin.gz'),
@@ -66,9 +77,8 @@ const make = Effect.gen(function* () {
     )
   );
 
-  const files = yield* Cache.make({
-    capacity: maxOpenFiles,
-    lookup: (file: number) =>
+  const files = yield* Cache.makeWith(
+    (file: number) =>
       Effect.all(
         {
           detail: download(`atlas/files/${file}.json.gz`),
@@ -81,7 +91,8 @@ const make = Effect.gen(function* () {
           lines: latin1.decode(source).split('\n'),
         }))
       ),
-  });
+    { capacity: maxOpenFiles, timeToLive: keepSuccesses }
+  );
 
   return AtlasFiles.of({
     atlas,

@@ -1,4 +1,5 @@
 import { availableParallelism } from 'node:os';
+import { posix as path } from 'node:path';
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
 import * as NodeServices from '@effect/platform-node/NodeServices';
 import * as Effect from 'effect/Effect';
@@ -15,6 +16,7 @@ const { nativeRoot, buildRoot } = Native;
 const reports = `${nativeRoot}/reports`;
 
 const GcovReport = Schema.Struct({
+  current_working_directory: Schema.String,
   files: Schema.Array(
     Schema.Struct({
       file: Schema.String,
@@ -26,9 +28,7 @@ const GcovReport = Schema.Struct({
 const repositoryPath = (file: string): string | undefined => {
   const root = [`${sourceRoot}/`, `${buildRoot}/`].find((candidate) => file.startsWith(candidate));
 
-  if (root !== undefined) return file.slice(root.length);
-
-  return file.startsWith('/') ? undefined : `src/backend/${file.replace(/^(?:\.\.?\/)+/u, '')}`;
+  return root === undefined ? undefined : file.slice(root.length);
 };
 
 const recordQuery = Effect.fnUntraced(function* (sql: string) {
@@ -53,29 +53,29 @@ const recordQuery = Effect.fnUntraced(function* (sql: string) {
   const counts = new Map<string, Map<number, number>>();
 
   for (const name of yield* files.readDirectory(reports)) {
-    const { files: reported } = yield* files
+    const { current_working_directory: directory, files: reported } = yield* files
       .readFileString(`${reports}/${name}`)
       .pipe(Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(GcovReport))));
 
     for (const { file, lines } of reported) {
-      const path = repositoryPath(file);
+      const place = repositoryPath(path.resolve(directory, file));
 
-      if (path === undefined) continue;
+      if (place === undefined) continue;
 
-      const known = counts.get(path) ?? new Map<number, number>();
+      const known = counts.get(place) ?? new Map<number, number>();
 
       for (const { line_number: number, count } of lines) {
         known.set(number, (known.get(number) ?? 0) + count);
       }
 
-      counts.set(path, known);
+      counts.set(place, known);
     }
   }
 
   return {
     sql,
     files: Object.fromEntries(
-      [...counts].map(([path, lines]) => [path, [...lines].flatMap((entry) => entry)])
+      [...counts].map(([place, lines]) => [place, [...lines].flatMap((entry) => entry)])
     ),
   };
 });

@@ -3,7 +3,6 @@ import * as Site from './Site.ts';
 
 /** What the browser needs before it can read any trace: every instrumented function, in site order. */
 export const Index = Schema.Struct({
-  postgres: Schema.String,
   /** The site of the first function; each next function starts where the last one's sites end. */
   firstSite: Schema.Int,
   files: Schema.Array(Schema.Struct({ path: Schema.String, lines: Schema.Int })),
@@ -30,7 +29,7 @@ export const RegionRow = Schema.Tuple([
   Schema.Array(Schema.Int),
 ]);
 
-/** `start line, start column, end line, end column, when true, when false, is inside a macro` */
+/** `start line, start column, end line, end column, when true, when false` */
 export const BranchRow = Schema.Tuple([
   Schema.Int,
   Schema.Int,
@@ -38,7 +37,6 @@ export const BranchRow = Schema.Tuple([
   Schema.Int,
   Schema.Array(Schema.Int),
   Schema.Array(Schema.Int),
-  Schema.Boolean,
 ]);
 
 export const ValueDetail = Schema.Struct({
@@ -57,7 +55,6 @@ export const ComparisonDetail = Schema.Struct({
   site: Schema.Int,
   line: Schema.Int,
   column: Schema.Int,
-  isSigned: Schema.Boolean,
 });
 
 export type ComparisonDetail = typeof ComparisonDetail.Type;
@@ -66,8 +63,6 @@ export const FunctionDetail = Schema.Struct({
   name: Schema.String,
   line: Schema.Int,
   end: Schema.Int,
-  returnType: Schema.String,
-  returnEnum: Schema.optional(Schema.String),
   regions: Schema.Array(RegionRow),
   branches: Schema.Array(BranchRow),
   values: Schema.Array(ValueDetail),

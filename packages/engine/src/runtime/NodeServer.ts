@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as Atlas from '@wyq/trace/Atlas';
+import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { outputRoot } from '../build/Paths.ts';
+import * as Archive from './Archive.ts';
 import { loadModule } from './LoadModule.ts';
 import * as Postgres from './Postgres.ts';
-import * as Tar from './Tar.ts';
 
 const unzip = (path: string): Uint8Array => gunzipSync(readFileSync(`${outputRoot}/${path}.gz`));
 
@@ -13,7 +14,7 @@ const unzip = (path: string): Uint8Array => gunzipSync(readFileSync(`${outputRoo
 export const boot = async (onLog?: (line: string) => void): Promise<Postgres.Postgres> =>
   Postgres.boot(
     await loadModule(`${outputRoot}/postgres.mjs`),
-    Tar.read(unzip('shop.tar')),
+    await Effect.runPromise(Archive.read(unzip('shop.tar'))),
     onLog === undefined ? {} : { onLog }
   );
 

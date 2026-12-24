@@ -7,7 +7,12 @@ export interface Reply {
 
 export interface ResultSet {
   readonly columns: ReadonlyArray<{ readonly name: string; readonly type: number }>;
+  /** The first rows, as many as were asked for. */
   readonly rows: ReadonlyArray<ReadonlyArray<string | null>>;
+  /** What `COPY ... TO STDOUT` sent, a line each, as many as were asked for. */
+  readonly copied: ReadonlyArray<string>;
+  /** How many rows or lines there were in all. */
+  readonly rowCount: number;
   /** Such as `SELECT 1` or `CREATE INDEX`. */
   readonly tag: string;
 }
@@ -69,7 +74,12 @@ const readColumns = (body: Uint8Array): ResultSet['columns'] => {
   });
 };
 
-const readRow = (body: Uint8Array): ReadonlyArray<string | null> => {
+const readCell = (body: Uint8Array, start: number, end: number, maxBytes: number): string =>
+  end - start <= maxBytes
+    ? decoder.decode(body.subarray(start, end))
+    : `${decoder.decode(body.subarray(start, start + maxBytes))}…`;
+
+const readRow = (body: Uint8Array, maxCellBytes: number): ReadonlyArray<string | null> => {
   const view = new DataView(body.buffer, body.byteOffset, body.byteLength);
   let offset = 2;
 
@@ -85,17 +95,27 @@ const readRow = (body: Uint8Array): ReadonlyArray<string | null> => {
 
     offset = start + length;
 
-    return decoder.decode(body.subarray(start, offset));
+    return readCell(body, start, offset, maxCellBytes);
   });
 };
 
-export const read = (bytes: Uint8Array): Reply => {
+export interface Limits {
+  readonly rows: number;
+  /** Longer values are cut here, and end in `…`. */
+  readonly cellBytes: number;
+}
+
+const unlimited: Limits = { rows: Number.POSITIVE_INFINITY, cellBytes: Number.POSITIVE_INFINITY };
+
+export const read = (bytes: Uint8Array, limits: Limits = unlimited): Reply => {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const results: Array<ResultSet> = [];
   const notices: Array<Notice> = [];
   let error: Notice | undefined;
   let columns: ResultSet['columns'] = [];
   let rows: Array<ReadonlyArray<string | null>> = [];
+  let copied: Array<string> = [];
+  let rowCount = 0;
 
   for (let offset = 0; offset < bytes.length;) {
     const type = String.fromCharCode(bytes[offset] ?? 0);
@@ -107,15 +127,33 @@ export const read = (bytes: Uint8Array): Reply => {
     switch (type) {
       case 'T':
         columns = readColumns(body);
-        rows = [];
         break;
       case 'D':
-        rows.push(readRow(body));
+        rowCount += 1;
+
+        if (rows.length < limits.rows) rows.push(readRow(body, limits.cellBytes));
+
+        break;
+      case 'd':
+        rowCount += 1;
+
+        if (copied.length < limits.rows) {
+          copied.push(readCell(body, 0, body.length, limits.cellBytes).replace(/\n$/u, ''));
+        }
+
         break;
       case 'C':
-        results.push({ columns, rows, tag: decoder.decode(body.subarray(0, -1)) });
+        results.push({
+          columns,
+          rows,
+          copied,
+          rowCount,
+          tag: decoder.decode(body.subarray(0, -1)),
+        });
         columns = [];
         rows = [];
+        copied = [];
+        rowCount = 0;
         break;
       case 'E':
         error = readNotice(body);
@@ -129,4 +167,21 @@ export const read = (bytes: Uint8Array): Reply => {
   }
 
   return { results, error, notices };
+};
+
+/** Whether a query failed, without reading what else it sent back. */
+export const errorOf = (bytes: Uint8Array): Notice | undefined => {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+  for (let offset = 0; offset < bytes.length;) {
+    const length = view.getUint32(offset + 1);
+
+    if (bytes[offset] === 'E'.charCodeAt(0)) {
+      return readNotice(bytes.subarray(offset + 5, offset + 1 + length));
+    }
+
+    offset += 1 + length;
+  }
+
+  return undefined;
 };

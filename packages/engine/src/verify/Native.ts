@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as CommandLog from '../build/CommandLog.ts';
 import { engineRoot, sourceRoot, workRoot } from '../build/Paths.ts';
-import { run, step } from '../build/Run.ts';
+import { blankLineDirectives, run, step } from '../build/Run.ts';
 import * as Shop from '../build/Shop.ts';
 import { fetchSource } from '../build/Source.ts';
 
@@ -48,6 +48,8 @@ const buildNative = Effect.gen(function* () {
     ],
     { directory: buildRoot }
   );
+  yield* make('--silent', 'install');
+  yield* blankLineDirectives(buildRoot);
   yield* make('--silent', 'install');
   yield* make('--silent', '-C', 'contrib/pageinspect', 'install');
 });

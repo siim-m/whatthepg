@@ -10,7 +10,9 @@ export const layer = EngineRpcs.toLayer(
 
     return EngineRpcs.of({
       Watch: () => Stream.takeUntil(servers.status, ({ _tag }) => _tag !== 'Downloading'),
-      Run: ({ session, sql, isRecorded }) => servers.run(session, sql, isRecorded),
+      Run: ({ session, sql, isRecorded, warmUps }) =>
+        servers.run(session, sql, isRecorded, warmUps),
+      Split: ({ session, script }) => servers.split(session, script),
       Close: ({ name }) => servers.close(name),
     });
   })

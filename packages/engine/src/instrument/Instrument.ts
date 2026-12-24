@@ -18,7 +18,6 @@ export interface InstrumentedFunction {
   readonly file: string;
   readonly line: number;
   readonly coverage: CoverageMap.FunctionCoverage;
-  readonly returnType: DebugInfo.CType | undefined;
   /** One letter per site, as `Site.kinds` lists them. */
   readonly siteKinds: string;
   readonly values: ReadonlyArray<ValueSite>;
@@ -39,7 +38,6 @@ export interface ComparisonSite {
   readonly site: number;
   readonly line: number;
   readonly column: number;
-  readonly isSigned: boolean;
 }
 
 export interface Unit {
@@ -64,10 +62,9 @@ const declarations = [
   'declare void @wyq_compare_i32(i32, i32, i32)',
   'declare void @wyq_compare_i64(i32, i64, i64)',
   'declare void @wyq_compare_f64(i32, double, double)',
+  'declare i32 @wyq_depth()',
   'declare void @wyq_setjmp(i32, i32)',
 ];
-
-const pointersThatProbesDescribe = new Set(['Path *', 'RelOptInfo *', 'Relation']);
 
 const incrementPattern =
   /^ {2}call void @llvm\.instrprof\.increment(\.step)?\(ptr @(?:"([^"]+)"|([^,]+)), i64 -?\d+, i32 (\d+), i32 (\d+)(?:, i64 ([^)]+))?\)/u;
@@ -78,6 +75,11 @@ const storePattern = /^ {2}store ([a-z0-9]+) ([^,]+), ptr (%[^,]+), align \d+(?:
 
 const comparePattern =
   /^ {2}(%[^ ]+) = ([if])cmp (?:[a-z]+ )*?(eq|ne|[us][gl][te]|o[a-z]{2}|u[a-z]{2}|ord|uno) (i8|i16|i32|i64|float|double) ([^,]+), ([^,]+), !dbg !(\d+)/u;
+
+const loadPattern = /^ {2}(%[^ ]+) = load [a-z0-9]+, ptr (%[^,]+),/u;
+
+const memberPattern =
+  /^ {2}(%([^ ]+?)(\d*)) = getelementptr inbounds nuw i8, ptr (%[^,]+), i32 (\d+)/u;
 
 const switchPattern = /^ {2}switch (i8|i16|i32) ([^,]+), label /u;
 
@@ -107,7 +109,11 @@ const assignmentOperators = [
 
 const maxTargetLength = 56;
 
-const exitKinds = { ptr: 'P', i1: 'B', i32: 'X', i64: 'Y', f64: 'Z' } as const;
+const exitKinds = {
+  i32: { signed: 'X', unsigned: 'W' },
+  i64: { signed: 'Y', unsigned: 'V' },
+  f64: { signed: 'Z', unsigned: 'Z' },
+} as const;
 
 const valueKinds = {
   i32: { signed: 'i', unsigned: 'u' },
@@ -115,7 +121,13 @@ const valueKinds = {
   f64: { signed: 'd', unsigned: 'd' },
 } as const;
 
-const comparisonKinds = { i32: 'c', i64: 'C', f64: 'D' } as const;
+const comparisonKinds = {
+  i32: { signed: 'c', unsigned: 'k' },
+  i64: { signed: 'C', unsigned: 'K' },
+  f64: { signed: 'D', unsigned: 'D' },
+} as const;
+
+const signOf = (isUnsigned: boolean | undefined) => (isUnsigned === true ? 'unsigned' : 'signed');
 
 const splitTopLevel = (text: string): ReadonlyArray<string> => {
   const parts: Array<string> = [];
@@ -167,19 +179,26 @@ const parametersOf = (define: string): ReadonlyArray<string> => {
     });
 };
 
-const assignmentTarget = (line: string | undefined, column: number): string | undefined => {
-  if (line === undefined || column < 1) return undefined;
+const place = String.raw`(?:\*\s*)*(?:\([^()]*(?:\([^()]*\)[^()]*)*\)|[A-Za-z_]\w*(?:\([^()]*(?:\([^()]*\)[^()]*)*\))?)(?:\s*(?:->|\.)\s*[A-Za-z_]\w*|\[[^[\]]*(?:\[[^[\]]*\][^[\]]*)*\])*`;
+
+const placeBefore = new RegExp(`${place}$`, 'u');
+
+const placeAfter = new RegExp(`^${place}`, 'u');
+
+/** What an assignment, or a `++`, writes to, as the source spells it. */
+export const assignmentTarget = (line: string, column: number): string | undefined => {
   const rest = line.slice(column - 1);
   const operator = assignmentOperators.find((candidate) => rest.startsWith(candidate));
 
-  if (operator === undefined || rest.startsWith('==')) return undefined;
-  const before = line.slice(0, column - 1);
-  const statement = before.slice(Math.max(before.lastIndexOf(';'), before.lastIndexOf('{')) + 1);
-  const target = statement.trim();
+  if (column < 1 || operator === undefined || rest.startsWith('==')) return undefined;
 
-  return target === '' || target.length > maxTargetLength || !/^[\w>.[\]*()&\- ]+$/u.test(target)
-    ? undefined
-    : target;
+  const isStep = operator === '++' || operator === '--';
+
+  const target =
+    placeBefore.exec(line.slice(0, column - 1).trimEnd())?.[0] ??
+    (isStep ? placeAfter.exec(rest.slice(operator.length).trimStart())?.[0] : undefined);
+
+  return target === undefined || target.length > maxTargetLength ? undefined : target;
 };
 
 const isTemporary = (name: string): boolean => /^%(?:tmp|agg\.|ref\.|cleanup\.)/u.test(name);
@@ -267,7 +286,10 @@ export const instrument = (ir: string, options: Options): Unit => {
     const comparisons: Array<ComparisonSite> = [];
     const source = options.sourceLines(subprogram.file);
     const variables = new Map<string, DebugInfo.Variable>();
-    const allocas = new Map<string, string>();
+    const allocas = new Set<string>();
+    const hasSetjmp = body.some((line) => setjmpPattern.test(line));
+    const typeOfValue = new Map<string, DebugInfo.CType>();
+    const typeAtAddress = new Map<string, DebugInfo.CType>();
     const parameters = parametersOf(define);
     const probe = options.probes.get(subprogram.name);
     let nextValue = 0;
@@ -280,13 +302,17 @@ export const instrument = (ir: string, options: Options): Unit => {
       if (declared !== null) {
         const variable = debug.variable(Number(declared[2]));
 
-        if (variable !== undefined) variables.set(declared[1] ?? '', variable);
+        if (variable !== undefined) {
+          variables.set(declared[1] ?? '', variable);
+          typeAtAddress.set(declared[1] ?? '', variable.type);
+        }
+
         continue;
       }
 
       const alloca = line.includes(' = alloca ') ? allocaPattern.exec(line) : null;
 
-      if (alloca !== null) allocas.set(alloca[1] ?? '', alloca[2] ?? '');
+      if (alloca !== null) allocas.add(alloca[1] ?? '');
     }
 
     const siteOf = (kind: Site.KindCode): number => {
@@ -350,11 +376,9 @@ export const instrument = (ir: string, options: Options): Unit => {
       if (widened === undefined) return;
       const [width, operand] = widened;
 
-      const sign = ctype?.isUnsigned === true ? 'unsigned' : 'signed';
-      const plainKind = ctype?.isBoolean === true ? 'b' : valueKinds[width][sign];
-      const kind = type === 'ptr' ? 'p' : plainKind;
-
-      const site = siteOf(kind);
+      const site = siteOf(
+        ctype?.isBoolean === true ? 'b' : valueKinds[width][signOf(ctype?.isUnsigned)]
+      );
 
       values.push({ ...described, site: site - base });
       emit(`  call void @wyq_value_${width}(i32 wyq:${site}, ${llvmType[width]} ${operand})`);
@@ -388,6 +412,16 @@ export const instrument = (ir: string, options: Options): Unit => {
         output.push(`  call void @wyq_enter(i32 wyq:${base})`);
         hasEntered = true;
         output.push(...parameterValues);
+
+        if (hasSetjmp) {
+          const depth = temporary();
+
+          output.push(
+            `  ${depthSlot} = alloca i32, align 4`,
+            `  ${depth} = call i32 @wyq_depth()`,
+            `  store volatile i32 ${depth}, ptr ${depthSlot}, align 4`
+          );
+        }
 
         if (probe?.before === true) {
           output.push(`  call void @wyq_before_${subprogram.name}(${parameters.join(', ')})`);
@@ -424,8 +458,14 @@ export const instrument = (ir: string, options: Options): Unit => {
         if (widened === undefined) output.push(`  call void @wyq_exit(i32 wyq:${exitSite})`);
         else {
           const [width, operand] = widened;
+          const { returnType } = subprogram;
 
-          kinds[regionCount] = exitKinds[type === 'ptr' || type === 'i1' ? type : width];
+          kinds[regionCount] =
+            type === 'ptr'
+              ? 'P'
+              : type === 'i1' || returnType?.isBoolean === true
+                ? 'B'
+                : exitKinds[width][signOf(returnType?.isUnsigned)];
           output.push(
             `  call void @wyq_exit_${width}(i32 wyq:${exitSite}, ${llvmType[width]} ${operand})`
           );
@@ -442,13 +482,47 @@ export const instrument = (ir: string, options: Options): Unit => {
         const match = setjmpPattern.exec(line);
 
         if (match !== null) {
-          output.push(`  call void @wyq_setjmp(i32 wyq:${base}, i32 ${match[1] ?? '0'})`);
+          const depth = temporary();
+
+          output.push(
+            `  ${depth} = load volatile i32, ptr ${depthSlot}, align 4`,
+            `  call void @wyq_setjmp(i32 ${depth}, i32 ${match[1] ?? '0'})`
+          );
         }
 
         return;
       }
 
       if (detail !== 'Everything') return;
+
+      if (line.includes(' = load ')) {
+        const match = loadPattern.exec(line);
+        const type = typeAtAddress.get(match?.[2] ?? '');
+
+        if (type !== undefined) typeOfValue.set(match?.[1] ?? '', type);
+
+        return;
+      }
+
+      if (line.includes(' = getelementptr ')) {
+        const match = memberPattern.exec(line);
+
+        if (match === null) return;
+
+        const [, address = '', name = '', digits = '', holder = '', offset = '0'] = match;
+        const { struct } = typeOfValue.get(holder) ?? typeAtAddress.get(holder) ?? {};
+
+        if (struct === undefined) return;
+
+        // WARNING: clang numbers addresses with the same name, and some members' own names end in digits.
+        const type =
+          debug.member(struct, `${name}${digits}`, Number(offset)) ??
+          debug.member(struct, name, Number(offset));
+
+        if (type !== undefined) typeAtAddress.set(address, type);
+
+        return;
+      }
 
       if (line.startsWith('  store ')) {
         const match = storePattern.exec(line);
@@ -457,15 +531,9 @@ export const instrument = (ir: string, options: Options): Unit => {
         const [, type = '', value = '', target = '', locationId] = match;
         const variable = variables.get(target);
 
-        if (variable !== undefined && allocas.has(target)) {
-          if (
-            type === 'ptr' &&
-            !variable.isParameter &&
-            !pointersThatProbesDescribe.has(variable.type.name)
-          ) {
-            return;
-          }
+        if (type === 'ptr') return;
 
+        if (variable !== undefined && allocas.has(target)) {
           const location =
             locationId === undefined ? undefined : debug.location(Number(locationId));
 
@@ -492,27 +560,29 @@ export const instrument = (ir: string, options: Options): Unit => {
 
         if (allocas.has(target) || isTemporary(target) || locationId === undefined) return;
 
-        if (type === 'ptr') return;
         const location = debug.location(Number(locationId));
 
         const name =
           location === undefined
             ? undefined
-            : assignmentTarget(source[location.line - 1], location.column);
+            : assignmentTarget(source[location.line - 1] ?? '', location.column);
 
         if (location === undefined || name === undefined) return;
+
+        const ctype = typeAtAddress.get(target);
+
         logValue(
           type,
           value,
           {
             name,
-            type: type === 'double' || type === 'float' ? 'double' : 'int',
-            enumName: undefined,
+            type: ctype?.name ?? (type === 'double' || type === 'float' ? 'double' : 'int'),
+            enumName: ctype?.enumName,
             line: location.line,
             column: location.column,
             isParameter: false,
           },
-          undefined,
+          ctype,
           emitBody
         );
 
@@ -530,19 +600,24 @@ export const instrument = (ir: string, options: Options): Unit => {
         const operator = source[(location?.line ?? 0) - 1]?.[(location?.column ?? 0) - 1];
 
         if (location === undefined || operator === undefined || !'<>=!'.includes(operator)) return;
-        const isSigned = family === 'f' || predicate.startsWith('s') || type === 'i32';
-        const widenedLeft = widen(type, left, isSigned, emitBody);
-        const widenedRight = widen(type, right, isSigned, emitBody);
+
+        const isUnsigned =
+          family === 'i' &&
+          (predicate.startsWith('u') ||
+            (!predicate.startsWith('s') &&
+              [left, right].some((operand) => typeOfValue.get(operand)?.isUnsigned === true)));
+
+        const widenedLeft = widen(type, left, !isUnsigned, emitBody);
+        const widenedRight = widen(type, right, !isUnsigned, emitBody);
 
         if (widenedLeft === undefined || widenedRight === undefined) return;
         const [width, leftOperand] = widenedLeft;
-        const site = siteOf(comparisonKinds[width]);
+        const site = siteOf(comparisonKinds[width][signOf(isUnsigned)]);
 
         comparisons.push({
           site: site - base,
           line: location.line,
           column: location.column,
-          isSigned,
         });
         output.push(
           `  call void @wyq_compare_${width}(i32 wyq:${site}, ${llvmType[width]} ${leftOperand}, ${llvmType[width]} ${widenedRight[1]})`
@@ -593,7 +668,6 @@ export const instrument = (ir: string, options: Options): Unit => {
       file: subprogram.file,
       line: subprogram.line,
       coverage: record,
-      returnType: subprogram.returnType,
       siteKinds: kinds.join(''),
       values,
       comparisons,
@@ -630,6 +704,8 @@ export const instrument = (ir: string, options: Options): Unit => {
     enums: debug.enumerators(),
   };
 };
+
+const depthSlot = '%wyq_depth';
 
 const maxSwitchLines = 2000;
 

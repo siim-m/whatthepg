@@ -2,6 +2,17 @@
 #define FAIL(code) do { last_error = (code); return -1; } while (0)
 
 typedef enum { FEW, MANY } Amount;
+typedef enum { BACKWARD = -1, FORWARD = 1 } Direction;
+
+typedef struct Scan
+{
+	int			position;
+	unsigned int block;
+	Direction	direction;
+	Amount		amount;
+} Scan;
+
+extern int	__sigsetjmp(void *, int) __attribute__((returns_twice));
 
 int last_error;
 
@@ -24,4 +35,24 @@ judge(int count, double cost)
 	for (int i = 0; i < count; i++)
 		total += cost;
 	return amount == MANY ? double_it(count) : total;
+}
+
+unsigned int
+advance(Scan *scan, unsigned int last, Direction direction)
+{
+	if (++scan->position > 3)
+		scan->amount = MANY;
+	if (scan->block != last)
+		scan->block++;
+	if (scan->block > last)
+		scan->direction = direction;
+	return scan->block;
+}
+
+int
+guard(void *place)
+{
+	if (__sigsetjmp(place, 0) == 0)
+		return double_it(1);
+	return 0;
 }

@@ -1,95 +1,136 @@
 <!-- @component The places where two runs part, and the code at the one that is picked. -->
 <script lang="ts">
   import * as Atlas from '@wyq/trace/Atlas';
-  import * as Explain from '@wyq/trace/Explain';
-  import type * as Fork from '@wyq/trace/Fork';
+  import { untrack } from 'svelte';
   import CodeView from '#lib/code/CodeView.svelte';
-  import * as Values from '#lib/code/Values.ts';
   import { getLab } from '#lib/data/Lab.svelte.ts';
+  import * as Format from '#lib/figures/Format.ts';
   import SourceLink from '#lib/figures/SourceLink.svelte';
   import * as Decide from '#lib/run/Decide.ts';
   import Braid from './Braid.svelte';
   import { mainForks } from './MainForks.ts';
+  import { placeOf } from './Places.ts';
 
   interface Props {
     readonly atlas: Atlas.Atlas;
     readonly pair: Decide.Pair;
+    /** Where to start, if the runs part there; otherwise at the fork that says most. */
+    readonly opensAt?: { readonly functionName: string; readonly line: number } | undefined;
   }
 
-  const { atlas, pair }: Props = $props();
+  const { atlas, pair, opensAt }: Props = $props();
 
   const lab = getLab();
-  const forks = $derived(mainForks(atlas, Decide.compare(atlas, pair).forks));
+  const comparison = $derived(Decide.compare(atlas, pair));
 
-  let picked = $state(0);
+  const forks = $derived(mainForks(atlas, [pair[0].trace, pair[1].trace], comparison.forks));
 
-  const index = $derived(Math.min(picked, Math.max(0, forks.length - 1)));
+  const places = $derived(
+    await Promise.all(
+      forks.map(async (entry) => ({
+        ...entry,
+        ...placeOf(atlas, pair, entry.fork, await lab.functionSource(entry.fork.functionIndex)),
+      }))
+    )
+  );
 
-  const locate = async (known: Atlas.Atlas, [a, b]: Decide.Pair, fork: Fork.Fork) => {
-    const source = await lab.functionSource(fork.functionIndex);
-    const decision = Explain.explain(known, a.trace, b.trace, fork, source.detail);
-    const line = decision?.startLine ?? source.detail.line;
+  const start = $derived.by(() => {
+    const wanted = places.findIndex(
+      ({ source, line, lastLine }) =>
+        source.detail.name === opensAt?.functionName &&
+        opensAt.line >= line &&
+        opensAt.line <= lastLine
+    );
 
-    return { fork, source, line, lastLine: decision?.endLine ?? line, decision };
-  };
+    const heaviest = Math.max(...places.map(({ weight }) => weight));
 
-  const places = $derived(await Promise.all(forks.map((fork) => locate(atlas, pair, fork))));
+    return wanted === -1 ? places.findIndex(({ weight }) => weight === heaviest) : wanted;
+  });
+
+  let picked = $state.raw<{ readonly pair: Decide.Pair; readonly index: number }>();
+
+  const index = $derived(picked?.pair === pair ? picked.index : Math.max(0, start));
   const place = $derived(places[index]);
 
-  const context = { before: 6, after: 14 };
+  const pick = (wanted: number): void => {
+    picked = { pair: untrack(() => pair), index: wanted };
+  };
+
+  const context = { before: 5, after: 12 };
 
   const notes = $derived(
     place === undefined
       ? []
       : (['A', 'B'] as const).flatMap((side, run) => {
-          const { trace } = pair[run === 0 ? 0 : 1];
-          const frame = place.fork.frames[run === 0 ? 0 : 1];
-
-          const seen = Values.notesOf(atlas, trace, place.source, frame).findLast(
-            ({ line }) => line >= place.line && line <= place.lastLine
-          );
-
-          const outcome = place.decision?.sides[run === 0 ? 0 : 1];
-
-          const text =
-            seen?.text ??
-            (outcome === undefined || outcome.whenTrue + outcome.whenFalse === 0
-              ? undefined
-              : String(outcome.whenTrue > 0));
+          const text = place.saw[run === 0 ? 0 : 1];
 
           return text === undefined
             ? []
             : [{ line: place.lastLine, side, text: `${side}: ${text}` }];
         })
   );
+
+  const hasSameCounts = $derived(
+    pair[0].trace.counts.every((count, site) => count === pair[1].trace.counts[site])
+  );
 </script>
 
 {#if place === undefined}
   <p class="py-6 text-[1.0625rem]">
-    Both queries went the same way through the code, from the first step to the last.
+    {#if comparison.forks.length > 0}
+      The two part only in housekeeping, such as caches, locks and memory.
+    {:else if hasSameCounts}
+      Both queries went the same way through the code, step for step.
+    {:else}
+      Both queries took the same turns. They differ only in how often they did some of it.
+    {/if}
   </p>
 {:else}
   <Braid
-    {forks}
+    forks={places.map(({ fork }) => fork)}
     events={[pair[0].trace.eventCount, pair[1].trace.eventCount]}
     selected={index}
-    onSelect={(wanted) => (picked = wanted)}
+    onSelect={pick}
   />
-  <div class="mt-2 grid gap-6 lg:grid-cols-[20rem_1fr]">
-    <ol class="max-h-96 overflow-y-auto lg:max-h-[32rem]">
-      {#each places as { fork, source, line }, at (at)}
+  <div class="mt-1 mb-4 flex items-center gap-2.5 lg:hidden">
+    <button
+      type="button"
+      class="step"
+      disabled={index === 0}
+      onclick={() => pick(index - 1)}
+    >
+      Previous
+    </button>
+    <button
+      type="button"
+      class="step"
+      disabled={index === places.length - 1}
+      onclick={() => pick(index + 1)}
+    >
+      Next
+    </button>
+    <p class="tabular text-label ml-auto pt-0.5">Fork {index + 1} of {places.length}</p>
+  </div>
+  <div class="grid gap-6 lg:mt-2 lg:grid-cols-[20rem_1fr]">
+    <ol class="max-lg:hidden">
+      {#each places as { fork, source, line, times }, at (at)}
         <li class="border-rule border-b last:border-b-0">
           <button
             type="button"
             class={[
-              'block w-full px-3 pt-2.5 pb-1.5 text-left',
+              'fork block w-full px-3 pt-2.5 pb-1.5 text-left',
               at === index ? 'bg-ink text-paper' : 'hover:bg-ground',
             ]}
             aria-pressed={at === index}
-            onclick={() => (picked = at)}
+            onclick={() => pick(at)}
           >
-            <span class="block truncate font-mono text-[0.8125rem] font-bold">
-              {Atlas.nameOf(atlas, fork.functionIndex)}
+            <span class="flex gap-3 font-mono text-[0.8125rem] font-bold">
+              <span class="truncate">{Atlas.nameOf(atlas, fork.functionIndex)}</span>
+              {#if times > 1}
+                <span class={['ml-auto shrink-0', at === index ? 'text-quiet' : 'text-muted']}>
+                  {Format.count(times)} times
+                </span>
+              {/if}
             </span>
             <span
               class={[
@@ -112,9 +153,7 @@
       </figcaption>
       <CodeView
         source={place.source}
-        runs={place.fork.frames.map((frame, run) =>
-          Explain.frameHits(atlas, pair[run === 0 ? 0 : 1].trace, frame)
-        )}
+        runs={place.hits}
         range={{
           from: Math.max(place.source.detail.line - 1, place.line - context.before),
           to: Math.min(place.source.detail.end, place.lastLine + context.after),
@@ -124,4 +163,29 @@
       />
     </figure>
   </div>
+  {#if !comparison.isWhole}
+    <p class="text-label text-muted mt-3">
+      These runs were too long to log in full, so there can be forks that aren’t listed.
+    </p>
+  {/if}
 {/if}
+
+<style>
+  .fork:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .step {
+    min-height: 2.75rem;
+    padding: 0.125rem 1rem 0;
+    border: 2px solid var(--color-ink);
+    border-radius: var(--radius-control);
+    font-weight: 700;
+  }
+
+  .step:disabled {
+    border-color: var(--color-quiet);
+    color: var(--color-dim);
+    cursor: default;
+  }
+</style>

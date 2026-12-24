@@ -3,6 +3,8 @@ export interface DebugInfo {
   readonly location: (id: number) => { readonly line: number; readonly column: number } | undefined;
   readonly variable: (id: number) => Variable | undefined;
   readonly subprogram: (id: number) => Subprogram | undefined;
+  /** The type of the member called `name` that is `offset` bytes into a struct. */
+  readonly member: (struct: number, name: string, offset: number) => CType | undefined;
   readonly enumerators: () => ReadonlyMap<string, ReadonlyArray<readonly [number, string]>>;
 }
 
@@ -13,6 +15,9 @@ export interface CType {
   readonly enumName: string | undefined;
   readonly isBoolean: boolean;
   readonly isUnsigned: boolean;
+  readonly isPointer: boolean;
+  /** The metadata of the struct or union that it is or points to. */
+  readonly struct: number | undefined;
 }
 
 export interface Variable {
@@ -61,9 +66,13 @@ const unknownType: CType = {
   enumName: undefined,
   isBoolean: false,
   isUnsigned: false,
+  isPointer: false,
+  struct: undefined,
 };
 
 const maxTypeDepth = 12;
+
+const bitsPerByte = 8;
 
 const enumAwaitingTypedef = '(anonymous)';
 
@@ -71,49 +80,6 @@ const locationPattern = /line: (\d+)(?:, column: (\d+))?/u;
 
 export const make = (nodes: ReadonlyMap<number, string>): DebugInfo => {
   const types = new Map<number, CType>();
-
-  const resolveType = (id: number | undefined, depth: number): CType => {
-    if (id === undefined || depth > maxTypeDepth) return unknownType;
-    const known = types.get(id);
-
-    if (known !== undefined) return known;
-    const text = nodes.get(id) ?? '';
-    const name = stringField(text, 'name');
-    const base = (): CType => resolveType(referenceField(text, 'baseType'), depth + 1);
-    let type = unknownType;
-
-    if (text.includes('DIBasicType')) {
-      const encoding = field(text, 'encoding') ?? '';
-
-      type = {
-        name: name ?? 'void',
-        enumName: undefined,
-        isBoolean: encoding === 'DW_ATE_boolean',
-        isUnsigned: encoding.includes('unsigned'),
-      };
-    } else if (text.includes('DW_TAG_enumeration_type')) {
-      type = {
-        ...unknownType,
-        name: name ?? 'enum',
-        enumName: name ?? enumAwaitingTypedef,
-        isUnsigned: true,
-      };
-    } else if (text.includes('DW_TAG_pointer_type')) {
-      type = { ...unknownType, name: `${base().name} *`.replace('* *', '**') };
-    } else if (text.includes('DW_TAG_typedef')) {
-      const inner = base();
-
-      type = {
-        ...inner,
-        name: name ?? inner.name,
-        enumName: inner.enumName === enumAwaitingTypedef ? name : inner.enumName,
-      };
-    } else if (text.includes('DIDerivedType')) type = base();
-    else if (text.includes('DICompositeType')) type = { ...unknownType, name: name ?? 'struct' };
-    types.set(id, type);
-
-    return type;
-  };
 
   const listItems = (id: number | undefined): ReadonlyArray<number | undefined> => {
     const text = id === undefined ? undefined : nodes.get(id);
@@ -134,6 +100,80 @@ export const make = (nodes: ReadonlyMap<number, string>): DebugInfo => {
 
       return label === undefined || value === null ? [] : [[Number(value[1]), label]];
     });
+
+  const resolveType = (id: number | undefined, depth: number): CType => {
+    if (id === undefined || depth > maxTypeDepth) return unknownType;
+    const known = types.get(id);
+
+    if (known !== undefined) return known;
+    const text = nodes.get(id) ?? '';
+    const name = stringField(text, 'name');
+    const base = (): CType => resolveType(referenceField(text, 'baseType'), depth + 1);
+    let type = unknownType;
+
+    if (text.includes('DIBasicType')) {
+      const encoding = field(text, 'encoding') ?? '';
+
+      type = {
+        name: name ?? 'void',
+        enumName: undefined,
+        isBoolean: encoding === 'DW_ATE_boolean',
+        isUnsigned: encoding.includes('unsigned'),
+        isPointer: false,
+        struct: undefined,
+      };
+    } else if (text.includes('DW_TAG_enumeration_type')) {
+      type = {
+        ...unknownType,
+        name: name ?? 'enum',
+        enumName: name ?? enumAwaitingTypedef,
+        isUnsigned: enumeratorsOf(text).every(([value]) => value >= 0),
+      };
+    } else if (text.includes('DW_TAG_pointer_type')) {
+      const { name: target, struct } = base();
+
+      type = { ...unknownType, name: `${target} *`.replace('* *', '**'), isPointer: true, struct };
+    } else if (text.includes('DW_TAG_typedef')) {
+      const inner = base();
+
+      type = {
+        ...inner,
+        name: name ?? inner.name,
+        enumName: inner.enumName === enumAwaitingTypedef ? name : inner.enumName,
+      };
+    } else if (text.includes('DIDerivedType')) type = base();
+    else if (text.includes('DICompositeType')) {
+      type = { ...unknownType, name: name ?? 'struct', struct: id };
+    }
+
+    types.set(id, type);
+
+    return type;
+  };
+
+  const memberOf = (struct: number, name: string, offset: number): CType | undefined => {
+    for (const id of listItems(referenceField(nodes.get(struct) ?? '', 'elements'))) {
+      const text = id === undefined ? '' : (nodes.get(id) ?? '');
+      const start = numberField(text, 'offset') ?? 0;
+
+      if (!text.includes('DW_TAG_member') || start > offset) continue;
+
+      const type = resolveType(referenceField(text, 'baseType'), 0);
+
+      if (stringField(text, 'name') === name && start === offset) return type;
+
+      const isInside = !type.isPointer && offset < start + (numberField(text, 'size') ?? 0);
+
+      const found =
+        isInside && type.struct !== undefined
+          ? memberOf(type.struct, name, offset - start)
+          : undefined;
+
+      if (found !== undefined) return found;
+    }
+
+    return undefined;
+  };
 
   return {
     location: (id) => {
@@ -176,6 +216,7 @@ export const make = (nodes: ReadonlyMap<number, string>): DebugInfo => {
         returnType: returnTypeId === undefined ? undefined : resolveType(returnTypeId, 0),
       };
     },
+    member: (struct, name, offset) => memberOf(struct, name, offset * bitsPerByte),
     enumerators: () => {
       const enums = new Map<string, ReadonlyArray<readonly [number, string]>>();
 

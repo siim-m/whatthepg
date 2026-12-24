@@ -1,9 +1,17 @@
+import * as Schema from 'effect/Schema';
+
 /** The instrumented server running in this thread, in a browser or in Node.js. */
 export interface Postgres {
   /** Runs SQL as one simple-protocol message. */
   readonly run: (sql: string, options?: RunOptions) => Result;
-  /** Frees nothing and stops nothing: drop the reference to end the server. */
-  readonly memoryBytes: () => number;
+  /** Takes a script apart as Postgres' own parser does. */
+  readonly split: (script: string) => ReadonlyArray<Statement>;
+}
+
+export interface Statement {
+  readonly sql: string;
+  /** Whether running it again changes nothing and gives the same, so that it can warm caches up. */
+  readonly isRepeatable: boolean;
 }
 
 export interface RunOptions {
@@ -49,6 +57,9 @@ export interface Module {
   readonly stringToNewUTF8: (text: string) => number;
   readonly _free: (address: number) => void;
   readonly _wyq_run: (sql: number, flags: number) => void;
+  readonly _wyq_split: (sql: number) => void;
+  readonly _wyq_statements: () => number;
+  readonly _wyq_statements_length: () => number;
   readonly _wyq_reply: () => number;
   readonly _wyq_reply_length: () => number;
   readonly _wyq_plans: () => number;
@@ -98,6 +109,8 @@ export const settings = {
   max_parallel_workers_per_gather: '0',
   jit: 'off',
   statement_timeout: '20s',
+  // WARNING: browsers give a worker less stack than a server has, and run out of it with an error that ends the server.
+  max_stack_depth: '150kB',
   log_min_messages: 'fatal',
 };
 
@@ -105,6 +118,13 @@ export const settings = {
 export const seed = '19';
 
 const decoder = new TextDecoder();
+
+const encoder = new TextEncoder();
+
+/** SYNC: wyq_split() in packages/engine/c/driver.c writes these. */
+const Statements = Schema.fromJsonString(
+  Schema.Array(Schema.Tuple([Schema.Int, Schema.Int, Schema.Boolean]))
+);
 
 const makePostgresOwnFiles = (module: Module): void => {
   module.FS.mkdirTree('/pg');
@@ -169,7 +189,23 @@ export const boot = async (
     new Uint32Array(bytes(address, count * 4).buffer);
 
   return {
-    memoryBytes: () => module.HEAPU8.byteLength,
+    split: (script) => {
+      const address = module.stringToNewUTF8(script);
+
+      module._wyq_split(address);
+      module._free(address);
+
+      const text = encoder.encode(script);
+
+      const statements = Schema.decodeSync(Statements)(
+        `[${decoder.decode(bytes(module._wyq_statements(), module._wyq_statements_length()))}]`
+      );
+
+      return statements.map(([start, length, isRepeatable]) => ({
+        sql: decoder.decode(text.subarray(start, length === 0 ? undefined : start + length)).trim(),
+        isRepeatable,
+      }));
+    },
     run: (sql, { recorded } = { recorded: false }) => {
       const address = module.stringToNewUTF8(sql);
       const startedAt = performance.now();

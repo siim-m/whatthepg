@@ -56,16 +56,23 @@ export const decide = async (
 
   const source = await functionSource(functionIndex);
 
-  const notesFor = (run: Run, frame: number | undefined): ReadonlyArray<Values.Note> =>
-    frame === undefined ? [] : Values.notesOf(atlas, run.trace, source, frame);
+  const notesFor = (
+    run: Run,
+    frame: number | undefined,
+    until?: number
+  ): ReadonlyArray<Values.Note> =>
+    frame === undefined ? [] : Values.notesOf(atlas, run.trace, source, frame, until);
 
   const hitsFor = (run: Run, frame: number | undefined): Coverage.RegionHits =>
     frame === undefined ? () => 0 : Explain.frameHits(atlas, run.trace, frame);
 
-  const read = (frames: readonly [number | undefined, number | undefined]): Decision => ({
+  const read = (
+    frames: Fork.Fork['frames'],
+    until: readonly [number?, number?] = []
+  ): Decision => ({
     source,
     hits: [hitsFor(a, frames[0]), hitsFor(b, frames[1])],
-    notes: [notesFor(a, frames[0]), notesFor(b, frames[1])],
+    notes: [notesFor(a, frames[0], until[0]), notesFor(b, frames[1], until[1])],
   });
 
   const answerAt = (notes: ReadonlyArray<Values.Note>): string | undefined =>
@@ -74,8 +81,8 @@ export const decide = async (
   if (call !== undefined) return read([callOfA, callOfB]);
 
   // WARNING: runs can part in a function many times over, and only some of those are about this line.
-  for (const { frames } of forks) {
-    const decision = read(frames);
+  for (const { frames, events } of forks) {
+    const decision = read(frames, events);
     const [one, other] = decision.notes.map(answerAt);
 
     if (one !== undefined && other !== undefined && one !== other) return decision;

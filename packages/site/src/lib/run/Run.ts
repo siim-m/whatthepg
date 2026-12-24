@@ -14,7 +14,6 @@ export interface Run {
   readonly plans: ReadonlyArray<Plan.PlanNode>;
   readonly trace: Trace.Trace;
   readonly totals: Trace.Totals;
-  readonly boot: number;
   /** What the server sent, before any of it was read. */
   readonly parts: Parts;
 }
@@ -27,8 +26,9 @@ export interface Parts {
   readonly reply: Uint8Array;
   readonly words: Uint32Array;
   readonly counts: Uint32Array;
-  readonly boot: number;
 }
+
+const replyLimits = { rows: 1000, cellBytes: 40_000 };
 
 export const make = (atlas: Atlas.Atlas, parts: Parts): Run => {
   const trace = Trace.decode(atlas, parts.words, parts.counts);
@@ -38,8 +38,7 @@ export const make = (atlas: Atlas.Atlas, parts: Parts): Run => {
     sql: parts.sql,
     milliseconds: parts.milliseconds,
     isLive: parts.isLive,
-    boot: parts.boot,
-    reply: Wire.read(parts.reply),
+    reply: Wire.read(parts.reply, replyLimits),
     plans: parts.plans.map(Plan.parse),
     trace,
     totals: Trace.totals(atlas, trace),
@@ -48,11 +47,7 @@ export const make = (atlas: Atlas.Atlas, parts: Parts): Run => {
 
 /** Every path the planner weighed during the run. */
 export const paths = (atlas: Atlas.Atlas, run: Run): ReadonlyArray<Probe.PathOffer> =>
-  Probe.paths(
-    run.trace,
-    atlas.index.enums['NodeTag'] ?? {},
-    atlas.index.enums['UpperRelationKind'] ?? {}
-  );
+  Probe.paths(run.trace, atlas.index.enums);
 
 /** The rows of the run's last statement. */
 export const rows = (run: Run): ReadonlyArray<ReadonlyArray<string | null>> =>

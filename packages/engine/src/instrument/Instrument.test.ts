@@ -81,4 +81,47 @@ describe('instrument', () => {
     expect(Coverage.evaluate(branch?.whenTrue ?? [], hits)).toBe(3);
     expect(Coverage.evaluate(branch?.whenFalse ?? [], hits)).toBe(7);
   });
+
+  const advance = unit.functions.find(({ name }) => name === 'advance');
+
+  it('knows the type of struct members, and names what a ++ writes to', () => {
+    expect(advance?.values.map(({ name, type, enumName }) => [name, type, enumName])).toEqual([
+      ['last', 'unsigned int', undefined],
+      ['direction', 'Direction', 'Direction'],
+      ['scan->position', 'int', undefined],
+      ['scan->amount', 'Amount', 'Amount'],
+      ['scan->block', 'unsigned int', undefined],
+      ['scan->direction', 'Direction', 'Direction'],
+    ]);
+  });
+
+  it('keeps the sign of values, comparisons and results', () => {
+    const kinds = advance?.siteKinds ?? '';
+
+    expect(advance?.values.map(({ site }) => kinds[site]).join('')).toBe('uiiuui');
+    expect(advance?.comparisons.map(({ site }) => kinds[site]).join('')).toBe('ckk');
+    expect(kinds).toContain('W');
+    expect(judge?.siteKinds).toContain('Z');
+  });
+
+  it('comes back from an error to the depth at which the function was called', () => {
+    expect(unit.ir).toMatch(
+      /store volatile i32 (%\S+), ptr %wyq_depth[^]*load volatile i32, ptr %wyq_depth[^]*call void @wyq_setjmp\(i32 %\S+, i32 %\S+\)/u
+    );
+  });
+});
+
+describe('assignmentTarget', () => {
+  it.each([
+    ['if (++node->position > node->offset)', '++', 'node->position'],
+    ['if ((cpy->num_defval = 3) > 0)', '=', 'cpy->num_defval'],
+    ['return gfbb->nFileBlocks++;', '++', 'gfbb->nFileBlocks'],
+    ['if (x) y = 3;', '=', 'y'],
+    ['*total_cost = *startup_cost +', '=', '*total_cost'],
+    ['PageGetHeader(page)->pd_lower += 4;', '+=', 'PageGetHeader(page)->pd_lower'],
+    ['values[i][j + 1] = 0;', '=', 'values[i][j + 1]'],
+    ['if (a == b)', '==', undefined],
+  ])('reads %s', (line, operator, target) => {
+    expect(Instrument.assignmentTarget(line, line.indexOf(operator) + 1)).toBe(target);
+  });
 });

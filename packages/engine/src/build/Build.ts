@@ -19,7 +19,7 @@ import {
   unitRoot,
   workRoot,
 } from './Paths.ts';
-import { reportFailure, run, step } from './Run.ts';
+import { blankLineDirectives, reportFailure, run, step } from './Run.ts';
 import * as Shop from './Shop.ts';
 import { fetchSource } from './Source.ts';
 import * as Toolchain from './Toolchain.ts';
@@ -72,19 +72,7 @@ const captureCommands = Effect.gen(function* () {
   yield* Effect.forEach(ModuleTable.modules, ({ directory }) => make(directory, 'all'), {
     discard: true,
   });
-  // WARNING: bison and flex point the compiler back at their grammar files, whose line numbers coverage doesn't follow.
-  yield* run([
-    'find',
-    buildRoot,
-    '-name',
-    '*.c',
-    '-exec',
-    'sed',
-    '--in-place',
-    's/^#line .*$//',
-    '{}',
-    '+',
-  ]);
+  yield* blankLineDirectives(buildRoot);
   yield* files.rename(draft, log);
 
   return CommandLog.parse(yield* files.readFileString(log));

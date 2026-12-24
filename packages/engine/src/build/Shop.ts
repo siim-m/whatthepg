@@ -8,6 +8,7 @@ import { run, step } from './Run.ts';
 const share = `${installRoot}/share`;
 
 const catalogFiles = [
+  `${buildRoot}/src/backend/snowball/snowball_create.sql`,
   `${buildRoot}/src/include/catalog/postgres.bki`,
   `${buildRoot}/src/include/catalog/system_constraints.sql`,
   `${sourceRoot}/src/backend/catalog/system_functions.sql`,
@@ -37,14 +38,18 @@ export const install = Effect.gen(function* () {
     'sh',
     '-c',
     `cp ${modules
+      .filter(({ isExtension }) => isExtension)
       .map(
         ({ directory }) => `${sourceRoot}/${directory}/*.control ${sourceRoot}/${directory}/*.sql`
       )
       .join(' ')} ${share}/extension`,
   ]);
 
-  // WARNING: the stemmers for full-text search in 30 languages would add a megabyte, so initdb gets an empty script.
-  yield* files.writeFileString(`${share}/snowball_create.sql`, '');
+  yield* run([
+    'sh',
+    '-c',
+    `cp ${sourceRoot}/src/backend/snowball/stopwords/*.stop ${share}/tsearch_data`,
+  ]);
 
   for (const { name } of modules) {
     yield* files.writeFileString(`${installRoot}/lib/${name}.so`, '');
@@ -139,25 +144,20 @@ export const makeShop = Effect.fnUntraced(function* (programs: string, dataDirec
 
 export const shopDirectory = dataRoot;
 
-/** Time zones that the browser build carries, from the image's tzdata package. */
+/** Time zones by region, from the image's tzdata package. */
 const zones = [
   'UTC',
   'GMT',
-  'Etc/UTC',
-  'America/New_York',
-  'America/Chicago',
-  'America/Denver',
-  'America/Los_Angeles',
-  'America/Sao_Paulo',
-  'Europe/London',
-  'Europe/Paris',
-  'Europe/Berlin',
-  'Europe/Tallinn',
-  'Asia/Kolkata',
-  'Asia/Singapore',
-  'Asia/Shanghai',
-  'Asia/Tokyo',
-  'Australia/Sydney',
+  'Etc',
+  'Africa',
+  'America',
+  'Antarctica',
+  'Asia',
+  'Atlantic',
+  'Australia',
+  'Europe',
+  'Indian',
+  'Pacific',
 ];
 
 /** Packs what the server reads at run time into one archive, rooted at `/`. */
@@ -177,14 +177,13 @@ export const pack = Effect.gen(function* () {
     yield* run(['cp', '-r', `${share}/${folder}`, `${root}/pg/share/${folder}`]);
   }
 
-  for (const zone of zones) {
-    yield* run([
-      'install',
-      '-D',
-      `/usr/share/zoneinfo/${zone}`,
-      `${root}/usr/share/zoneinfo/${zone}`,
-    ]);
-  }
+  yield* files.makeDirectory(`${root}/usr/share/zoneinfo`, { recursive: true });
+  yield* run([
+    'cp',
+    '-r',
+    ...zones.map((zone) => `/usr/share/zoneinfo/${zone}`),
+    `${root}/usr/share/zoneinfo`,
+  ]);
 
   const archive = `${outputRoot}/shop.tar`;
 

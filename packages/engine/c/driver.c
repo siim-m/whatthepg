@@ -26,18 +26,23 @@ static int	read_command_byte(FILE *stream);
 
 #include "commands/explain.h"
 #include "commands/explain_format.h"
+#include "commands/defrem.h"
 #include "executor/execdesc.h"
 #include "executor/executor.h"
+#include "nodes/nodeFuncs.h"
 
 #include "probes.h"
 #include "trace.h"
 
-/* SYNC: packages/engine/src/runtime/Server.ts passes these flags. */
+/* SYNC: packages/engine/src/runtime/Postgres.ts passes these flags. */
 enum
 {
 	RUN_RECORDED = 1,
 	RUN_COUNTING_ROWS = 2
 };
+
+/* How much one query may send back or list as plans before it fails. */
+#define MAX_OUTPUT (64 * 1024 * 1024)
 
 typedef struct Output
 {
@@ -48,19 +53,51 @@ typedef struct Output
 
 static Output reply;
 static Output plans;
+static Output statements;
+static bool running = false;
 static bool counting_rows = false;
 static int	executor_depth = 0;
 
+/* Forgets what the query sent so far when it is too much, to leave room for the error. */
 static void
-output_append(Output *output, const void *data, uint32_t length)
+output_append(Output *output, const void *data, size_t length)
 {
-	if (output->length + length > output->capacity)
+	size_t		needed = output->length + length;
+
+	if (needed > output->capacity)
 	{
-		output->capacity = Max((output->length + length) * 2, 65536);
-		output->data = realloc(output->data, output->capacity);
+		size_t		capacity = Max(needed * 2, 65536);
+		char	   *grown = needed > MAX_OUTPUT ? NULL : realloc(output->data, capacity);
+
+		if (grown == NULL)
+		{
+			output->length = 0;
+			ereport(ERROR,
+					(errcode(ERRCODE_PROGRAM_LIMIT_EXCEEDED),
+					 errmsg("this query returns more than fits in a browser tab"),
+					 errhint("Add a LIMIT, or count the rows.")));
+		}
+		output->data = grown;
+		output->capacity = capacity;
 	}
 	memcpy(output->data + output->length, data, length);
 	output->length += length;
+}
+
+static void
+output_format(Output *output, const char *format,...) pg_attribute_printf(2, 3);
+
+static void
+output_format(Output *output, const char *format,...)
+{
+	char		text[256];
+	va_list		arguments;
+	int			length;
+
+	va_start(arguments, format);
+	length = vsnprintf(text, sizeof(text), format, arguments);
+	va_end(arguments);
+	output_append(output, text, Min(length, sizeof(text) - 1));
 }
 
 /* A client connection that collects what the server sends. */
@@ -89,7 +126,7 @@ reply_put(char type, const char *body, size_t length)
 
 	output_append(&reply, &type, 1);
 	output_append(&reply, &framed_length, 4);
-	output_append(&reply, body, (uint32_t) length);
+	output_append(&reply, body, length);
 	return 0;
 }
 
@@ -125,6 +162,22 @@ on_executor_run(QueryDesc *query, ScanDirection direction, uint64 count)
 	PG_TRY();
 	{
 		standard_ExecutorRun(query, direction, count);
+	}
+	PG_FINALLY();
+	{
+		executor_depth--;
+	}
+	PG_END_TRY();
+}
+
+/* AFTER triggers and foreign keys run their own queries here. */
+static void
+on_executor_finish(QueryDesc *query)
+{
+	executor_depth++;
+	PG_TRY();
+	{
+		standard_ExecutorFinish(query);
 	}
 	PG_FINALLY();
 	{
@@ -171,6 +224,8 @@ wyq_tick(void)
 {
 	int			recording = wyq_recording;
 
+	if (!running)
+		return;
 	wyq_recording = 0;
 	raise(SIGALRM);
 	wyq_recording = recording;
@@ -208,10 +263,12 @@ wyq_run(const char *sql, int flags)
 	PqCommMethods = &reply_methods;
 	ExecutorStart_hook = on_executor_start;
 	ExecutorRun_hook = on_executor_run;
+	ExecutorFinish_hook = on_executor_finish;
 	ExecutorEnd_hook = on_executor_end;
 	counting_rows = (flags & RUN_COUNTING_ROWS) != 0;
 	reply.length = 0;
 	plans.length = 0;
+	running = true;
 
 	if (sigsetjmp(on_error, 1) == 0)
 	{
@@ -223,7 +280,10 @@ wyq_run(const char *sql, int flags)
 		if (flags & RUN_RECORDED)
 		{
 			wyq_probes_reset();
-			wyq_trace_start();
+			if (!wyq_trace_start())
+				ereport(ERROR,
+						(errcode(ERRCODE_OUT_OF_MEMORY),
+						 errmsg("this browser tab is out of memory")));
 		}
 		SetCurrentStatementStartTimestamp();
 		exec_simple_query(sql);
@@ -235,11 +295,124 @@ wyq_run(const char *sql, int flags)
 		recover_from_error();
 	}
 	PG_exception_stack = previous;
+	running = false;
 
 	if (!IsTransactionOrTransactionBlock())
 		pgstat_report_stat(true);
 	ReportChangedGUCOptions();
 	ReadyForQuery(whereToSendOutput);
+}
+
+/* Finds what writes or locks rows; functions that do so stay unseen. */
+static bool
+has_side_effects(Node *node, void *context)
+{
+	if (node == NULL)
+		return false;
+	switch (nodeTag(node))
+	{
+		case T_IntoClause:
+		case T_LockingClause:
+		case T_InsertStmt:
+		case T_UpdateStmt:
+		case T_DeleteStmt:
+		case T_MergeStmt:
+			return true;
+		case T_FuncCall:
+			{
+				const char *name = strVal(llast(((FuncCall *) node)->funcname));
+
+				if (strcmp(name, "nextval") == 0 || strcmp(name, "setval") == 0)
+					return true;
+			}
+			break;
+		default:
+			break;
+	}
+	return raw_expression_tree_walker(node, has_side_effects, context);
+}
+
+static bool
+changes_nothing(Node *statement)
+{
+	ListCell   *cell;
+
+	switch (nodeTag(statement))
+	{
+		case T_SelectStmt:
+			return !has_side_effects(statement, NULL);
+		case T_VariableShowStmt:
+			return true;
+		case T_ExplainStmt:
+			foreach(cell, ((ExplainStmt *) statement)->options)
+			{
+				DefElem    *option = lfirst(cell);
+
+				if (strcmp(option->defname, "analyze") == 0 && defGetBoolean(option))
+					return changes_nothing(((ExplainStmt *) statement)->query);
+			}
+			return true;
+		default:
+			return false;
+	}
+}
+
+/*
+ * Lists the statements in `sql`: where each starts, its length in bytes, or 0 to
+ * the end, and whether running it again would give the same. SQL that Postgres
+ * can't parse is one statement, whose run then reports the error.
+ */
+EXPORTED void
+wyq_split(const char *sql)
+{
+	sigjmp_buf	on_error;
+	sigjmp_buf *previous = PG_exception_stack;
+	bool		parsed = true;
+
+	whereToSendOutput = DestNone;
+	statements.length = 0;
+	MemoryContextSwitchTo(MessageContext);
+	MemoryContextReset(MessageContext);
+	if (sigsetjmp(on_error, 1) == 0)
+	{
+		ListCell   *cell;
+
+		PG_exception_stack = &on_error;
+		foreach(cell, raw_parser(sql, RAW_PARSE_DEFAULT))
+		{
+			RawStmt    *statement = lfirst_node(RawStmt, cell);
+
+			output_format(&statements, "%s[%d,%d,%s]", statements.length == 0 ? "" : ",",
+						  statement->stmt_location, statement->stmt_len,
+						  changes_nothing(statement->stmt) ? "true" : "false");
+		}
+	}
+	else
+	{
+		error_context_stack = NULL;
+		parsed = false;
+	}
+	PG_exception_stack = previous;
+	if (!parsed)
+	{
+		MemoryContextSwitchTo(MessageContext);
+		FlushErrorState();
+		statements.length = 0;
+		output_format(&statements, "[0,0,false]");
+	}
+	whereToSendOutput = DestRemote;
+}
+
+EXPORTED const char *
+wyq_statements(void)
+{
+	return statements.data;
+}
+
+EXPORTED uint32_t
+wyq_statements_length(void)
+{
+	return statements.length;
 }
 
 EXPORTED const char *

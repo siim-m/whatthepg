@@ -71,27 +71,6 @@ const functionsByFile = index.files.map((file, fileIndex) => {
   return new Map(detail.functions.map((entry) => [`${entry.line}:${entry.name}`, entry]));
 });
 
-/** For each line that holds code, the regions whose counts add up to how often it ran. */
-const countOfLine = (detail: Atlas.FunctionDetail): ReadonlyMap<number, ReadonlyArray<number>> => {
-  const counts = new Map<number, ReadonlyArray<number>>();
-
-  for (const line of Coverage.lineHits(detail, () => 1).keys()) {
-    let best: ReadonlyArray<number> | undefined;
-
-    for (const [kind, startLine, , endLine, endColumn, count] of detail.regions) {
-      if (kind === 'Skipped') continue;
-
-      if (startLine < line && (endLine > line || (endLine === line && endColumn > 1))) best = count;
-    }
-
-    const starting = detail.regions.filter((region) => region[0] === 'Code' && region[1] === line);
-
-    counts.set(line, starting[0]?.[5] ?? best ?? []);
-  }
-
-  return counts;
-};
-
 for (const [functionIndex, name] of index.names.entries()) {
   const detail = functionsByFile[index.fileOf[functionIndex] ?? 0]?.get(
     `${index.lines[functionIndex]}:${name}`
@@ -99,9 +78,7 @@ for (const [functionIndex, name] of index.names.entries()) {
   const runs: Array<{ start: number; length: number; readonly count: ReadonlyArray<number> }> = [];
 
   if (detail !== undefined) {
-    for (const [line, count] of [...countOfLine(detail)].toSorted(
-      ([one], [other]) => one - other
-    )) {
+    for (const [line, count] of Coverage.lineCounts(detail)) {
       const last = runs.at(-1);
 
       if (

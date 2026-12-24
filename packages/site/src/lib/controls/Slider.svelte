@@ -12,6 +12,8 @@
   }
 
   const { label, min, max, step = 1, value, text, ink = 'ink', onSlide }: Props = $props();
+
+  let before: number | undefined;
 </script>
 
 <input
@@ -26,6 +28,11 @@
   style:--knob="var(--color-{ink})"
   style:--part="{((value - min) / (max - min)) * 100}%"
   oninput={(event) => onSlide(Number(event.currentTarget.value))}
+  onpointerdown={() => (before = value)}
+  onpointercancel={() => {
+    // WARNING: a finger that scrolls the page past the slider moves it first, and then cancels.
+    if (before !== undefined) onSlide(before);
+  }}
 />
 
 <style>

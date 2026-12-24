@@ -16,7 +16,8 @@ const sourceLines = (file: string): ReadonlyArray<string> => {
   const known = sources.get(file);
 
   if (known !== undefined) return known;
-  const lines = existsSync(file) ? readFileSync(file, 'utf8').split('\n') : [];
+  // WARNING: clang counts columns in bytes, and a few files hold Latin-1 letters.
+  const lines = existsSync(file) ? readFileSync(file, 'latin1').split('\n') : [];
 
   sources.set(file, lines);
 
@@ -34,10 +35,9 @@ const repositoryPath = (file: string): string => {
 const ir = readFileSync(input, 'utf8');
 
 const unit = instrument(ir, {
-  detailOf: (file) => detailOf(repositoryPath(file)),
+  detailOf: (file, functionName) => detailOf(repositoryPath(file), functionName),
   sourceLines,
   probes: new Map([
-    ['PinBufferForBlock', { before: false, after: true }],
     ['add_path', { before: true, after: true }],
     ['build_simple_rel', { before: false, after: true }],
     ['fetch_upper_rel', { before: false, after: true }],

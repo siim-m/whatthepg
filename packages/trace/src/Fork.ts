@@ -1,24 +1,28 @@
 import * as Atlas from './Atlas.ts';
-import type { Trace } from './Trace.ts';
+import type * as Trace from './Trace.ts';
 
 /** A place where two runs, so far in step, went different ways inside the same call. */
 export interface Fork {
+  /** Different code, a loop with another number of rounds, or code that only one ever reached, in a repeat. */
+  readonly kind: 'Turn' | 'Rounds' | 'Later';
   readonly functionIndex: number;
   /** The call it happened in, in each run. */
-  readonly frames: readonly [left: number, right: number];
+  readonly frames: readonly [left: number | undefined, right: number | undefined];
   /** The first event that differs, in each run. */
   readonly events: readonly [left: number, right: number];
-  /** The regions each run went into next; undefined when it left the function instead. */
+  /** The region, or the call as a negative number, that each took next, if the other didn't; or the loop. */
   readonly next: readonly [left: number | undefined, right: number | undefined];
   /** Events of each run that the other has no counterpart for, up to where they meet again. */
   readonly detour: readonly [left: number, right: number];
+  /** How often each run went round, for `Rounds`. */
+  readonly rounds: readonly [left: number, right: number] | undefined;
 }
 
 export interface Comparison {
   /** In the order the left run met them. */
   readonly forks: ReadonlyArray<Fork>;
-  /** For each frame, whether the other run made the same call. */
-  readonly shared: readonly [left: Uint8Array, right: Uint8Array];
+  /** Whether both logs held all that there was to compare. */
+  readonly isWhole: boolean;
 }
 
 interface Step {
@@ -31,7 +35,7 @@ const maxEditDistance = 400;
 
 const maxSteps = 6000;
 
-const linkChildren = (trace: Trace) => {
+const linkChildren = (trace: Trace.Trace) => {
   const { count, parent } = trace.frames;
   const first = new Int32Array(count).fill(-1);
   const last = new Int32Array(count).fill(-1);
@@ -57,9 +61,11 @@ const linkChildren = (trace: Trace) => {
   return { first, next, roots };
 };
 
+// WARNING: matching ends first would misalign loops when one side breaks off early.
 const alignWithMyersDiff = (
   left: ReadonlyArray<Step>,
-  right: ReadonlyArray<Step>
+  right: ReadonlyArray<Step>,
+  haveEnds = true
 ): ReadonlyArray<readonly [number, number]> => {
   const pairs: Array<readonly [number, number]> = [];
   let start = 0;
@@ -74,6 +80,7 @@ const alignWithMyersDiff = (
   const suffix: Array<readonly [number, number]> = [];
 
   while (
+    haveEnds &&
     leftEnd > start &&
     rightEnd > start &&
     left[leftEnd - 1]?.token === right[rightEnd - 1]?.token
@@ -152,37 +159,94 @@ const alignWithMyersDiff = (
   return [...pairs, ...middle, ...suffix.reverse()];
 };
 
+interface Steps {
+  readonly steps: ReadonlyArray<Step>;
+  readonly missesSome: boolean;
+}
+
 /** Walks two runs side by side and reports every place where they part. */
-export const compare = (atlas: Atlas.Atlas, left: Trace, right: Trace): Comparison => {
-  const leftTree = linkChildren(left);
-  const rightTree = linkChildren(right);
-
-  const shared: readonly [Uint8Array, Uint8Array] = [
-    new Uint8Array(left.frames.count),
-    new Uint8Array(right.frames.count),
-  ];
-
+export const compare = (atlas: Atlas.Atlas, left: Trace.Trace, right: Trace.Trace): Comparison => {
+  const traces = [left, right] as const;
+  const trees = [linkChildren(left), linkChildren(right)] as const;
+  const keys = new Map<string, number>();
   const forks: Array<Fork> = [];
+  const noted = [new Set<number>(), new Set<number>()] as const;
+  let isWhole = traces.every(({ completeUntil, eventCount }) => completeUntil === eventCount);
 
-  const stepsOf = (trace: Trace, tree: typeof leftTree, frame: number): ReadonlyArray<Step> => {
+  // WARNING: a header's function has a copy in every file that uses it.
+  const functionKey = (functionIndex: number): number => {
+    const key = `${atlas.index.fileOf[functionIndex]}:${atlas.index.lines[functionIndex]}`;
+    const known = keys.get(key) ?? keys.size;
+
+    keys.set(key, known);
+
+    return known;
+  };
+
+  const callOf = (trace: Trace.Trace, frame: number): Step => ({
+    token: -1 - functionKey(trace.frames.functionIndex[frame] ?? 0),
+    event: trace.frames.start[frame] ?? 0,
+    frame,
+  });
+
+  const siteAt = (trace: Trace.Trace, event: number): number =>
+    trace.words[trace.offsets[event] ?? 0] ?? 0;
+
+  const noteCodeOnlyOneReached = (side: 0 | 1, resumed: number, otherEvent: number): void => {
+    const [trace, other] = side === 0 ? [left, right] : [right, left];
+    const end = trace.frames.end[resumed] ?? 0;
+
+    for (let at = trace.frames.start[resumed] ?? 0; at < end; at += 1) {
+      const site = siteAt(trace, at);
+      const functionIndex = atlas.functionOfSite[site] ?? 0;
+
+      const isNew =
+        site >= atlas.index.firstSite &&
+        atlas.roleOfSite[site] === Atlas.roles.Region &&
+        (other.counts[site] ?? 0) === 0 &&
+        (other.counts[atlas.baseOfFunction[functionIndex] ?? 0] ?? 0) > 0;
+
+      if (!isNew || noted[side].has(functionIndex)) continue;
+
+      noted[side].add(functionIndex);
+
+      const frame = trace.frameOf[at] ?? resumed;
+      const detour = (trace.frames.end[frame] ?? at) - at;
+
+      forks.push({
+        kind: 'Later',
+        functionIndex,
+        frames: side === 0 ? [frame, undefined] : [undefined, frame],
+        events: side === 0 ? [at, otherEvent] : [otherEvent, at],
+        next: side === 0 ? [site, undefined] : [undefined, site],
+        detour: side === 0 ? [detour, 0] : [0, detour],
+        rounds: undefined,
+      });
+    }
+  };
+
+  const stepsOf = (side: 0 | 1, frame: number, otherEnd: number): Steps => {
+    const trace = traces[side];
+    const { first, next } = trees[side];
     const steps: Array<Step> = [];
-    let child = tree.first[frame] ?? -1;
-    let at = (trace.frames.start[frame] ?? 0) + 1;
     const end = trace.frames.end[frame] ?? 0;
+    const until = Math.min(trace.completeUntil, trace.gaps.get(frame) ?? trace.completeUntil);
+    let child = first[frame] ?? -1;
+    let at = (trace.frames.start[frame] ?? 0) + 1;
 
     while (at < end && steps.length < maxSteps) {
+      if (at >= until) return { steps, missesSome: true };
+
       if (child !== -1 && at === trace.frames.start[child]) {
-        steps.push({
-          token: -1 - functionKey(trace.frames.functionIndex[child] ?? 0),
-          event: at,
-          frame: child,
-        });
+        if (trace.frames.isPartial[child] === 1) noteCodeOnlyOneReached(side, child, otherEnd);
+        else steps.push(callOf(trace, child));
+
         at = (trace.frames.end[child] ?? at) + 1;
-        child = tree.next[child] ?? -1;
+        child = next[child] ?? -1;
         continue;
       }
 
-      const site = trace.words[trace.offsets[at] ?? 0] ?? 0;
+      const site = siteAt(trace, at);
 
       if (site >= atlas.index.firstSite && atlas.roleOfSite[site] === Atlas.roles.Region) {
         steps.push({ token: site, event: at, frame: -1 });
@@ -191,47 +255,71 @@ export const compare = (atlas: Atlas.Atlas, left: Trace, right: Trace): Comparis
       at += 1;
     }
 
-    return steps;
+    return { steps, missesSome: at < end };
   };
 
-  const functionKey = (functionIndex: number): number => {
-    const key = `${atlas.index.fileOf[functionIndex]}:${atlas.index.lines[functionIndex]}`;
-    let known = keys.get(key);
+  const compareRounds = (functionIndex: number, leftFrame: number, rightFrame: number): void => {
+    const [one, other] = [left.repeats.get(leftFrame), right.repeats.get(rightFrame)];
 
-    if (known === undefined) {
-      known = keys.size;
-      keys.set(key, known);
-    }
+    const loop = [...(one ?? [])]
+      .toSorted(([site], [otherSite]) => site - otherSite)
+      .find(
+        ([site, rounds]) =>
+          atlas.roleOfSite[site] === Atlas.roles.Region &&
+          other?.get(site) !== undefined &&
+          other.get(site) !== rounds
+      );
 
-    return known;
+    if (loop === undefined) return;
+
+    const [site, rounds] = loop;
+
+    forks.push({
+      kind: 'Rounds',
+      functionIndex,
+      frames: [leftFrame, rightFrame],
+      events: [left.frames.end[leftFrame] ?? 0, right.frames.end[rightFrame] ?? 0],
+      next: [site, site],
+      detour: [0, 0],
+      rounds: [rounds, other?.get(site) ?? 0],
+    });
   };
 
   const compareFrames = (leftFrame: number, rightFrame: number): void => {
-    shared[0][leftFrame] = 1;
-    shared[1][rightFrame] = 1;
+    const functionIndex = left.frames.functionIndex[leftFrame] ?? 0;
 
-    const leftSteps = stepsOf(left, leftTree, leftFrame);
-    const rightSteps = stepsOf(right, rightTree, rightFrame);
+    const [leftEnd, rightEnd] = [
+      left.frames.end[leftFrame] ?? 0,
+      right.frames.end[rightFrame] ?? 0,
+    ];
+
+    const one = stepsOf(0, leftFrame, rightEnd);
+    const other = stepsOf(1, rightFrame, leftEnd);
+    const isCut = one.missesSome || other.missesSome;
+
+    if (isCut) isWhole = false;
 
     const pairs = [
-      ...alignWithMyersDiff(leftSteps, rightSteps),
-      [leftSteps.length, rightSteps.length] as const,
+      ...alignWithMyersDiff(one.steps, other.steps, !isCut),
+      [one.steps.length, other.steps.length] as const,
     ];
 
     let previousLeft = 0;
     let previousRight = 0;
 
     for (const [leftAt, rightAt] of pairs) {
-      if (leftAt > previousLeft || rightAt > previousRight) {
-        const leftNext = leftSteps[previousLeft];
-        const rightNext = rightSteps[previousRight];
-        const leftEnd = left.frames.end[leftFrame] ?? 0;
-        const rightEnd = right.frames.end[rightFrame] ?? 0;
+      const [leftNext, rightNext] = [one.steps[previousLeft], other.steps[previousRight]];
+
+      const isUnknown =
+        (leftNext === undefined && one.missesSome) || (rightNext === undefined && other.missesSome);
+
+      if (!isUnknown && (leftAt > previousLeft || rightAt > previousRight)) {
         const leftFrom = leftNext?.event ?? leftEnd;
         const rightFrom = rightNext?.event ?? rightEnd;
 
         forks.push({
-          functionIndex: left.frames.functionIndex[leftFrame] ?? 0,
+          kind: 'Turn',
+          functionIndex,
           frames: [leftFrame, rightFrame],
           events: [leftFrom, rightFrom],
           next: [
@@ -239,14 +327,14 @@ export const compare = (atlas: Atlas.Atlas, left: Trace, right: Trace): Comparis
             rightAt > previousRight ? rightNext?.token : undefined,
           ],
           detour: [
-            leftAt > previousLeft ? (leftSteps[leftAt]?.event ?? leftEnd) - leftFrom : 0,
-            rightAt > previousRight ? (rightSteps[rightAt]?.event ?? rightEnd) - rightFrom : 0,
+            leftAt > previousLeft ? (one.steps[leftAt]?.event ?? leftEnd) - leftFrom : 0,
+            rightAt > previousRight ? (other.steps[rightAt]?.event ?? rightEnd) - rightFrom : 0,
           ],
+          rounds: undefined,
         });
       }
 
-      const leftStep = leftSteps[leftAt];
-      const rightStep = rightSteps[rightAt];
+      const [leftStep, rightStep] = [one.steps[leftAt], other.steps[rightAt]];
 
       if (leftStep !== undefined && rightStep !== undefined && leftStep.frame !== -1) {
         compareFrames(leftStep.frame, rightStep.frame);
@@ -255,28 +343,22 @@ export const compare = (atlas: Atlas.Atlas, left: Trace, right: Trace): Comparis
       previousLeft = leftAt + 1;
       previousRight = rightAt + 1;
     }
+
+    if (leftEnd < left.completeUntil && rightEnd < right.completeUntil)
+      compareRounds(functionIndex, leftFrame, rightFrame);
   };
 
-  const keys = new Map<string, number>();
-
-  const leftRoots = leftTree.roots.map((frame): Step => ({
-    token: -1 - functionKey(left.frames.functionIndex[frame] ?? 0),
-    event: left.frames.start[frame] ?? 0,
-    frame,
-  }));
-
-  const rightRoots = rightTree.roots.map((frame): Step => ({
-    token: -1 - functionKey(right.frames.functionIndex[frame] ?? 0),
-    event: right.frames.start[frame] ?? 0,
-    frame,
-  }));
+  const [leftRoots, rightRoots] = [
+    trees[0].roots.map((frame) => callOf(left, frame)),
+    trees[1].roots.map((frame) => callOf(right, frame)),
+  ];
 
   for (const [leftAt, rightAt] of alignWithMyersDiff(leftRoots, rightRoots)) {
     compareFrames(leftRoots[leftAt]?.frame ?? 0, rightRoots[rightAt]?.frame ?? 0);
   }
 
   return {
-    forks: forks.sort((one, other) => one.events[0] - other.events[0]),
-    shared,
+    forks: forks.toSorted((one, other) => one.events[0] - other.events[0]),
+    isWhole,
   };
 };

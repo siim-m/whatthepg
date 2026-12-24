@@ -69,11 +69,7 @@ const runs = queries.map((sql) => {
   for (const plan of result.plans) console.log(describePlan(Plan.parse(plan)));
 
   if (flags.paths) {
-    for (const [index, path] of Probe.paths(
-      trace,
-      atlas.index.enums['NodeTag'] ?? {},
-      atlas.index.enums['UpperRelationKind'] ?? {}
-    ).entries()) {
+    for (const [index, path] of Probe.paths(trace, atlas.index.enums).entries()) {
       console.log(
         `  #${index} ${path.target}: ${path.node.slice(2)} ${path.index ?? ''} ${path.startup.toFixed(2)}..${path.total.toFixed(2)} rows=${path.rows}${path.isParameterized ? ' param' : ''}${path.isSorted ? ' sorted' : ''}${path.disabled > 0 ? ' disabled' : ''} ${path.rejected ? 'REJECTED' : path.replacedBy === undefined ? 'kept' : `replaced by #${path.replacedBy}`}${path.isCheapest ? ' CHEAPEST' : ''}`
       );
@@ -129,7 +125,7 @@ if (left !== undefined && right !== undefined) {
   const comparison = Fork.compare(atlas, left, right);
 
   console.log(
-    `\n=== ${comparison.forks.length} forks (${(performance.now() - startedAt).toFixed(0)} ms)`
+    `\n=== ${comparison.forks.length} forks${comparison.isWhole ? '' : ', up to where a log ran out of room'} (${(performance.now() - startedAt).toFixed(0)} ms)`
   );
 
   const biggest = comparison.forks
@@ -142,18 +138,28 @@ if (left !== undefined && right !== undefined) {
     const detail = detailOf(fork.functionIndex);
 
     const decision =
-      detail === undefined ? undefined : Explain.explain(atlas, left, right, fork, detail);
+      detail === undefined ? undefined : Explain.explain(atlas, [left, right], fork, detail);
 
     const side = (index: 0 | 1): string => {
       const found = decision?.sides[index];
 
+      if (fork.rounds !== undefined) return `${fork.rounds[index]} times`;
+
       return found === undefined
         ? ''
-        : `T${found.whenTrue}/F${found.whenFalse}${found.compared === undefined ? '' : ` [${show(found.compared[0])} vs ${show(found.compared[1])}]`}`;
+        : `${found.outcome}${found.compared === undefined ? '' : ` [${show(found.compared[0])} vs ${show(found.compared[1])}]`}`;
     };
 
+    const loop = detail?.regions.find(
+      ([, , , , , count]) =>
+        count.length === 1 &&
+        count[0] === (fork.next[0] ?? 0) - (atlas.baseOfFunction[fork.functionIndex] ?? 0)
+    )?.[1];
+
+    const line = fork.kind === 'Rounds' ? loop : decision?.startLine;
+
     console.log(
-      `@${fork.events[0]}/${fork.events[1]} ${Atlas.nameOf(atlas, fork.functionIndex)} ${Atlas.pathOf(atlas, fork.functionIndex)}:${decision?.startLine ?? '?'} detour ${fork.detour[0]}|${fork.detour[1]}  ${side(0)} | ${side(1)}\n      ${decision === undefined ? '' : sourceOf(fork.functionIndex)[decision.startLine - 1]?.trim()}`
+      `@${fork.events[0]}/${fork.events[1]} ${fork.kind} ${Atlas.nameOf(atlas, fork.functionIndex)} ${Atlas.pathOf(atlas, fork.functionIndex)}:${line ?? '?'} detour ${fork.detour[0]}|${fork.detour[1]}  ${side(0)} | ${side(1)}\n      ${line === undefined ? '' : sourceOf(fork.functionIndex)[line - 1]?.trim()}`
     );
   }
 }

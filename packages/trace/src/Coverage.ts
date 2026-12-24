@@ -12,14 +12,6 @@ export const evaluate = (count: ReadonlyArray<number>, hits: RegionHits): number
   return Math.max(total, 0);
 };
 
-export interface Span {
-  readonly startLine: number;
-  readonly startColumn: number;
-  readonly endLine: number;
-  readonly endColumn: number;
-  readonly hits: number;
-}
-
 export interface BranchOutcome {
   readonly startLine: number;
   readonly startColumn: number;
@@ -27,65 +19,58 @@ export interface BranchOutcome {
   readonly endColumn: number;
   readonly whenTrue: number;
   readonly whenFalse: number;
-  readonly isInMacro: boolean;
 }
-
-/** The function's source spans, outermost first, so that a later span overrides an earlier one. */
-export const spans = (detail: Atlas.FunctionDetail, hits: RegionHits): ReadonlyArray<Span> =>
-  detail.regions.flatMap(([kind, startLine, startColumn, endLine, endColumn, count]) =>
-    kind === 'Code'
-      ? [{ startLine, startColumn, endLine, endColumn, hits: evaluate(count, hits) }]
-      : []
-  );
 
 export const branches = (
   detail: Atlas.FunctionDetail,
   hits: RegionHits
 ): ReadonlyArray<BranchOutcome> =>
-  detail.branches.map(
-    ([startLine, startColumn, endLine, endColumn, whenTrue, whenFalse, isInMacro]) => ({
-      startLine,
-      startColumn,
-      endLine,
-      endColumn,
-      whenTrue: evaluate(whenTrue, hits),
-      whenFalse: evaluate(whenFalse, hits),
-      isInMacro,
-    })
-  );
+  detail.branches.map(([startLine, startColumn, endLine, endColumn, whenTrue, whenFalse]) => ({
+    startLine,
+    startColumn,
+    endLine,
+    endColumn,
+    whenTrue: evaluate(whenTrue, hits),
+    whenFalse: evaluate(whenFalse, hits),
+  }));
 
-/** How often each line that holds code ran, by line number, counted the way llvm-cov does. */
-export const lineHits = (
+/** For each line with code, the count of the first piece to start on it, or else of what surrounds it. */
+export const lineCounts = (
   detail: Atlas.FunctionDetail,
-  hits: RegionHits
-): ReadonlyMap<number, number> => {
-  const lines = new Map<number, number>();
-  const regions = detail.regions;
+  range: { readonly from: number; readonly to: number } = { from: detail.line, to: detail.end }
+): ReadonlyMap<number, ReadonlyArray<number>> => {
+  const starting = new Map<number, ReadonlyArray<number>>();
+  const around = new Map<number, ReadonlyArray<number>>();
+  const skipped = new Set<number>();
+  const [from, to] = [Math.max(range.from, detail.line), Math.min(range.to, detail.end)];
 
-  for (let line = detail.line; line <= detail.end; line += 1) {
-    let wrapped: number | undefined;
-    let highest: number | undefined;
-    let isSkipped = false;
+  for (const [kind, startLine, , endLine, endColumn, count] of detail.regions) {
+    if (kind === 'Code' && !starting.has(startLine)) starting.set(startLine, count);
 
-    for (const [kind, startLine, , endLine, endColumn, count] of regions) {
-      if (startLine < line && (endLine > line || (endLine === line && endColumn > 1))) {
-        if (kind === 'Skipped') isSkipped = endLine > line || isSkipped;
-        else wrapped = evaluate(count, hits);
-      }
+    // WARNING: a region that ends in a line's first column ends before the line holds any code.
+    const lastLine = endColumn > 1 ? endLine : endLine - 1;
 
-      if (startLine === line && kind === 'Code') {
-        const value = evaluate(count, hits);
-
-        highest = highest === undefined ? value : Math.max(highest, value);
-      }
+    for (let line = Math.max(from, startLine + 1); line <= Math.min(to, lastLine); line += 1) {
+      if (kind !== 'Skipped') around.set(line, count);
+      else if (line < endLine) skipped.add(line);
     }
+  }
 
-    if (isSkipped) continue;
+  const lines = new Map<number, ReadonlyArray<number>>();
 
-    const value = highest === undefined ? wrapped : Math.max(highest, wrapped ?? 0);
+  for (let line = from; line <= to; line += 1) {
+    const count = starting.get(line) ?? around.get(line);
 
-    if (value !== undefined) lines.set(line, value);
+    if (count !== undefined && !skipped.has(line)) lines.set(line, count);
   }
 
   return lines;
 };
+
+/** How often each line that holds code ran, by line number. */
+export const lineHits = (
+  detail: Atlas.FunctionDetail,
+  hits: RegionHits,
+  range?: { readonly from: number; readonly to: number }
+): ReadonlyMap<number, number> =>
+  new Map([...lineCounts(detail, range)].map(([line, count]) => [line, evaluate(count, hits)]));

@@ -29,17 +29,21 @@ export const territories: ReadonlyArray<Territory> = [
   { name: 'Storage', holds: under('storage/') },
   { name: 'WAL', holds: under('access/transam/', 'access/rmgrdesc/') },
   {
-    name: 'Caches',
+    name: 'Utilities',
     holds: (path) => under('utils/')(path) && !under('utils/adt/')(path),
   },
   { name: 'Catalog', holds: under('catalog/') },
-  { name: 'Types and functions', holds: under('utils/adt/', 'tsearch/') },
+  { name: 'Types and functions', holds: under('utils/adt/', 'tsearch/', 'regex/') },
   {
-    name: 'Nodes',
+    name: 'Nodes and headers',
     holds: (path) => under('nodes/', 'lib/')(path) || path.startsWith('src/include/'),
   },
   { name: 'Commands', holds: under('commands/', 'foreign/') },
-  { name: 'GIN etc.', holds: under('access/') },
-  { name: 'Replication', holds: under('') },
-  { name: 'PL', holds: () => true },
+  { name: 'Other indexes', holds: under('access/') },
+  { name: 'Server and replication', holds: under('') },
+  {
+    name: 'Shared code',
+    holds: (path) => /^src\/(?:common|port|timezone)\//u.test(path),
+  },
+  { name: 'PL/pgSQL', holds: () => true },
 ];

@@ -20,7 +20,6 @@ import type { Runner } from '#lib/run/Runner.ts';
 const target = new URL('../static/recordings/', import.meta.url);
 
 const { atlas } = NodeServer.openAtlas();
-const servers = new Map<string, Postgres>();
 
 const sessions: Array<{
   readonly name: string;
@@ -35,25 +34,27 @@ const runAndNote = (server: Postgres, sql: string, isRecorded: boolean) => {
   return result;
 };
 
+let current: { readonly name: string; readonly server: Postgres } | undefined;
+
 const runner: Runner = {
-  run: async (session, sql, options = { isRecorded: true }) => {
-    let server = servers.get(session.name);
+  run: async (session, sql, { isRecorded = true, warmUps = 0 } = {}) => {
+    let server = current?.name === session.name ? current.server : undefined;
 
     if (server === undefined) {
-      servers.clear();
       server = await NodeServer.boot();
       sessions.push({ name: session.name, statements: [] });
 
       for (const step of session.setup) runAndNote(server, step, false);
 
-      servers.set(session.name, server);
+      current = { name: session.name, server };
     }
 
+    for (let time = 0; time < warmUps; time += 1) runAndNote(server, sql, false);
+
     const run = Run.make(atlas, {
-      ...runAndNote(server, sql, options.isRecorded),
+      ...runAndNote(server, sql, isRecorded),
       sql,
       isLive: false,
-      boot: 0,
     });
 
     if (run.reply.error !== undefined) throw new Error(`${run.reply.error.message}: ${sql}`);

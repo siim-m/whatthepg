@@ -1,5 +1,5 @@
 import type * as Atlas from './Atlas.ts';
-import * as Coverage from './Coverage.ts';
+import type * as Coverage from './Coverage.ts';
 import type { Fork } from './Fork.ts';
 import * as Site from './Site.ts';
 import * as Trace from './Trace.ts';
@@ -10,6 +10,7 @@ export type Value =
   | { readonly _tag: 'BigInteger'; readonly value: bigint }
   | { readonly _tag: 'Double'; readonly value: number }
   | { readonly _tag: 'Boolean'; readonly value: boolean }
+  /** An address, which only its being 0 says anything about. */
   | { readonly _tag: 'Pointer'; readonly value: number };
 
 const isKindCode = (code: string | undefined): code is Site.KindCode =>
@@ -38,13 +39,14 @@ export const valueAt = (
     case 'i':
     case 'c':
       return { _tag: 'Integer', value: word | 0 };
+    case 'W':
     case 'u':
+    case 'k':
       return { _tag: 'Integer', value: word };
     case 'B':
     case 'b':
       return { _tag: 'Boolean', value: word !== 0 };
     case 'P':
-    case 'p':
       return { _tag: 'Pointer', value: word };
     case 'Y':
     case 'I':
@@ -53,8 +55,13 @@ export const valueAt = (
         _tag: 'BigInteger',
         value: Trace.bigintAt(trace.words, offset + 1 + operand * 2, true),
       };
+    case 'V':
     case 'U':
-      return { _tag: 'BigInteger', value: Trace.bigintAt(trace.words, offset + 1, false) };
+    case 'K':
+      return {
+        _tag: 'BigInteger',
+        value: Trace.bigintAt(trace.words, offset + 1 + operand * 2, false),
+      };
     case 'Z':
     case 'd':
     case 'D':
@@ -83,25 +90,36 @@ export const ownEvents = function* (
   }
 };
 
-/** Region hits of a single call, as far as the log holds them. */
+/** How often a single call ran each region: in all, or only up to an event. */
 export const frameHits = (
   atlas: Atlas.Atlas,
   trace: Trace.Trace,
-  frame: number
+  frame: number,
+  until = Number.POSITIVE_INFINITY
 ): Coverage.RegionHits => {
   const hits = new Map<number, number>();
+  const base = atlas.baseOfFunction[trace.frames.functionIndex[frame] ?? 0] ?? 0;
 
-  for (const { site } of ownEvents(atlas, trace, frame)) {
+  for (const { event, site } of ownEvents(atlas, trace, frame)) {
+    if (event > until) break;
+
     hits.set(site, (hits.get(site) ?? 0) + 1);
+  }
+
+  // WARNING: the log can pick a call up part way through, which leaves out that it was entered.
+  hits.set(0, 1);
+
+  if (until === Number.POSITIVE_INFINITY) {
+    for (const [site, count] of trace.repeats.get(frame) ?? []) hits.set(site - base, count);
   }
 
   return (region) => hits.get(region) ?? 0;
 };
 
 export interface Side {
-  readonly whenTrue: number;
-  readonly whenFalse: number;
-  /** The last pair of numbers compared inside the condition. */
+  /** What the condition came to; undefined where the run never got to it. */
+  readonly outcome: boolean | undefined;
+  /** The last pair of numbers it compared before the runs parted. */
   readonly compared: readonly [Value, Value] | undefined;
 }
 
@@ -113,72 +131,79 @@ export interface Decision {
   readonly sides: readonly [left: Side, right: Side];
 }
 
+type Branch = Atlas.FunctionDetail['branches'][number];
+
 const isWithin = (
   place: { readonly line: number; readonly column: number },
-  span: Coverage.BranchOutcome
+  [startLine, startColumn, endLine, endColumn]: Branch
 ): boolean =>
-  (place.line > span.startLine ||
-    (place.line === span.startLine && place.column >= span.startColumn)) &&
-  (place.line < span.endLine || (place.line === span.endLine && place.column <= span.endColumn));
+  (place.line > startLine || (place.line === startLine && place.column >= startColumn)) &&
+  (place.line < endLine || (place.line === endLine && place.column <= endColumn));
 
-/** Finds the condition in the source that sent the two runs different ways at a fork. */
+const isOnly = (count: ReadonlyArray<number>, region: number): boolean =>
+  count.length === 1 && count[0] === region;
+
+const outcomeIfNextIs = (
+  [, , , , whenTrue, whenFalse]: Branch,
+  region: number | undefined
+): boolean | undefined => {
+  if (region === undefined) return undefined;
+
+  if (isOnly(whenTrue, region)) return true;
+
+  return isOnly(whenFalse, region) ? false : undefined;
+};
+
+/** Finds the condition in the source that sent two runs different ways, from where each went next. */
 export const explain = (
   atlas: Atlas.Atlas,
-  left: Trace.Trace,
-  right: Trace.Trace,
+  runs: readonly [left: Trace.Trace, right: Trace.Trace],
   fork: Fork,
   detail: Atlas.FunctionDetail
 ): Decision | undefined => {
-  const sides = [
-    { trace: left, frame: fork.frames[0] },
-    { trace: right, frame: fork.frames[1] },
-  ] as const;
+  const base = atlas.baseOfFunction[fork.functionIndex] ?? 0;
 
-  const outcomes = sides.map(({ trace, frame }) =>
-    Coverage.branches(detail, frameHits(atlas, trace, frame))
+  const [left, right] = fork.next.map((token) =>
+    token === undefined || token < 0 ? undefined : token - base
   );
 
-  const nextRegions = new Set(
-    fork.next.flatMap((token) =>
-      token !== undefined && token >= 0
-        ? [token - (atlas.baseOfFunction[atlas.functionOfSite[token] ?? 0] ?? 0)]
-        : []
-    )
-  );
+  const judged = detail.branches.map((branch) => {
+    const [one, other] = [outcomeIfNextIs(branch, left), outcomeIfNextIs(branch, right)];
 
-  const candidates = (outcomes[0] ?? []).flatMap((one, index) => {
-    const other = outcomes[1]?.[index];
-
-    if (other === undefined) return [];
-
-    const differs =
-      one.whenTrue > 0 !== other.whenTrue > 0 || one.whenFalse > 0 !== other.whenFalse > 0;
-
-    if (!differs) return [];
-
-    const row = detail.branches[index];
-
-    const leadsThere = [...(row?.[4] ?? []), ...(row?.[5] ?? [])].some((region) =>
-      nextRegions.has(region)
-    );
-
-    return [{ one, other, leadsThere }];
+    return {
+      branch,
+      outcomes: [
+        one ?? (other === undefined ? undefined : !other),
+        other ?? (one === undefined ? undefined : !one),
+      ] as const,
+    };
   });
 
-  const chosen = candidates.find(({ leadsThere }) => leadsThere) ?? candidates[0];
+  const chosen = judged.find(
+    ({ outcomes: [one, other] }) => one !== undefined && other !== undefined && one !== other
+  );
 
   if (chosen === undefined) return undefined;
 
-  const comparedIn = (trace: Trace.Trace, frame: number): readonly [Value, Value] | undefined => {
-    let latest: readonly [Value, Value] | undefined;
+  const { branch, outcomes } = chosen;
 
-    for (const { event, site } of ownEvents(atlas, trace, frame)) {
+  const comparedIn = (side: 0 | 1): Side['compared'] => {
+    const frame = fork.frames[side];
+    let latest: Side['compared'];
+
+    if (frame === undefined) return undefined;
+
+    for (const { event, site } of ownEvents(atlas, runs[side], frame)) {
+      if (event >= fork.events[side]) break;
+
       const comparison = detail.comparisons.find((candidate) => candidate.site === site);
 
-      if (comparison === undefined || !isWithin(comparison, chosen.one)) continue;
+      if (comparison === undefined || !isWithin(comparison, branch)) continue;
 
-      const one = valueAt(atlas, trace, event, 0);
-      const other = valueAt(atlas, trace, event, 1);
+      const [one, other] = [
+        valueAt(atlas, runs[side], event, 0),
+        valueAt(atlas, runs[side], event, 1),
+      ];
 
       if (one !== undefined && other !== undefined) latest = [one, other];
     }
@@ -186,22 +211,16 @@ export const explain = (
     return latest;
   };
 
+  const [startLine, startColumn, endLine, endColumn] = branch;
+
   return {
-    startLine: chosen.one.startLine,
-    startColumn: chosen.one.startColumn,
-    endLine: chosen.one.endLine,
-    endColumn: chosen.one.endColumn,
+    startLine,
+    startColumn,
+    endLine,
+    endColumn,
     sides: [
-      {
-        whenTrue: chosen.one.whenTrue,
-        whenFalse: chosen.one.whenFalse,
-        compared: comparedIn(left, fork.frames[0]),
-      },
-      {
-        whenTrue: chosen.other.whenTrue,
-        whenFalse: chosen.other.whenFalse,
-        compared: comparedIn(right, fork.frames[1]),
-      },
+      { outcome: outcomes[0], compared: comparedIn(0) },
+      { outcome: outcomes[1], compared: comparedIn(1) },
     ],
   };
 };

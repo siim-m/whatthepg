@@ -1,7 +1,15 @@
 import * as Atlas from './Atlas.ts';
 
 /** SYNC: packages/engine/c/trace.h reserves these event numbers. */
-const event = { skipped: 1, probe: 2, unwound: 3, resumed: 4 } as const;
+const event = {
+  skipped: 1,
+  probe: 2,
+  unwound: 3,
+  resumed: 4,
+  repeated: 5,
+  cut: 6,
+  gap: 7,
+} as const;
 
 /** One function call that the log holds, stored as columns to keep millions of them cheap. */
 export interface Frames {
@@ -13,8 +21,6 @@ export interface Frames {
   /** Event numbers of the call and of its return. */
   readonly start: Uint32Array;
   readonly end: Uint32Array;
-  /** Calls that this frame made and the log left out. */
-  readonly skipped: Uint32Array;
   /** 1 when the log only picks the call up part way through. */
   readonly isPartial: Uint8Array;
 }
@@ -37,6 +43,12 @@ export interface Trace {
   /** The frame each event happened in. */
   readonly frameOf: Uint32Array;
   readonly frames: Frames;
+  /** For each frame that ran a site more often than the log shows, how often it did. */
+  readonly repeats: ReadonlyMap<number, ReadonlyMap<number, number>>;
+  /** For each frame whose log misses calls that aren't repeats, the event from which it does. */
+  readonly gaps: ReadonlyMap<number, number>;
+  /** The first event at which the log leaves out more than repeats, for want of room. */
+  readonly completeUntil: number;
   readonly probes: ReadonlyArray<RawProbe>;
 }
 
@@ -46,7 +58,6 @@ interface Columns {
   readonly depth: Uint16Array;
   readonly start: Uint32Array;
   readonly end: Uint32Array;
-  readonly skipped: Uint32Array;
   readonly isPartial: Uint8Array;
 }
 
@@ -56,7 +67,6 @@ const allocate = (count: number): Columns => ({
   depth: new Uint16Array(count),
   start: new Uint32Array(count),
   end: new Uint32Array(count),
-  skipped: new Uint32Array(count),
   isPartial: new Uint8Array(count),
 });
 
@@ -75,7 +85,7 @@ const measure = (atlas: Atlas.Atlas, words: Uint32Array) => {
     else {
       if (site === event.resumed) calls += 1;
 
-      offset += 2;
+      offset += site === event.repeated ? 3 : 2;
     }
   }
 
@@ -89,6 +99,9 @@ export const decode = (atlas: Atlas.Atlas, words: Uint32Array, counts: Uint32Arr
   const offsets = new Uint32Array(size.events);
   const frameOf = new Uint32Array(size.events);
   const probes: Array<RawProbe> = [];
+  const repeats = new Map<number, Map<number, number>>();
+  const gaps = new Map<number, number>();
+  let completeUntil = size.events;
   let at = 0;
   let frame = -1;
   let next = 0;
@@ -137,14 +150,23 @@ export const decode = (atlas: Atlas.Atlas, words: Uint32Array, counts: Uint32Arr
         words: words.subarray(offset + 3, offset + 3 + length),
       });
       offset += 3 + length;
+    } else if (site === event.repeated) {
+      const known = repeats.get(frame) ?? new Map<number, number>();
+
+      known.set(argument, words[offset + 2] ?? 0);
+      repeats.set(frame, known);
+      frameOf[at] = Math.max(frame, 0);
+      offset += 3;
     } else {
       offset += 2;
+
+      if (site === event.cut) completeUntil = Math.min(completeUntil, at);
+
+      if (site === event.gap) gaps.set(frame, at);
 
       if (site === event.resumed) enter(atlas.functionOfSite[argument] ?? 0, true);
       else if (site === event.unwound) {
         for (let index = 0; index < argument; index += 1) leave();
-      } else if (frame !== -1) {
-        frames.skipped[frame] = (frames.skipped[frame] ?? 0) + argument;
       }
 
       frameOf[at] = Math.max(frame, 0);
@@ -160,11 +182,18 @@ export const decode = (atlas: Atlas.Atlas, words: Uint32Array, counts: Uint32Arr
     offsets,
     frameOf,
     frames: { count: next, ...frames },
+    repeats,
+    gaps,
+    completeUntil,
     probes,
   };
 };
 
 const scratch = new DataView(new ArrayBuffer(8));
+
+/** Whether the event only says that the log picks a call up part way through. */
+export const isResumption = (trace: Trace, at: number): boolean =>
+  trace.words[trace.offsets[at] ?? 0] === event.resumed;
 
 /** Reads the 64-bit float at `offset`, which the recorder splits over two words. */
 export const doubleAt = (words: Uint32Array, offset: number): number => {

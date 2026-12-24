@@ -10,12 +10,15 @@
 @theme {
   --font-sans: 'Overpass Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Overpass Mono Variable', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  /* Its ligatures would join up C's `->` and the letters in names such as `_bt_first`. */
+  --font-mono--font-feature-settings: 'liga' 0, 'calt' 0;
 
   --color-paper: #ffffff;
   --color-ground: #f2f5f9;
   --color-rule: #d8dfe8;
   --color-quiet: #c3cedb;
   --color-faint: #a3b0c0;
+  --color-dim: #5f6e82;
   --color-muted: #55647a;
   --color-ink: #121d2b;
 
