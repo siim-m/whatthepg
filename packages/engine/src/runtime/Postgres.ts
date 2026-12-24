@@ -87,7 +87,8 @@ const postgresUser = { uid: 1000, gid: 1000 };
 
 const planSeparator = '\u001E';
 
-const settings = {
+/** How the server is configured, in the browser and in the check against gcov. */
+export const settings = {
   shared_buffers: '16MB',
   max_connections: '8',
   fsync: 'off',

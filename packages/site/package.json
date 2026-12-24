@@ -1,0 +1,41 @@
+{
+  "name": "@wyq/site",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#lib/*": "./src/lib/*"
+  },
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "preview": "vite preview",
+    "sync": "svelte-kit sync",
+    "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --tsgo",
+    "test": "svelte-kit sync && vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@effect/platform-browser": "catalog:",
+    "@siim-m/atom-svelte": "0.0.1-alpha.5",
+    "@wyq/engine": "workspace:*",
+    "@wyq/trace": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@fontsource-variable/overpass": "^5.3.1",
+    "@fontsource-variable/overpass-mono": "^5.3.1",
+    "@sveltejs/adapter-static": "^4.0.2",
+    "@sveltejs/kit": "^3.7.0",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "catalog:",
+    "playwright": "^1.66.1",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "catalog:"
+  }
+}

@@ -278,27 +278,23 @@ read_command_byte(FILE *stream)
 
 #else
 
-extern const uint32_t *wyq_trace_events(void);
-extern const uint32_t *wyq_trace_counts(void);
-extern uint32_t wyq_trace_event_count(void);
-extern uint32_t wyq_trace_site_count(void);
-
 static void
-write_output(int number, const char *suffix, const void *data, size_t length)
+write_output(int number, const char *suffix, const Output *output)
 {
 	char		path[MAXPGPATH];
 	FILE	   *file;
 
-	snprintf(path, sizeof(path), "%s/%03d.%s", getenv("WYQ_OUTPUT"), number, suffix);
+	snprintf(path, sizeof(path), "%s/%d.%s", getenv("WYQ_OUTPUT"), number, suffix);
 	file = fopen(path, "wb");
-	if (file == NULL || fwrite(data, 1, length, file) != length)
+	if (file == NULL || fwrite(output->data, 1, output->length, file) != output->length)
 		elog(FATAL, "could not write \"%s\": %m", path);
 	fclose(file);
 }
 
 /*
- * The native build runs each query of the file WYQ_SERVE names, then exits.
- * Queries end with a 0x1e byte; one that starts with a 0x01 byte is recorded.
+ * The native build, which src/verify uses, runs each query of the file that
+ * WYQ_SERVE names and exits. Queries end with a 0x1e byte; one that starts with
+ * a 0x01 byte is recorded.
  */
 static int
 read_command_byte(FILE *stream)
@@ -328,21 +324,15 @@ read_command_byte(FILE *stream)
 		recorded = query.data[0] == 0x01;
 		wyq_run(query.data + (recorded ? 1 : 0),
 				recorded ? RUN_RECORDED | RUN_COUNTING_ROWS : 0);
-		if (recorded)
-		{
-			write_output(number, "counts", wyq_trace_counts(),
-						 wyq_trace_site_count() * sizeof(uint32_t));
-			write_output(number, "events", wyq_trace_events(),
-						 wyq_trace_event_count() * sizeof(uint32_t));
-			write_output(number, "plans", plans.data, plans.length);
-		}
-		write_output(number, "reply", reply.data, reply.length);
+		write_output(number, "plans", &plans);
+		write_output(number, "reply", &reply);
 		number++;
 		resetStringInfo(&query);
 	}
 	fclose(file);
-	whereToSendOutput = DestNone;
-	return EOF;
+
+	/* Leave at once: what the server does to shut down isn't part of any query. */
+	_exit(0);
 }
 
 #endif

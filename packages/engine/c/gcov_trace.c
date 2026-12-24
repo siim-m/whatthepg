@@ -1,0 +1,33 @@
+/*
+ * The recorder's interface on top of gcov, GCC's own coverage tool.
+ *
+ * src/verify builds the server natively with this instead of trace.c, to check
+ * the line counts that the browser build reports against an independent tool.
+ */
+#include "trace.h"
+
+extern void __gcov_reset(void);
+extern void __gcov_dump(void);
+extern void wyq_probes_reset(void);
+
+int			wyq_recording = 0;
+
+void
+wyq_trace_start(void)
+{
+	wyq_recording = 1;
+	__gcov_reset();
+}
+
+void
+wyq_trace_stop(void)
+{
+	if (wyq_recording)
+		__gcov_dump();
+	wyq_recording = 0;
+}
+
+void
+wyq_probes_reset(void)
+{
+}

@@ -6,3 +6,6 @@ build/
 dist/
 *.log
 .work/
+packages/site/static/atlas/
+packages/site/static/engine/
+packages/site/static/recordings/

@@ -1,0 +1,30 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/overpass';
+@import '@fontsource-variable/overpass-mono';
+
+@theme {
+  --font-sans: 'Overpass Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Overpass Mono Variable', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  --color-paper: #ffffff;
+  --color-ground: #f1f4f8;
+  --color-rule: #d9e0e9;
+  --color-faint: #a7b3c2;
+  --color-muted: #566579;
+  --color-ink: #121d2b;
+
+  /* The two inks. Where both print, the overprint is `ink`. */
+  --color-blue: #0b57ff;
+  --color-blue-wash: #dde8ff;
+  --color-blue-deep: #0a3fb8;
+  --color-orange: #ff5a00;
+  --color-orange-wash: #ffe5d6;
+  --color-orange-deep: #b83f00;
+}
+
+html {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-text-size-adjust: 100%;
+}
