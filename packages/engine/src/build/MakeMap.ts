@@ -14,7 +14,7 @@ const index = Schema.decodeSync(Schema.fromJsonString(Atlas.Index))(read('index.
 
 const tabWidth = 4;
 
-/** SYNC: packages/site/src/lib/map/MapData.ts unpacks a line's shape with these steps. */
+/** SYNC: MapRenderer.ts and CanvasRenderer.ts in packages/site/src/lib/map unpack a line's shape with these steps. */
 const indentStep = 3;
 
 const lengthStep = 6;

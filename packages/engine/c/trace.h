@@ -11,7 +11,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* SYNC: packages/trace/src/Trace.ts reads these reserved site numbers. */
+/* SYNC: packages/trace/src/Trace.ts reads these reserved site numbers; build/Sites.ts has the first free one. */
 enum
 {
 	WYQ_EVENT_SKIPPED = 1,		/* n: calls left out of the current frame */

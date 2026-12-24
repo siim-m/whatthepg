@@ -4,11 +4,10 @@ import { gzipSync } from 'node:zlib';
 import type * as Atlas from '@wyq/trace/Atlas';
 import type * as CoverageMap from '../instrument/CoverageMap.ts';
 import { basesFile, buildRoot, outputRoot, sourceRoot, unitRoot } from './Paths.ts';
+import { firstSite } from './Sites.ts';
 import type { InstrumentedFunction, Unit } from './Unit.ts';
 
 const atlasRoot = `${outputRoot}/atlas`;
-
-const firstSite = 16;
 
 const isGenerated = (file: string): boolean => !existsSync(`${sourceRoot}/${file}`);
 

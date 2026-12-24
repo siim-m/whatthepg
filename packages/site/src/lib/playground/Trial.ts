@@ -1,7 +1,9 @@
 import type * as Atlas from '@wyq/trace/Atlas';
 import type { MapData } from '#lib/data/AtlasFiles.ts';
 import type { Lab } from '#lib/data/Lab.svelte.ts';
+import type { Statement } from '#lib/engine/EngineRpc.ts';
 import type { Pair } from '#lib/run/Decide.ts';
+import * as Look from '#lib/run/Look.ts';
 import * as Script from '#lib/run/Script.ts';
 
 export interface Queries {
@@ -32,26 +34,14 @@ const sessions = {
   b: { name: 'playground-b', setup: [] },
 };
 
-/** Runs both scripts, each on a server that has just started; gives nothing if something newer waits. */
-export const run = async (
+type Statements = ReadonlyArray<Statement>;
+
+const performBoth = async (
   lab: Lab,
-  queries: Queries,
+  [a, b]: readonly [a: Statements, b: Statements],
+  isWarm: boolean,
   isStale: () => boolean
-): Promise<Trial | undefined> => {
-  const [atlas, map] = await Promise.all([lab.atlas(), lab.map()]);
-
-  await lab.reset(sessions.a);
-  await lab.reset(sessions.b);
-
-  const a = await lab.split(sessions.a, queries.a);
-  const b = await lab.split(sessions.b, queries.b);
-
-  if (a.length === 0 && b.length === 0) throw new NothingToRun('There is nothing to run.');
-
-  if (isStale()) return undefined;
-
-  // WARNING: warm against cold would show forks that have nothing to do with the queries.
-  const isWarm = [a, b].every((statements) => statements.at(-1)?.isRepeatable === true);
+): Promise<readonly [a: Script.Outcome, b: Script.Outcome] | undefined> => {
   const first = await Script.perform(lab, sessions.a, a, isWarm);
 
   if (first === undefined) throw new NothingToRun('A has nothing to run.');
@@ -62,7 +52,50 @@ export const run = async (
 
   if (second === undefined) throw new NothingToRun('B has nothing to run.');
 
-  const stopOf = ({ stoppedAt }: Script.Outcome, statements: ReadonlyArray<unknown>) =>
+  return [first, second];
+};
+
+const startOver = async (lab: Lab): Promise<void> => {
+  await lab.reset(sessions.a);
+  await lab.reset(sessions.b);
+};
+
+/** Runs both scripts, each on a server that has just started; gives nothing if something newer waits. */
+export const run = async (
+  lab: Lab,
+  queries: Queries,
+  isStale: () => boolean
+): Promise<Trial | undefined> => {
+  const [atlas, map] = await Promise.all([lab.atlas(), lab.map()]);
+
+  await startOver(lab);
+
+  const a = await lab.split(sessions.a, queries.a);
+  const b = await lab.split(sessions.b, queries.b);
+
+  if (a.length === 0 && b.length === 0) throw new NothingToRun('There is nothing to run.');
+
+  if (isStale()) return undefined;
+
+  // WARNING: warm against cold would show forks that have nothing to do with the queries.
+  const isWarm = [a, b].every((statements) => statements.at(-1)?.isRepeatable === true);
+
+  let outcomes = await performBoth(lab, [a, b], isWarm, isStale);
+
+  // SYNC: Servers.ts starts over without warming up when a SELECT turns out to write, which takes a transaction id.
+  const hasWritten = ({ run: { trace } }: Script.Outcome): boolean =>
+    Look.callsOf(atlas, trace, 'AssignTransactionId') > 0;
+
+  if (isWarm && outcomes !== undefined && hasWritten(outcomes[0]) !== hasWritten(outcomes[1])) {
+    await startOver(lab);
+    outcomes = await performBoth(lab, [a, b], false, isStale);
+  }
+
+  if (outcomes === undefined) return undefined;
+
+  const [first, second] = outcomes;
+
+  const stopOf = ({ stoppedAt }: Script.Outcome, statements: Statements) =>
     stoppedAt === undefined ? undefined : { statement: stoppedAt + 1, of: statements.length };
 
   return {

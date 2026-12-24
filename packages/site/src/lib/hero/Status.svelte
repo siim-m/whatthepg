@@ -1,6 +1,7 @@
 <!-- @component One line above the map: what is loading, what Postgres is doing, or what it answered. -->
 <script lang="ts">
   import { getLab } from '#lib/data/Lab.svelte.ts';
+  import { percentOf } from '#lib/data/Progress.ts';
   import Reply from './Reply.svelte';
   import type { Outcome } from './Shop.svelte.ts';
 
@@ -20,14 +21,8 @@
 
   const lab = getLab();
 
-  const almost = 99;
-
-  // WARNING: some web servers unpack the files on the way, and then more bytes arrive than there are to fetch.
-  const percent = (received: number, total: number): number =>
-    total === 0 ? 0 : Math.min(almost, Math.floor((received / total) * 100));
-
   const engineProgress = $derived(
-    lab.engine._tag === 'Downloading' ? percent(lab.engine.received, lab.engine.total) : 0
+    lab.engine._tag === 'Downloading' ? percentOf(lab.engine.received, lab.engine.total) : 0
   );
 
   const isEngineLoading = $derived(
@@ -52,7 +47,7 @@
     </p>
   {:else if map === 'Loading'}
     <p class="text-label text-muted">
-      Loading the map{@render share(percent(lab.mapBytes, mapFileBytes))}.
+      Loading the map{@render share(percentOf(lab.mapBytes, mapFileBytes))}.
     </p>
   {:else if failure !== undefined}
     <p class="text-label">

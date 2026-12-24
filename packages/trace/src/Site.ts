@@ -30,5 +30,3 @@ export const kinds = {
 } as const;
 
 export type KindCode = keyof typeof kinds;
-
-export type Role = (typeof kinds)[KindCode]['role'];
