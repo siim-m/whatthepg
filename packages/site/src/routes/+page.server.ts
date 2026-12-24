@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { Check } from '@wyq/engine/verify/LineCounts';
 import { Replay } from '@wyq/engine/verify/Statements';
 import * as Schema from 'effect/Schema';
@@ -16,8 +16,21 @@ const read = <S extends Schema.Top & { readonly DecodingServices: never }>(
   schema: S
 ): S['Type'] => Schema.decodeSync(Schema.fromJsonString(schema))(readFileSync(file, 'utf8'));
 
+/** SYNC: Lab.mapBytes counts the bytes of these files as they arrive. */
+const mapFiles = ['index.json.gz', 'shapes.bin.gz', 'lines.bin.gz'];
+
+const publicAddress = (): string | undefined => {
+  const given = process.env['SITE_URL'];
+
+  return given === undefined || given === ''
+    ? undefined
+    : Schema.decodeSync(Schema.URLFromString)(given.replace(/\/?$/u, '/')).href;
+};
+
 export const load = () => ({
   summary: read(files.summary, Summary),
   check: read(files.check, Check),
   replay: read(files.replay, Replay),
+  address: publicAddress(),
+  mapFileBytes: mapFiles.reduce((total, file) => total + statSync(`static/atlas/${file}`).size, 0),
 });

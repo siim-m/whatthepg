@@ -2,13 +2,31 @@
 @import '@fontsource-variable/overpass';
 @import '@fontsource-variable/overpass-mono';
 
+/* Overpass' measures on a font that is already there, so that nothing moves when Overpass arrives. */
+@font-face {
+  font-family: 'Overpass Stand-in';
+  src: local('Arial'), local('Liberation Sans'), local('Roboto');
+  size-adjust: 98%;
+  ascent-override: 90%;
+  descent-override: 39%;
+}
+
+@font-face {
+  font-family: 'Overpass Stand-in';
+  font-weight: 600 900;
+  src: local('Arial Bold'), local('Liberation Sans Bold'), local('Roboto Bold');
+  size-adjust: 98%;
+  ascent-override: 90%;
+  descent-override: 39%;
+}
+
 /*
   A road atlas of the source. Two inks stand for two queries, as if printed one over the other:
   blue for the direct road, orange for the detour, and dark `ink` where both went. The lettering is
   Overpass, which descends from the letters on US highway signs.
 */
 @theme {
-  --font-sans: 'Overpass Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Overpass Variable', 'Overpass Stand-in', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Overpass Mono Variable', ui-monospace, 'SFMono-Regular', Menlo, monospace;
   /* Its ligatures would join up C's `->` and the letters in names such as `_bt_first`. */
   --font-mono--font-feature-settings: 'liga' 0, 'calt' 0;

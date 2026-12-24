@@ -2,231 +2,257 @@
   import * as Atlas from '@wyq/trace/Atlas';
   import * as Lookup from '#lib/chapters/Lookup.ts';
   import SourceDialog from '#lib/code/SourceDialog.svelte';
+  import type { MapData } from '#lib/data/AtlasFiles.ts';
   import { getLab } from '#lib/data/Lab.svelte.ts';
   import * as Format from '#lib/figures/Format.ts';
   import SourceMap from '#lib/map/SourceMap.svelte';
+  import { holdAtTop } from '#lib/playground/HoldAtTop.ts';
   import * as Phases from '#lib/run/Phases.ts';
-  import type { Run } from '#lib/run/Run.ts';
   import { Player } from './Player.svelte.ts';
+  import QueryBox from './QueryBox.svelte';
   import Scrubber from './Scrubber.svelte';
+  import { type Outcome, Shop } from './Shop.svelte.ts';
+  import Status from './Status.svelte';
 
-  const { sourceLines }: { readonly sourceLines: number } = $props();
+  interface Props {
+    readonly sourceLines: number;
+    /** How much there is to download before the map can be drawn. */
+    readonly mapFileBytes: number;
+  }
+
+  const { sourceLines, mapFileBytes }: Props = $props();
 
   const lab = getLab();
   const playSeconds = 9;
   const player = new Player(playSeconds);
 
   const presets = [
-    Lookup.sql,
-    'SELECT 1',
-    'SELECT status, count(*) FROM orders GROUP BY status',
-    "UPDATE orders SET status = 'returned' WHERE id = 42",
+    { name: 'Lookup', sql: Lookup.sql },
+    { name: 'SELECT 1', sql: 'SELECT 1' },
+    {
+      name: 'Count',
+      sql: 'SELECT status, count(*) FROM orders GROUP BY status',
+    },
+    { name: 'Update', sql: "UPDATE orders SET status = 'returned' WHERE id = 42" },
   ];
 
   let sql = $state(Lookup.sql);
-  let run = $state.raw<Run>();
-  let atlas = $state.raw<Atlas.Atlas>();
-  let map = $state.raw<Awaited<ReturnType<typeof lab.map>>>();
-  let isRunning = $state(false);
+  let outcome = $state.raw<Outcome>();
+  let loaded = $state.raw<{ readonly atlas: Atlas.Atlas; readonly map: MapData }>();
   let hasFailed = $state(false);
-  let opened = $state.raw<{ readonly functionIndex: number; readonly line: number }>();
 
-  const isReady = $derived(lab.engine._tag === 'Ready');
+  let opened = $state.raw<{
+    readonly functionIndex: number;
+    readonly line: number | undefined;
+  }>();
+
+  const show = (next: Outcome | undefined): void => {
+    outcome = next;
+
+    if (next === undefined) player.pause();
+    else player.show();
+  };
+
+  const shop = new Shop(lab, show);
+
+  const canRun = $derived(
+    lab.engine._tag === 'Ready' && loaded !== undefined && !shop.task.isRunning
+  );
 
   const load = async (): Promise<void> => {
+    hasFailed = false;
+
     try {
-      const [loadedAtlas, loadedMap, runs] = await Promise.all([
+      const [atlas, map, [run]] = await Promise.all([
         lab.atlas(),
         lab.map(),
         lab.recording('lookup'),
       ]);
 
-      atlas = loadedAtlas;
-      map = loadedMap;
-      run = runs[0];
-      player.play();
+      loaded = { atlas, map };
+
+      if (run !== undefined) show({ run, stoppedAt: undefined, statements: 1 });
+
       lab.wake();
     } catch {
       hasFailed = true;
     }
   };
 
-  const execute = async (query: string): Promise<void> => {
-    sql = query;
-    isRunning = true;
-    player.pause();
-
-    try {
-      run = await lab.run(Lookup.session, query);
-      player.clock = 0;
-      player.play();
-    } finally {
-      isRunning = false;
-    }
-  };
-
   const start = () => {
     void load();
+
+    return player.pause;
   };
 
+  const open = (functionIndex: number, line?: number): void => {
+    player.pause();
+    opened = { functionIndex, line };
+  };
+
+  // SYNC: the playground, #try, describes the tables in its only <details>.
+  const describeTables = (click: MouseEvent): void => {
+    const details = document.querySelector<HTMLDetailsElement>('#try details');
+
+    if (details === null) return;
+
+    click.preventDefault();
+    details.open = true;
+    details.style.scrollMarginTop = '2rem';
+    holdAtTop(details);
+  };
+
+  const run = $derived(outcome?.run);
+
   const phases = $derived(
-    atlas === undefined || run === undefined ? [] : Phases.phasesOf(atlas, run)
+    loaded === undefined || run === undefined ? [] : Phases.phasesOf(loaded.atlas, run)
   );
 
-  const here = $derived.by(() => {
-    if (run === undefined) return undefined;
+  const functionNow = $derived.by(() => {
+    if (run === undefined || player.clock >= 1) return undefined;
 
-    const { trace } = run;
-    const event = Math.min(trace.eventCount - 1, Math.floor(player.clock * trace.eventCount));
+    const { eventCount, frameOf, frames } = run.trace;
 
-    return trace.frames.functionIndex[trace.frameOf[event] ?? 0];
+    return frames.functionIndex[frameOf[Math.floor(player.clock * eventCount)] ?? 0];
   });
 
-  const progress = $derived(
-    lab.engine._tag === 'Downloading' && lab.engine.total > 0
-      ? Math.round((lab.engine.received / lab.engine.total) * 100)
-      : 0
-  );
+  const underlined = 'underline underline-offset-4 [word-spacing:0.12em]';
+  const link = `${underlined} text-muted decoration-quiet enabled:hover:text-ink enabled:hover:decoration-ink`;
+  const shownLink = `${underlined} text-ink decoration-ink`;
 </script>
 
 <header
   {@attach start}
   class="flex min-h-svh flex-col"
 >
-  <div class="column-wide pt-8 pb-5 sm:pt-11">
+  <div class="column-wide pt-8 pb-4 sm:pt-11">
     <h1
       class="text-[clamp(2.75rem,3.95vw,4.25rem)] leading-[0.95] font-extrabold tracking-[-0.025em]"
     >
       Watch your query run through Postgres
     </h1>
-    <p class="text-body mt-4 max-w-[45rem]">
-      Every mark below is a line of C in PostgreSQL 19, all {Format.count(sourceLines)} of them. The
-      blue ones are the lines this query ran, lighting up in the order it reached them.
+    <p class="text-body mt-4 mb-5 max-w-[45rem]">
+      These columns are the source code of the PostgreSQL 19 server, {Format.count(sourceLines)}
+      lines of&nbsp;C. The parts this query ran turn blue, in the order it reached them.
     </p>
-    <form
-      class="mt-5 flex max-w-[46rem] gap-2"
-      onsubmit={(event) => {
-        event.preventDefault();
-
-        if (isReady && !isRunning) void execute(sql);
-      }}
+    <QueryBox
+      bind:sql
+      {canRun}
+      isRunning={shop.task.isRunning}
+      onRun={() => shop.run(sql)}
+      onStop={lab.stop}
+    />
+    <div
+      class="text-label mt-1 flex flex-wrap items-center gap-x-5 sm:mt-2 pointer-coarse:[&_button]:min-h-11"
     >
-      <textarea
-        class="rounded-control border-ink bg-paper field-sizing-content min-h-12 min-w-0 grow resize-none border-2 px-4 pt-2.5 pb-2 font-mono leading-6 sm:text-[0.9375rem]"
-        aria-label="SQL to run"
-        rows="1"
-        spellcheck="false"
-        autocapitalize="off"
-        autocomplete="off"
-        bind:value={sql}
-        onkeydown={(press) => {
-          if (press.key !== 'Enter' || press.shiftKey) return;
-
-          press.preventDefault();
-          press.currentTarget.form?.requestSubmit();
-        }}
-      ></textarea>
-      <button
-        class="rounded-control bg-ink text-paper hover:bg-muted disabled:bg-faint min-h-12 px-6 pt-1 text-[1.0625rem] font-bold disabled:cursor-default"
-        disabled={!isReady || isRunning}
-      >
-        Run
-      </button>
-    </form>
-    <div class="presets mt-3 flex items-baseline gap-x-5 gap-y-1 overflow-x-auto sm:flex-wrap">
-      {#if isReady}
-        {#each presets as preset (preset)}
-          <button
-            type="button"
-            class={[
-              'shrink-0 py-1 text-left font-mono text-[0.8125rem] underline decoration-quiet underline-offset-4 hover:text-ink hover:decoration-ink disabled:cursor-default',
-              run?.sql === preset ? 'text-ink' : 'text-muted',
-            ]}
-            disabled={isRunning}
-            onclick={() => void execute(preset)}
-          >
-            {preset}
-          </button>
-        {/each}
-      {:else}
-        <p
-          class="text-label text-muted py-1"
-          role="status"
+      {#each presets as preset (preset.name)}
+        <button
+          type="button"
+          class={['py-1', run?.sql === preset.sql ? shownLink : link]}
+          disabled={!canRun}
+          onclick={() => {
+            sql = preset.sql;
+            shop.run(sql, { isFresh: true });
+          }}
         >
-          {#if hasFailed}
-            The source map could not load. Reload the page to try again.
-          {:else if lab.engine._tag === 'Failed'}
-            Postgres could not start in this browser, so this page shows recordings.
-          {:else}
-            Loading Postgres into this tab, {progress}%. Until then you are watching a recording.
-          {/if}
-        </p>
+          {preset.name}
+        </button>
+      {/each}
+      <p class="text-muted py-1">
+        There are two tables,
+        <a
+          class="decoration-quiet hover:text-ink hover:decoration-ink underline underline-offset-4"
+          href="#try"
+          onclick={describeTables}
+        >
+          users and orders
+        </a>.
+      </p>
+      {#if shop.mayHaveChanged}
+        <button
+          type="button"
+          class={['py-1', link]}
+          disabled={!canRun}
+          onclick={shop.startOver}
+        >
+          Start over with fresh tables
+        </button>
       {/if}
     </div>
+    <Status
+      map={hasFailed ? 'Failed' : loaded === undefined ? 'Loading' : 'Ready'}
+      {mapFileBytes}
+      {outcome}
+      isRunning={shop.task.isRunning}
+      hasStartedOver={shop.hasStartedOver}
+      failure={shop.task.failure}
+      onRetry={() => void load()}
+    />
   </div>
 
-  <div class="relative mx-3 min-h-[24rem] grow">
-    {#if atlas !== undefined && map !== undefined && run !== undefined}
+  <div class="relative mx-3 min-h-[30rem] grow sm:min-h-[24rem]">
+    {#if loaded !== undefined}
       <SourceMap
-        {atlas}
-        data={map}
-        runs={[run]}
+        atlas={loaded.atlas}
+        data={loaded.map}
+        runs={run === undefined ? [] : [run]}
         clock={player.clock}
         isPlaying={player.isPlaying}
-        onOpen={(functionIndex, line) => {
-          player.pause();
-          opened = { functionIndex, line };
-        }}
+        onOpen={open}
       />
     {/if}
   </div>
 
-  <div class="column-wide min-h-32 pt-6 pb-4">
-    {#if atlas !== undefined && run !== undefined}
+  <div class="column-wide min-h-34 pt-6 pb-4">
+    {#if loaded !== undefined && run !== undefined}
       <Scrubber
         {phases}
         events={run.trace.eventCount}
         clock={player.clock}
         onSeek={player.seek}
       />
-      <div class="tabular text-label mt-1 flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1">
+      <div class="tabular text-label mt-1 flex min-h-11 items-center gap-x-4">
         <button
           type="button"
-          class="rounded-control border-ink hover:bg-ground min-h-9 border-2 px-3.5 pt-0.5 font-bold"
-          onclick={() => (player.isPlaying ? player.pause() : player.play())}
+          class="rounded-control border-ink hover:bg-ground min-h-11 shrink-0 border-2 px-3.5 pt-0.5 font-bold"
+          onclick={player.isPlaying ? player.pause : player.play}
         >
           {player.isPlaying ? 'Pause' : player.clock < 1 ? 'Play' : 'Play again'}
         </button>
-        {#if run.reply.error !== undefined && player.clock >= 1}
-          <p class="text-orange-deep font-semibold">{run.reply.error.message}</p>
-        {:else if player.clock < 1 && here !== undefined}
-          <p class="min-w-0 truncate">
-            <span class="font-mono text-[0.8125rem] font-bold">{Atlas.nameOf(atlas, here)}()</span>
-            <span class="text-muted">{Atlas.pathOf(atlas, here)}</span>
+        {#if functionNow === undefined}
+          <p>
+            {Format.plural(run.totals.calls, 'call', 'calls')} to
+            {Format.plural(run.totals.functions, 'function', 'functions')} in
+            {Format.plural(run.totals.files, 'file', 'files')}. It took
+            {Format.duration(run.milliseconds)}.
           </p>
         {:else}
-          <p>
-            {Format.count(run.totals.calls)} calls to {Format.count(run.totals.functions)} functions
-            in {Format.count(run.totals.files)} files, in {Format.duration(run.milliseconds)}
-          </p>
+          <button
+            type="button"
+            class="group min-h-11 min-w-0 text-left font-mono text-[0.8125rem] sm:flex sm:items-center sm:gap-x-3"
+            onclick={() => open(functionNow)}
+          >
+            <span
+              class="decoration-quiet group-hover:decoration-ink block truncate font-bold underline underline-offset-4"
+            >
+              {Atlas.nameOf(loaded.atlas, functionNow)}()
+            </span>
+            <span class="text-muted block truncate">
+              {Atlas.pathOf(loaded.atlas, functionNow)}
+            </span>
+          </button>
         {/if}
       </div>
     {/if}
   </div>
 </header>
 
-{#if atlas !== undefined && run !== undefined}
+{#if loaded !== undefined}
   <SourceDialog
-    {atlas}
-    runs={[run]}
+    atlas={loaded.atlas}
+    runs={run === undefined ? [] : [run]}
     functionIndex={opened?.functionIndex}
     line={opened?.line}
     onClose={() => (opened = undefined)}
   />
 {/if}
-
-<style>
-  .presets {
-    scrollbar-width: none;
-  }
-</style>

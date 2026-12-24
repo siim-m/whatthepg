@@ -10,6 +10,7 @@
     "dev": "node scripts/Assets.ts && vite dev",
     "build": "node scripts/Assets.ts && vite build",
     "preview": "vite preview",
+    "share": "node scripts/ShareImage.ts",
     "sync": "svelte-kit sync",
     "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.svelte.json --tsgo"
   },

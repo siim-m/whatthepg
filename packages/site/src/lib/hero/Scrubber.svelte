@@ -109,6 +109,20 @@
     cursor: ew-resize;
   }
 
+  input:focus-visible {
+    outline: none;
+  }
+
+  input:focus-visible::-webkit-slider-thumb {
+    outline: 3px solid var(--color-blue);
+    outline-offset: 5px;
+  }
+
+  input:focus-visible::-moz-range-thumb {
+    outline: 3px solid var(--color-blue);
+    outline-offset: 5px;
+  }
+
   input::-webkit-slider-runnable-track {
     height: 2rem;
   }

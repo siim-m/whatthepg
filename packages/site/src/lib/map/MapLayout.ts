@@ -1,4 +1,5 @@
 import type * as Atlas from '@wyq/trace/Atlas';
+import * as Labels from './Labels.ts';
 import { territories } from './Territories.ts';
 
 /** A stretch of consecutive source lines drawn as one column. */
@@ -19,14 +20,12 @@ export interface Area {
   readonly y: number;
   readonly width: number;
   readonly height: number;
-  readonly lines: number;
+  readonly label: Labels.Label;
 }
 
 export interface MapLayout {
   readonly width: number;
   readonly height: number;
-  readonly lineHeight: number;
-  readonly columnWidth: number;
   readonly strips: ReadonlyArray<Strip>;
   readonly areas: ReadonlyArray<Area>;
   /** Where each file's lines start among all lines. */
@@ -38,11 +37,14 @@ export interface MapLayout {
 export interface LayoutOptions {
   readonly width: number;
   readonly height: number;
-  readonly rows: number;
   readonly columnWidth: number;
   readonly areaGap: number;
-  readonly rowGap: number;
   readonly fileGapLines: number;
+  /** How wide an area's name is, with the space it needs after it. */
+  readonly labelWidth: (name: string) => number;
+  readonly laneHeight: number;
+  /** How far a name may stick out on the right. */
+  readonly overhang: number;
 }
 
 export const lineOffsetsOf = (files: Atlas.Index['files']): Uint32Array => {
@@ -109,48 +111,106 @@ const splitIntoEvenRows = (
   return result.filter((row) => row.length > 0);
 };
 
+interface Row {
+  readonly groups: ReadonlyArray<Group>;
+  readonly linesPerColumn: number;
+  readonly spans: ReadonlyArray<{ readonly x: number; readonly columns: number }>;
+  readonly labels: ReadonlyArray<Labels.Label>;
+}
+
+const planRow = (groups: ReadonlyArray<Group>, options: LayoutOptions): Row => {
+  const { width, columnWidth, areaGap, labelWidth, overhang } = options;
+
+  const columnCount = Math.max(
+    groups.length,
+    Math.floor((width - areaGap * (groups.length - 1)) / columnWidth)
+  );
+
+  let linesPerColumn = Math.ceil(groups.reduce((sum, { lines }) => sum + lines, 0) / columnCount);
+
+  // WARNING: every area starts a new column, so partly filled columns need the lines packed tighter.
+  while (
+    groups.reduce((sum, { lines }) => sum + Math.ceil(lines / linesPerColumn), 0) > columnCount
+  ) {
+    linesPerColumn = Math.ceil(linesPerColumn * 1.01);
+  }
+
+  let x = 0;
+
+  const spans = groups.map(({ lines }) => {
+    const span = { x, columns: Math.ceil(lines / linesPerColumn) };
+
+    x += span.columns * columnWidth + areaGap;
+
+    return span;
+  });
+
+  const named = groups.map(({ name }, index) => ({ name, x: spans[index]?.x ?? 0 }));
+
+  return {
+    groups,
+    linesPerColumn,
+    spans,
+    labels: Labels.place(named, labelWidth, width + overhang),
+  };
+};
+
+const maxRows = 6;
+
+const maxLanes = 2;
+
+const planInFewestRows = (
+  groups: ReadonlyArray<Group>,
+  options: LayoutOptions
+): ReadonlyArray<Row> => {
+  const plans = Array.from({ length: maxRows }, (_, index) =>
+    splitIntoEvenRows(groups, index + 1).map((row) => planRow(row, options))
+  );
+
+  const lanesOf = (rows: ReadonlyArray<Row>): number =>
+    Math.max(...rows.map(({ labels }) => Labels.lanesOf(labels)));
+
+  return (
+    plans.find((rows) => lanesOf(rows) <= maxLanes) ??
+    plans.reduce((best, rows) => (lanesOf(rows) < lanesOf(best) ? rows : best))
+  );
+};
+
 /** Lays all source out in newspaper columns: down each column, then on to the next. */
 export const make = (index: Atlas.Index, options: LayoutOptions): MapLayout => {
-  const { width, height, columnWidth, areaGap, rowGap, fileGapLines } = options;
+  const { width, height, columnWidth, fileGapLines, laneHeight } = options;
   const lineOffsets = lineOffsetsOf(index.files);
-  const rows = splitIntoEvenRows(groupFiles(index, fileGapLines), options.rows);
-  const rowHeight = (height - rowGap * (rows.length - 1)) / rows.length;
+  const rows = planInFewestRows(groupFiles(index, fileGapLines), options);
+
+  const labelHeight =
+    rows.reduce((sum, { labels }) => sum + Labels.lanesOf(labels), 0) * laneHeight;
+
+  const rowHeight = Math.max(1, (height - labelHeight) / rows.length);
   const strips: Array<Strip> = [];
   const areas: Array<Area> = [];
   const stripsOfFile: Array<Array<Strip>> = index.files.map(() => []);
-  let smallestLineHeight = Number.POSITIVE_INFINITY;
+  let top = 0;
 
-  for (const [rowIndex, row] of rows.entries()) {
-    const top = rowIndex * (rowHeight + rowGap);
-    const usableWidth = width - areaGap * (row.length - 1);
-    const columnCount = Math.floor(usableWidth / columnWidth);
-    let linesPerColumn = Math.ceil(row.reduce((sum, group) => sum + group.lines, 0) / columnCount);
-
-    // WARNING: every area starts a new column, so partly filled columns need the lines packed tighter.
-    while (
-      row.reduce((sum, group) => sum + Math.ceil(group.lines / linesPerColumn), 0) > columnCount
-    ) {
-      linesPerColumn = Math.ceil(linesPerColumn * 1.01);
-    }
-
+  for (const { groups, linesPerColumn, spans, labels } of rows) {
     const lineHeight = rowHeight / linesPerColumn;
 
-    smallestLineHeight = Math.min(smallestLineHeight, lineHeight);
-    let x = 0;
+    top += Labels.lanesOf(labels) * laneHeight;
 
-    for (const group of row) {
-      const areaColumns = Math.ceil(group.lines / linesPerColumn);
+    for (const [at, group] of groups.entries()) {
+      const [{ x, columns } = { x: 0, columns: 0 }, label] = [spans[at], labels[at]];
       let column = 0;
       let filled = 0;
 
-      areas.push({
-        name: group.name,
-        x,
-        y: top,
-        width: areaColumns * columnWidth,
-        height: rowHeight,
-        lines: group.lines,
-      });
+      if (label !== undefined) {
+        areas.push({
+          name: group.name,
+          x,
+          y: top,
+          width: columns * columnWidth,
+          height: rowHeight,
+          label,
+        });
+      }
 
       for (const file of group.files) {
         let remaining = index.files[file]?.lines ?? 0;
@@ -183,21 +243,12 @@ export const make = (index: Atlas.Index, options: LayoutOptions): MapLayout => {
 
         filled += fileGapLines;
       }
-
-      x += areaColumns * columnWidth + areaGap;
     }
+
+    top += rowHeight;
   }
 
-  return {
-    width,
-    height,
-    lineHeight: smallestLineHeight,
-    columnWidth,
-    strips,
-    areas,
-    lineOffsets,
-    stripsOfFile,
-  };
+  return { width, height, strips, areas, lineOffsets, stripsOfFile };
 };
 
 export interface Place {
@@ -221,11 +272,21 @@ export const placeOf = (layout: MapLayout, file: number, line: number): Place | 
       };
 };
 
+/** A place in the source, with `at` counting the line among all lines of all files. */
+export interface SourceLine {
+  readonly file: number;
+  readonly line: number;
+  readonly at: number;
+}
+
+const lineOf = (layout: MapLayout, { file }: Strip, at: number): SourceLine => ({
+  file,
+  line: at - (layout.lineOffsets[file] ?? 0) + 1,
+  at,
+});
+
 /** The source line drawn at a point of the map. */
-export const lineAt = (
-  layout: MapLayout,
-  place: Place
-): { readonly file: number; readonly line: number } | undefined => {
+export const lineAt = (layout: MapLayout, place: Place): SourceLine | undefined => {
   const strip = layout.strips.find(
     (candidate) =>
       place.x >= candidate.x &&
@@ -236,7 +297,47 @@ export const lineAt = (
 
   if (strip === undefined) return undefined;
 
-  const at = strip.firstLine + Math.floor(((place.y - strip.y) / strip.height) * strip.lineCount);
+  return lineOf(
+    layout,
+    strip,
+    strip.firstLine + Math.floor(((place.y - strip.y) / strip.height) * strip.lineCount)
+  );
+};
 
-  return { file: strip.file, line: at - (layout.lineOffsets[strip.file] ?? 0) + 1 };
+const distanceTo = (value: number, from: number, to: number): number =>
+  Math.max(from - value, 0, value - to);
+
+/** The closest of the wanted lines to a point, no further away than `reach` pixels. */
+export const nearestLine = (
+  layout: MapLayout,
+  { x, y }: Place,
+  reach: number,
+  isWanted: (at: number) => boolean
+): SourceLine | undefined => {
+  let nearest: SourceLine | undefined;
+  let shortest = reach;
+
+  for (const strip of layout.strips) {
+    const aside = distanceTo(x, strip.x, strip.x + strip.width);
+
+    if (aside > shortest || distanceTo(y, strip.y, strip.y + strip.height) > shortest) continue;
+
+    const lineHeight = strip.height / strip.lineCount;
+    const first = Math.max(0, Math.floor((y - reach - strip.y) / lineHeight));
+    const last = Math.min(strip.lineCount - 1, Math.floor((y + reach - strip.y) / lineHeight));
+
+    for (let line = first; line <= last; line += 1) {
+      if (!isWanted(strip.firstLine + line)) continue;
+
+      const top = strip.y + line * lineHeight;
+      const distance = Math.hypot(aside, distanceTo(y, top, top + lineHeight));
+
+      if (distance > shortest || (distance === shortest && nearest !== undefined)) continue;
+
+      shortest = distance;
+      nearest = lineOf(layout, strip, strip.firstLine + line);
+    }
+  }
+
+  return nearest;
 };
