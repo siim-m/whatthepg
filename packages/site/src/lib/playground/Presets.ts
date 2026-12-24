@@ -1,70 +1,80 @@
-export interface Preset {
-  readonly name: string;
-  /** What to look for, in a sentence. */
-  readonly story: string;
-  readonly a: string;
-  readonly b: string;
+import type { Queries } from './Trial.ts';
+
+/** A line of Postgres where two runs part. */
+export interface Fork {
+  readonly functionName: string;
+  readonly line: number;
 }
 
-const lookups = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
-  .map((alias) => `  JOIN tags ${alias} ON ${alias}.id = 1 + orders.id % 5`)
-  .join('\n');
+export interface Preset extends Queries {
+  readonly name: string;
+  /** What to look for, in a few sentences. */
+  readonly story: string;
+  /** The fork it is about. */
+  readonly fork: Fork;
+}
 
-const makeTags = `CREATE TABLE tags AS SELECT generate_series(1, 5) AS id;
-CREATE UNIQUE INDEX ON users (email);
-ANALYZE tags, users;`;
+const sortWith = (memory: string): string =>
+  `SET work_mem = '${memory}';\n\nSELECT * FROM orders ORDER BY total`;
 
-const nineTables = (joins: string): string => `${makeTags}
+const updateAfter = (id: number): string =>
+  `UPDATE orders SET total = total + 1 WHERE id = ${id};
 
-SELECT orders.id
-FROM orders
-${joins}
-WHERE users.email = 'ada.lovelace4200@example.com'`;
+UPDATE orders SET total = total + 1 WHERE id = 50000`;
 
-const joinUsers = '  JOIN users ON users.id = orders.user_id';
+const first: Preset = {
+  name: 'One too big',
+  story:
+    'The largest bigint, and the number after it. Neither order exists. An index says so for the first. For the second, Postgres reads the whole table.',
+  a: 'SELECT * FROM orders WHERE id = 9223372036854775807',
+  b: 'SELECT * FROM orders WHERE id = 9223372036854775808',
+  fork: { functionName: 'pg_strtoint64_safe', line: 721 },
+};
 
 /** Forks that didn’t get a chapter. In each, A takes the direct road and B the detour. */
-export const presets: ReadonlyArray<Preset> = [
+export const presets: readonly [Preset, ...ReadonlyArray<Preset>] = [
+  first,
   {
-    name: 'One too big',
-    story:
-      'The largest number that fits in 64 bits, and the one after it. Neither order exists, but one of them takes the whole table to rule out.',
-    a: 'SELECT * FROM orders WHERE id = 9223372036854775807',
-    b: 'SELECT * FROM orders WHERE id = 9223372036854775808',
-  },
-  {
-    name: 'The ninth value',
-    story:
-      'The same list, with its last value repeated. At nine values Postgres builds a hash table instead of comparing one by one.',
-    a: 'SELECT count(*) FROM orders\nWHERE total IN (7.23, 19.99, 42.50, 99.95, 12.34, 55.55, 63.21, 150.01, 150.01)',
-    b: 'SELECT count(*) FROM orders\nWHERE total IN (7.23, 19.99, 42.50, 99.95, 12.34, 55.55, 63.21, 150.01)',
-  },
-  {
-    name: 'Mention it twice',
-    story:
-      'A second mention of the CTE, in a branch that can never return a row, makes Postgres copy the whole table first.',
-    a: 'WITH o AS (SELECT * FROM orders)\nSELECT * FROM o WHERE id = 42',
-    b: 'WITH o AS (SELECT * FROM orders)\nSELECT * FROM o WHERE id = 42\nUNION ALL\nSELECT * FROM o WHERE false',
-  },
-  {
-    name: 'The ninth table',
-    story:
-      'The order of your JOINs doesn’t matter, until there are nine tables. Then the last one is left out of the planning.',
-    a: nineTables(`${joinUsers}\n${lookups}`),
-    b: nineTables(`${lookups}\n${joinUsers}`),
-  },
-  {
-    name: 'An index-only scan that isn’t',
+    name: 'Almost index-only',
     story:
       'Somebody changes orders that have nothing to do with this customer, and the index alone is no longer enough.',
     a: 'SELECT count(*) FROM orders WHERE user_id = 1',
     b: "UPDATE orders SET status = 'returned'\nWHERE id % 120 = 0 AND user_id <> 1;\n\nSELECT count(*) FROM orders WHERE user_id = 1",
+    fork: { functionName: 'IndexOnlyNext', line: 165 },
   },
   {
-    name: 'The second UPDATE is cheaper',
+    name: 'The ninth value',
     story:
-      'The first update of a row on a full page writes to all four indexes. The same statement again writes to none.',
-    a: 'UPDATE orders SET total = total + 1 WHERE id = 50000;\n\nUPDATE orders SET total = total + 1 WHERE id = 50000',
-    b: 'UPDATE orders SET total = total + 1 WHERE id = 50000',
+      'A repeats the last value of the list, which makes nine. From nine on, Postgres looks values up in a hash table. With eight it goes through the list one by one.',
+    a: 'SELECT count(*) FROM orders\nWHERE total IN (7.23, 19.99, 42.50, 99.95, 12.34, 55.55, 63.21, 150.01, 150.01)',
+    b: 'SELECT count(*) FROM orders\nWHERE total IN (7.23, 19.99, 42.50, 99.95, 12.34, 55.55, 63.21, 150.01)',
+    fork: { functionName: 'convert_saop_to_hashed_saop_walker', line: 2674 },
+  },
+  {
+    name: 'A kilobyte short',
+    story:
+      'Just enough memory to sort the orders, and a kilobyte less. In B the last order is one too many, so Postgres writes all of them to disk and reads them back.',
+    a: sortWith('7709kB'),
+    b: sortWith('7708kB'),
+    fork: { functionName: 'tuplesort_performsort', line: 1270 },
+  },
+  {
+    name: 'Say it twice',
+    story:
+      'A second mention of the CTE, in a branch that can never return a row, makes Postgres read and copy the whole table to find one order.',
+    a: 'WITH o AS (SELECT * FROM orders)\nSELECT * FROM o WHERE id = 42',
+    b: 'WITH o AS (SELECT * FROM orders)\nSELECT * FROM o WHERE id = 42\nUNION ALL\nSELECT * FROM o WHERE false',
+    fork: { functionName: 'SS_process_ctes', line: 962 },
+  },
+  {
+    name: 'Four indexes or none',
+    story:
+      'Order 50000 is on a full page. Its first update, in B, moves it to another page and adds an entry to all four indexes. Its second, in A, finds room on that page and writes to no index.',
+    a: updateAfter(50_000),
+    b: updateAfter(20_000),
+    fork: { functionName: 'heap_update', line: 3865 },
   },
 ];
+
+export const presetOf = ({ a, b }: Queries): Preset | undefined =>
+  presets.find((preset) => preset.a === a && preset.b === b);
