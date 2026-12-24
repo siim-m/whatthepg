@@ -81,6 +81,10 @@ static uint32_t overflow_depth = 0;
 static uint32_t ticks = 0;
 static bool is_cut = false;
 
+/* Functions that have been entered and not left, recorded or not, now and when recording began. */
+static int32_t entered = 0;
+static int32_t entered_before = 0;
+
 static inline void
 put(uint32_t word)
 {
@@ -265,6 +269,7 @@ wyq_enter(uint32_t site)
 	bool		first_time;
 	bool		muted;
 
+	entered++;
 	if ((++ticks & TICK_MASK) == 0)
 		wyq_tick();
 	if (!wyq_recording)
@@ -415,6 +420,7 @@ leave(void)
 void
 wyq_exit(uint32_t site)
 {
+	entered--;
 	if (wyq_recording && leave())
 		put(site);
 }
@@ -422,6 +428,7 @@ wyq_exit(uint32_t site)
 void
 wyq_exit_i32(uint32_t site, uint32_t value)
 {
+	entered--;
 	if (wyq_recording && leave())
 	{
 		put(site);
@@ -432,6 +439,7 @@ wyq_exit_i32(uint32_t site, uint32_t value)
 void
 wyq_exit_i64(uint32_t site, uint64_t value)
 {
+	entered--;
 	if (wyq_recording && leave())
 	{
 		put(site);
@@ -445,19 +453,21 @@ wyq_exit_f64(uint32_t site, double value)
 	wyq_exit_i64(site, double_bits(value));
 }
 
-/* What a function that calls setjmp keeps, to come back to. */
 int32_t
 wyq_depth(void)
 {
-	return depth;
+	return entered;
 }
 
 /* setjmp returned to the function at `target`; the second time, an error jumped there. */
 void
 wyq_setjmp(int32_t target, int32_t returned)
 {
-	if (wyq_recording && returned != 0)
-		unwind(target);
+	if (returned == 0)
+		return;
+	entered = target;
+	if (wyq_recording && target - entered_before < MAX_DEPTH)
+		unwind(target - entered_before);
 }
 
 void
@@ -494,6 +504,7 @@ wyq_trace_start(void)
 	overflow_depth = 0;
 	next_serial = 1;
 	is_cut = false;
+	entered_before = entered;
 	frames[0] = (Frame) {.serial = next_serial++, .logged = true};
 	wyq_recording = 1;
 	return true;

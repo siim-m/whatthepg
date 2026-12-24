@@ -698,7 +698,13 @@ export const instrument = (ir: string, options: Options): Unit => {
   }
 
   return {
-    ir: [...output, ...declarations, ...probeDeclarations, ''].join('\n'),
+    ir: [
+      ...output,
+      // WARNING: driver.c calls some of these itself, and a second declaration is an error.
+      ...declarations.filter((declaration) => !isDeclared(ir, declaration)),
+      ...probeDeclarations,
+      '',
+    ].join('\n'),
     siteCount: nextSite,
     functions,
     enums: debug.enumerators(),
@@ -708,6 +714,9 @@ export const instrument = (ir: string, options: Options): Unit => {
 const depthSlot = '%wyq_depth';
 
 const maxSwitchLines = 2000;
+
+const isDeclared = (ir: string, declaration: string): boolean =>
+  new RegExp(`^declare .*${/@\w+/u.exec(declaration)?.[0] ?? ''}\\(`, 'mu').test(ir);
 
 const typesOf = (parameters: ReadonlyArray<string>): ReadonlyArray<string> =>
   parameters.map((parameter) => parameter.split(' ')[0] ?? '');

@@ -46,8 +46,10 @@ const linkFlags = [
   '-sFORCE_FILESYSTEM=1',
 ];
 
-/** Lets c/shims.c repeat the server's random numbers. */
-const serverLinkFlags = ['-Wl,--wrap=pg_strong_random'];
+/** Lets c/shims.c repeat the server's random numbers, and c/driver.c watch how deep calls go. */
+const serverLinkFlags = ['pg_strong_random', 'check_stack_depth', 'stack_is_too_deep'].map(
+  (name) => `-Wl,--wrap=${name}`
+);
 
 /** SYNC: packages/engine/src/runtime/Postgres.ts calls these. */
 const browserFunctions = [

@@ -109,8 +109,6 @@ export const settings = {
   max_parallel_workers_per_gather: '0',
   jit: 'off',
   statement_timeout: '20s',
-  // WARNING: browsers give a worker less stack than a server has, and run out of it with an error that ends the server.
-  max_stack_depth: '150kB',
   log_min_messages: 'fatal',
 };
 

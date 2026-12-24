@@ -29,6 +29,17 @@ wyq_trace_stop(void)
 	wyq_recording = 0;
 }
 
+int32_t
+wyq_depth(void)
+{
+	return 0;
+}
+
+void
+wyq_setjmp(int32_t target, int32_t returned)
+{
+}
+
 void
 wyq_probes_reset(void)
 {

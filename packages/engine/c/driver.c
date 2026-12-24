@@ -231,6 +231,61 @@ wyq_tick(void)
 	wyq_recording = recording;
 }
 
+static pg_stack_base_t stack_base;
+
+static void
+start_running(void)
+{
+	stack_base = set_stack_base();
+	restore_stack_base(stack_base);
+	running = true;
+}
+
+static void
+stop_running(void)
+{
+	restore_stack_base(stack_base);
+	running = false;
+}
+
+#ifdef __EMSCRIPTEN__
+
+/* A browser gives a worker about a megabyte of stack, which holds this many calls at the least. */
+#define MAX_CALLS 2500
+#define FAR_AWAY ((pg_stack_base_t) 0x7fffffff)
+
+extern void __real_check_stack_depth(void);
+extern void __wrap_check_stack_depth(void);
+extern bool __real_stack_is_too_deep(void);
+extern bool __wrap_stack_is_too_deep(void);
+
+/*
+ * Postgres measures its stack in memory, where a browser keeps only a part of it.
+ * Past that many calls, a base far away makes Postgres find its stack too deep.
+ */
+static void
+mind_the_browsers_stack(void)
+{
+	if (running)
+		restore_stack_base(wyq_depth() > MAX_CALLS ? FAR_AWAY : stack_base);
+}
+
+void
+__wrap_check_stack_depth(void)
+{
+	mind_the_browsers_stack();
+	__real_check_stack_depth();
+}
+
+bool
+__wrap_stack_is_too_deep(void)
+{
+	mind_the_browsers_stack();
+	return __real_stack_is_too_deep();
+}
+
+#endif
+
 static void
 recover_from_error(void)
 {
@@ -258,6 +313,9 @@ wyq_run(const char *sql, int flags)
 {
 	sigjmp_buf	on_error;
 	sigjmp_buf *previous = PG_exception_stack;
+	int32_t		depth = wyq_depth();
+
+	start_running();
 
 	whereToSendOutput = DestRemote;
 	PqCommMethods = &reply_methods;
@@ -268,7 +326,6 @@ wyq_run(const char *sql, int flags)
 	counting_rows = (flags & RUN_COUNTING_ROWS) != 0;
 	reply.length = 0;
 	plans.length = 0;
-	running = true;
 
 	if (sigsetjmp(on_error, 1) == 0)
 	{
@@ -291,11 +348,13 @@ wyq_run(const char *sql, int flags)
 	}
 	else
 	{
+		wyq_setjmp(depth, 1);
 		wyq_trace_stop();
+		stop_running();
 		recover_from_error();
 	}
 	PG_exception_stack = previous;
-	running = false;
+	stop_running();
 
 	if (!IsTransactionOrTransactionBlock())
 		pgstat_report_stat(true);
@@ -367,7 +426,10 @@ wyq_split(const char *sql)
 {
 	sigjmp_buf	on_error;
 	sigjmp_buf *previous = PG_exception_stack;
+	int32_t		depth = wyq_depth();
 	bool		parsed = true;
+
+	start_running();
 
 	whereToSendOutput = DestNone;
 	statements.length = 0;
@@ -389,10 +451,12 @@ wyq_split(const char *sql)
 	}
 	else
 	{
+		wyq_setjmp(depth, 1);
 		error_context_stack = NULL;
 		parsed = false;
 	}
 	PG_exception_stack = previous;
+	stop_running();
 	if (!parsed)
 	{
 		MemoryContextSwitchTo(MessageContext);

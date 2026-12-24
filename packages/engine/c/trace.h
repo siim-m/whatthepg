@@ -40,6 +40,8 @@ extern void wyq_value_f64(uint32_t site, double value);
 extern void wyq_compare_i32(uint32_t site, uint32_t left, uint32_t right);
 extern void wyq_compare_i64(uint32_t site, uint64_t left, uint64_t right);
 extern void wyq_compare_f64(uint32_t site, double left, double right);
+
+/* A function that calls setjmp keeps its depth, to come back to. */
 extern int32_t wyq_depth(void);
 extern void wyq_setjmp(int32_t target, int32_t returned);
 

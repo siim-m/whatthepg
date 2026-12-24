@@ -220,11 +220,19 @@ wyq_sem_post(sem_t *semaphore)
 	return 0;
 }
 
-/* There are no other programs to run: every command prints nothing and succeeds. */
+/*
+ * There are no other programs to run. initdb's server asks one which locales
+ * there are, and reads that there are none.
+ */
 
 FILE *
 wyq_popen(const char *command, const char *mode)
 {
+	if (getenv("WYQ_SERVE") != NULL)
+	{
+		errno = ENOSYS;
+		return NULL;
+	}
 	return fopen("/dev/null", mode);
 }
 
