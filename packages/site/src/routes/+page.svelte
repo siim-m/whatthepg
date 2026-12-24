@@ -130,7 +130,7 @@
         from there.
       </p>
     </div>
-    <Nearby height={{ phone: 464, tablet: 325, desktop: 258 }}><JourneySection /></Nearby>
+    <Nearby height={{ phone: 481, tablet: 330, desktop: 253 }}><JourneySection /></Nearby>
   </section>
 
   <LimitChapter facts={data.summary.limit} />

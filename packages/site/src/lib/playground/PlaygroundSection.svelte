@@ -64,7 +64,7 @@
       </p>
     </Prose>
     <Nearby
-      height={{ phone: 56, tablet: 32, desktop: 30 }}
+      height={{ phone: 57, tablet: 33, desktop: 30 }}
       isWanted={link !== undefined}
     >
       <Playground {link} />

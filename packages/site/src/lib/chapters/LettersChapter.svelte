@@ -38,7 +38,7 @@
   </Prose>
   <Recorded
     name="letters"
-    height={{ phone: 39, tablet: 26, desktop: 26 }}
+    height={{ phone: 39, tablet: 25, desktop: 25 }}
   >
     {#snippet children(pair)}
       <div class="column-wide">

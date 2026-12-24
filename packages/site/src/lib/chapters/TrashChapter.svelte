@@ -28,7 +28,7 @@
       Keep pressing <code>UPDATE</code>, and <code>SELECT</code> the user whenever you like.
     </p>
   </Prose>
-  <Nearby height={{ phone: 86, tablet: 49, desktop: 66 }}>
+  <Nearby height={{ phone: 93, tablet: 54, desktop: 72 }}>
     <div class="column-wide"><TrashFigure /></div>
   </Nearby>
   <Prose>
