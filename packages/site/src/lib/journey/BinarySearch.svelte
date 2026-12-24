@@ -20,7 +20,13 @@
     readonly mid: number;
   }
 
-  const rangesOf = (frame: number): ReadonlyArray<Range> => {
+  interface Search {
+    readonly first: number;
+    readonly entries: number;
+    readonly ranges: ReadonlyArray<Range>;
+  }
+
+  const searchIn = (frame: number): Search => {
     const names = new Map(source.detail.values.map(({ site, name }) => [site, name]));
     const now = { low: 0, high: 0 };
     const ranges: Array<Range> = [];
@@ -36,35 +42,37 @@
       else if (name === 'mid') ranges.push({ ...now, mid: value.value });
     }
 
-    return ranges;
+    // WARNING: a page can start with its high key, a bound that isn't searched, so slots may start at 2.
+    const { low, high } = ranges[0] ?? now;
+
+    return { first: low, entries: high - low, ranges };
   };
 
-  const pages = $derived(Look.framesOf(atlas, run.trace, '_bt_binsrch').slice(-2).map(rangesOf));
+  const pages = $derived(Look.framesOf(atlas, run.trace, '_bt_binsrch').slice(-2).map(searchIn));
   const names = ['Top page of the index', 'The page it leads to'];
   const rowHeight = 14;
 </script>
 
 <div class="grid gap-6 sm:grid-cols-2">
-  {#each pages as ranges, index (index)}
-    {const size = $derived(Math.max(...ranges.map(({ high }) => high)))}
+  {#each pages as { first, entries, ranges }, index (index)}
     <div>
-      <p class="text-label text-muted">{names[index]}, {size - 1} entries</p>
+      <p class="text-label text-muted">{names[index]}, {entries} entries</p>
       <svg
         class="mt-1.5 block w-full"
         height={ranges.length * rowHeight + 4}
         role="img"
-        aria-label="{ranges.length} halvings from {size - 1} entries to one"
+        aria-label="{ranges.length} rounds, from {entries} entries to one place"
       >
         {#each ranges as { low, high, mid }, step (step)}
           <rect
-            x="{((low - 1) / size) * 100}%"
+            x="{((low - first) / entries) * 100}%"
             y={step * rowHeight + 2}
-            width="{Math.max(0.6, ((high - low) / size) * 100)}%"
+            width="{Math.max(0.6, ((high - low) / entries) * 100)}%"
             height={rowHeight - 4}
             class="fill-blue/25"
           />
           <rect
-            x="{((mid - 1) / size) * 100}%"
+            x="{((mid - first) / entries) * 100}%"
             y={step * rowHeight}
             width="3"
             height={rowHeight}

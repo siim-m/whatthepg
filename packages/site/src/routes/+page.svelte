@@ -72,10 +72,18 @@
         One lookup, eight stops
       </h2>
       <p>
-        You ask for order 42 and get one row back. In between, the server reads your text, finds out
-        what you mean, prices a few ways to do it, picks one and carries it out. Here is that query
-        at eight points along the way. The code is Postgres’ own, dark where this query ran it and
-        pale where it didn’t, and the values in blue are what the variables held.
+        This is the direct road up close. You write
+        <code class="bg-ground rounded-[0.1875rem] px-[0.3125rem] pt-0.5 text-[0.88em]">
+          WHERE id = 42
+        </code>
+        and get one row back. In between, the server reads your text, finds out what you mean,
+        prices a few ways to do it, picks one and carries it out. Here is that run at eight points
+        along the way.
+      </p>
+      <p>
+        The code is Postgres’ own. What this query ran is dark, what it skipped is grey, and the
+        values in blue are what the variables held. Press an event number to step through the run
+        from there.
       </p>
     </div>
     <Nearby height={200}><JourneySection /></Nearby>

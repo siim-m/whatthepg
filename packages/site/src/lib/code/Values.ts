@@ -8,6 +8,8 @@ export interface Note {
   readonly line: number;
   readonly event: number;
   readonly text: string;
+  /** What the text is about, which a later note with the same subject says anew. */
+  readonly subject: string;
 }
 
 const wholeNumbers = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
@@ -109,6 +111,7 @@ export const notesOf = (
         line: assigned.line,
         event,
         text: assigned.name === 'switch' ? shown : `${assigned.name} = ${shown}`,
+        subject: assigned.name,
       });
       continue;
     }
@@ -131,8 +134,34 @@ export const notesOf = (
       line: compared.line,
       event,
       text: `${formatValue(left)} ${operator} ${formatValue(right)} is ${holds(one, operator, other)}`,
+      subject: `comparison ${site}`,
     });
   }
 
   return notes;
+};
+
+const returnsDatum = ({ lines, detail }: FunctionSource): boolean =>
+  /\bDatum\b/u.test(lines[detail.line - 2] ?? '');
+
+/** What a call gave back, such as `returns 43`; undefined if it gave nothing back, or an address. */
+export const returnNote = (
+  atlas: Atlas.Atlas,
+  trace: Trace.Trace,
+  source: FunctionSource,
+  frame: number
+): string | undefined => {
+  const end = trace.frames.end[frame] ?? 0;
+  const site = trace.words[trace.offsets[end] ?? 0] ?? 0;
+
+  // WARNING: an error can end a call at an event of the function that caught it.
+  if (atlas.functionOfSite[site] !== source.functionIndex) return undefined;
+
+  const value = Explain.valueAt(atlas, trace, end);
+
+  if (value === undefined || returnsDatum(source)) return undefined;
+
+  return value._tag === 'Pointer' && value.value !== 0
+    ? undefined
+    : `returns ${formatValue(value)}`;
 };

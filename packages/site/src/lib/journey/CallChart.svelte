@@ -74,6 +74,11 @@
   const nameOf = (frame: number): string =>
     Atlas.nameOf(atlas, run.trace.frames.functionIndex[frame] ?? 0);
 
+  // WARNING: a canvas ignores the style sheet's word on ligatures; this unseen character between letters breaks them up.
+  const joiner = '\u200C';
+
+  const withoutLigatures = (text: string): string => [...text].join(joiner);
+
   const draw = (canvas: HTMLCanvasElement) => {
     const context = canvas.getContext('2d');
 
@@ -106,7 +111,9 @@
 
         context.fillStyle = color(isCurrent ? 'paper' : 'blue-deep');
         context.fillText(
-          label.length > room ? `${label.slice(0, Math.max(1, room - 1))}…` : label,
+          withoutLigatures(
+            label.length > room ? `${label.slice(0, Math.max(1, room - 1))}…` : label
+          ),
           x + 6,
           row * rowHeight + rowHeight / 2 + 1
         );
@@ -117,7 +124,12 @@
     });
   };
 
-  let grabbed = $state.raw<{ readonly x: number; readonly event: number }>();
+  let grabbed: { readonly x: number; readonly event: number } | undefined;
+
+  const moveTo = (wanted: number): void =>
+    onMove(Math.max(0, Math.min(run.trace.eventCount - 1, Math.round(wanted))));
+
+  const clickReach = 3;
 </script>
 
 <div
@@ -134,25 +146,19 @@
       grabbed = { x: press.offsetX, event };
     }}
     onpointermove={(drag) => {
-      if (grabbed === undefined) return;
-
-      const moved = Math.round((grabbed.x - drag.offsetX) / pixelsPerEvent);
-
-      onMove(Math.max(0, Math.min(run.trace.eventCount - 1, grabbed.event + moved)));
-    }}
-    onpointerup={(release) => {
-      const isClick = grabbed !== undefined && Math.abs(grabbed.x - release.offsetX) < 3;
-
-      grabbed = undefined;
-
-      if (isClick) {
-        onMove(
-          Math.max(
-            0,
-            Math.min(run.trace.eventCount - 1, Math.round(from + release.offsetX / pixelsPerEvent))
-          )
-        );
+      if (grabbed !== undefined) {
+        moveTo(grabbed.event + (grabbed.x - drag.offsetX) / pixelsPerEvent);
       }
     }}
+    onpointerup={(release) => {
+      if (grabbed !== undefined && Math.abs(grabbed.x - release.offsetX) < clickReach) {
+        moveTo(from + release.offsetX / pixelsPerEvent);
+      }
+    }}
+    onpointercancel={() => {
+      // WARNING: a finger that scrolls the page past the chart moves it first, and then cancels.
+      if (grabbed !== undefined) moveTo(grabbed.event);
+    }}
+    onlostpointercapture={() => (grabbed = undefined)}
   ></canvas>
 </div>
