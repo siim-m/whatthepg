@@ -32,7 +32,6 @@
       "version": "0.0.0",
       "dependencies": {
         "@effect/platform-browser": "catalog:",
-        "@siim-m/atom-svelte": "0.0.1-alpha.5",
         "@wyq/engine": "workspace:*",
         "@wyq/trace": "workspace:*",
         "effect": "catalog:",
@@ -326,8 +325,6 @@
     "@rolldown/binding-win32-x64-msvc": ["@rolldown/binding-win32-x64-msvc@1.6.0", "", { "os": "win32", "cpu": "x64" }, "sha512-LQWydeQypYkdXkFeOVqhzvqajAsiVGaUdwOSa4lojwYv17SNCpelIPhLeTiZt3suqe8SEk1toilbAw77g3pRAw=="],
 
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.1.2", "", {}, "sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA=="],
-
-    "@siim-m/atom-svelte": ["@siim-m/atom-svelte@0.0.1-alpha.5", "", { "dependencies": { "esm-env": "^1.2.2" }, "peerDependencies": { "effect": "^4.0.0", "svelte": "^5.56.8" } }, "sha512-Ei++PZkhJW6OHlEEc1LYxvnHCF3bvc5e9+hzlmZ3Aycbw48ZSdUcTy46pBNrRR5Z6hXHQl1vinuj/ZdAF4rYjA=="],
 
     "@siim-m/config": ["@siim-m/config@0.6.1", "", { "dependencies": { "@interfere/landmines": "^0.1.1", "@oxlint/plugins": "^1.92.0", "@total-typescript/ts-reset": "^0.6.1", "eslint-plugin-ai-guard": "^1.4.7" }, "peerDependencies": { "@effect/tsgo": ">=0.67.5", "oxfmt": ">=0.77.0", "oxlint": ">=1.92.0", "oxlint-tsgolint": ">=7.0.2006", "tsrs": ">=7.1.0-beta.tsrs3" }, "optionalPeers": ["@effect/tsgo", "oxfmt", "oxlint-tsgolint", "tsrs"] }, "sha512-kHCQe8Zf6asw0oJYSjiXQ+BTEaVlK6SKV+pT1pDUleuwiVK+xB990P0sCOWq7jWvxiyvAMBwA3qA7TSm6wznEg=="],
 

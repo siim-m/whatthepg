@@ -28,6 +28,9 @@ const reportEvery = 200_000;
 
 const queryCanceled = '57014';
 
+// SYNC: Postgres ends every reply with ReadyForQuery, whose last byte is I, T or E for the state of the transaction.
+const inFailedTransaction = 'E'.charCodeAt(0);
+
 export class Servers extends Context.Service<
   Servers,
   {
@@ -105,6 +108,7 @@ const make = Effect.gen(function* () {
 
   const loaded = yield* Effect.cached(load);
   const servers = new Map<string, Postgres.Postgres>();
+  const refusing = new Set<string>();
 
   // WARNING: a server that an error of the browser's came out of is in no state to go on.
   const attempt = <A>(name: string, use: () => A): Effect.Effect<A, EngineFailed> =>
@@ -149,6 +153,7 @@ const make = Effect.gen(function* () {
     });
 
     servers.set(name, postgres);
+    refusing.delete(name);
     yield* attempt(name, () => {
       for (const sql of setup) postgres.run(sql);
     });
@@ -164,7 +169,7 @@ const make = Effect.gen(function* () {
   ) {
     let server = yield* open(session);
 
-    for (let time = 0; time < warmUps; time += 1) {
+    for (let time = 0; time < warmUps && !refusing.has(session.name); time += 1) {
       const warmUp = yield* attempt(session.name, () => server.run(sql));
       const error = Wire.errorOf(warmUp.reply);
 
@@ -178,7 +183,12 @@ const make = Effect.gen(function* () {
       break;
     }
 
-    return yield* attempt(session.name, () => server.run(sql, { recorded: isRecorded }));
+    const result = yield* attempt(session.name, () => server.run(sql, { recorded: isRecorded }));
+
+    if (result.reply.at(-1) === inFailedTransaction) refusing.add(session.name);
+    else refusing.delete(session.name);
+
+    return result;
   });
 
   yield* Effect.forkScoped(Effect.ignore(loaded));

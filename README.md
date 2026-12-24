@@ -1,9 +1,9 @@
 # Watch your query run through Postgres
 
 An interactive article. PostgreSQL 19.0 runs in the browser tab, compiled from the unmodified
-release to WebAssembly, and reports every function, branch, assignment and comparison as it goes.
-The page draws from that log: which of the server's 1.3 million lines of C a query runs, and the
-exact line where two nearly identical queries part ways.
+release to WebAssembly, and reports as it goes which functions and branches it runs and which
+numbers it assigns and compares. The page draws from that log: which of the server's 1.3 million
+lines of C a query runs, and the exact line where two nearly identical queries part ways.
 
 ```sh
 bun install
@@ -29,8 +29,8 @@ and tests.
 
 - `packages/engine` builds and runs Postgres. `src/instrument` rewrites clang's intermediate code so
   that each place of interest calls the recorder in `c/trace.c`. `c/driver.c` includes upstream's
-  `postgres.c` whole and hands it one query at a time. `c/probes.c` reads planner and buffer structs
-  that numbers alone can't describe.
+  `postgres.c` whole and hands it one query at a time. `c/probes.c` reads planner structs that
+  numbers alone can't describe.
 - `packages/trace` reads the recorder's log: calls, line counts, and where two runs part
   (`Fork.ts`). It knows nothing about Postgres' build or the page.
 - `packages/site` is the article. Each chapter in `src/lib/chapters` has an experiment
@@ -43,6 +43,11 @@ and tests.
 - The random numbers that `ANALYZE` samples with are seeded (`WYQ_SEED`), so that every build gets
   the same statistics. The numbers in the article depend on them, and `Claims.test.ts` checks what
   the text says about them.
+- Browsers give a worker about a megabyte of stack, most of it out of Postgres' sight, and running
+  out of it ends the server. The recorder counts how deep calls go, and `c/driver.c` makes Postgres'
+  own `check_stack_depth()` give up in time.
+- The log leaves out repeats, and says where. Whatever reads it has to go by `Trace.repeats`, `gaps`
+  and `completeUntil`, or it will find differences between runs that aren't there.
 - Coverage counts follow physical lines, so the build blanks the `#line` directives that bison and
   flex leave in generated files.
 - Emscripten's `munmap` writes shared mappings back through a file descriptor that may since belong

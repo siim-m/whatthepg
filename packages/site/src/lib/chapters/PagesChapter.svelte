@@ -27,14 +27,15 @@
   </Nearby>
   <Prose>
     <p>
-      Click through every page and you will have looked at {Format.count(facts.users)} rows, but
+      Go through all the pages and you will have looked at {Format.count(facts.users)} rows, but
       {Format.count(facts.neverShown)} of the {Format.count(facts.users)} users were never on any of
       them. User {facts.mostShown.id} was on {facts.mostShown.times} pages.
     </p>
     <p>
-      The reason is a good optimization. To show you ten rows, Postgres doesn’t need to sort ten
-      thousand. It can keep the best ten it has seen so far and throw away the rest, which is what
-      it does as soon as it has collected twice as many rows as it needs:
+      The cause is an optimization. To show you ten rows, Postgres doesn’t need to sort
+      {Format.count(facts.users)}. It can keep the best ten it has seen so far and throw away the
+      rest. It switches to that as soon as it has collected more than twice as many rows as it
+      needs:
     </p>
   </Prose>
   <Recorded
@@ -49,7 +50,6 @@
           line={1139}
           before={12}
           after={14}
-          pick="last"
           labels={['Page 1', 'Page 2']}
         />
       </div>
@@ -57,17 +57,17 @@
   </Recorded>
   <Prose>
     <p>
-      But page 2 isn’t “the next ten”. It is <code>LIMIT 10 OFFSET 10</code>, so Postgres starts
-      over, keeps the best twenty, and skips the first ten of them. All those Canadians are equal as
-      far as <code>ORDER BY country</code> is concerned, and in which order equals come out depends
-      on how many rows were kept. Ten and twenty shuffle the same people differently, and page 2 is
-      the second half of a new shuffle.
+      Page 2 is <code>LIMIT 10 OFFSET 10</code>, which to Postgres is a new query. It starts over,
+      keeps the best twenty and skips the first ten of them. Everyone on these two pages is from
+      {facts.countries.join(' or ')}, so as far as <code>ORDER BY country</code> is concerned they
+      are all equal. Which equals are kept, and in what order they come out, depends on how many
+      rows are kept. The best ten aren’t the first half of the best twenty.
     </p>
     <p>
-      From page {facts.firstSteady} on, twice the number of rows is the whole table, so Postgres
-      sorts everything the ordinary way and the pages agree with each other again. None of this is a
-      bug. You said the order of people within a country didn’t matter. Sort by
-      <code>country, id</code> above, and every user appears exactly once.
+      From page {facts.firstSteady} on, twice the number of rows is the whole table or more, so the
+      switch never happens. Postgres sorts everything the ordinary way, and the pages fit together
+      again. None of this is a bug. <code>ORDER BY country</code> says nothing about the order
+      within a country. Sort by <code>country, id</code> above, and every user appears exactly once.
     </p>
   </Prose>
 </Chapter>

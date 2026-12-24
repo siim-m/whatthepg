@@ -63,7 +63,7 @@ const runner: Runner = {
   },
 };
 
-type Facts = LimitCliff.Facts | NextPage.Facts | SixthRun.Facts | OneLetter.Facts | TrashDay.Facts;
+type Facts = NextPage.Facts | OneLetter.Facts | TrashDay.Facts;
 
 const write = (name: string, runs: ReadonlyArray<Run.Run>, facts?: Facts): void => {
   const packed = gzipSync(Recording.encode(runs.map(({ parts }) => parts)), { level: 9 });
@@ -83,14 +83,13 @@ rmSync(target, { recursive: true, force: true });
 
 mkdirSync(target, { recursive: true });
 
-const lookup = await Lookup.record(runner);
-const [whole, decimal] = lookup;
+const lookup = await Lookup.measure(runner);
 
-write('lookup', lookup);
+write('lookup', lookup.runs);
 
 const limit = await LimitCliff.measure(atlas, runner);
 
-write('limit', await LimitCliff.record(runner, limit), limit);
+write('limit', await LimitCliff.record(runner, limit));
 
 const pages = await NextPage.measure(runner);
 
@@ -98,7 +97,7 @@ write('pages', await NextPage.record(runner), pages);
 
 const sixth = await SixthRun.measure(atlas, runner);
 
-write('sixth', sixth.runs, sixth.facts);
+write('sixth', sixth.runs);
 
 const already = await AlreadyTrue.measure(runner);
 
@@ -116,12 +115,10 @@ const breeding = await Breeding.measure(atlas, runner);
 
 write('breeding', breeding.runs);
 
-if (whole === undefined || decimal === undefined) throw new Error('The lookup did not run');
-
 const summary: Summary.Summary = {
   sourceLines: atlas.index.files.reduce((total, { lines }) => total + lines, 0),
   sites: atlas.siteCount - atlas.index.firstSite,
-  lookup: { whole: Summary.tripOf(whole), decimal: Summary.tripOf(decimal) },
+  lookup: lookup.facts,
   limit,
   pages: Summary.summarizePages(pages),
   sixth: sixth.facts,

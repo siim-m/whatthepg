@@ -1,35 +1,18 @@
 import * as Schema from 'effect/Schema';
-import * as Run from '#lib/run/Run.ts';
 import * as AlreadyTrue from './AlreadyTrue.ts';
 import * as Breeding from './Breeding.ts';
 import * as LimitCliff from './LimitCliff.ts';
+import * as Lookup from './Lookup.ts';
 import type * as NextPage from './NextPage.ts';
 import * as OneLetter from './OneLetter.ts';
 import * as SixthRun from './SixthRun.ts';
 import type * as TrashDay from './TrashDay.ts';
 
-/** What a road sign says about a run. */
-export const Trip = Schema.Struct({
-  milliseconds: Schema.Finite,
-  pages: Schema.Int,
-  calls: Schema.Int,
-  events: Schema.Int,
-});
-
-export type Trip = typeof Trip.Type;
-
-export const tripOf = (run: Run.Run): Trip => ({
-  milliseconds: run.milliseconds,
-  pages: Run.pages(run),
-  calls: run.totals.calls,
-  events: run.trace.eventCount,
-});
-
 /** Every number that the article's text mentions, as measured when the site was built. */
 export const Summary = Schema.Struct({
   sourceLines: Schema.Int,
   sites: Schema.Int,
-  lookup: Schema.Struct({ whole: Trip, decimal: Trip }),
+  lookup: Lookup.Facts,
   limit: LimitCliff.Facts,
   pages: Schema.Struct({
     users: Schema.Int,
@@ -37,6 +20,8 @@ export const Summary = Schema.Struct({
     /** The user who turns up most often, and on how many pages. */
     mostShown: Schema.Struct({ id: Schema.Int, times: Schema.Int }),
     repeatsOnSecond: Schema.Int,
+    /** Where everyone on the first two pages is from. */
+    countries: Schema.Array(Schema.String),
     /** The first page on which the shuffling stops. */
     firstSteady: Schema.Int,
   }),
@@ -60,7 +45,7 @@ export const Summary = Schema.Struct({
 
 export type Summary = typeof Summary.Type;
 
-const firstPageAfterTheLastRepeat = (pages: NextPage.Walk['pages']): number => {
+const firstPageAfterTheLastRepeat = (pages: NextPage.Facts['byCountry']): number => {
   const seen = new Set<number>();
 
   for (let page = pages.length; page > 0; page -= 1) {
@@ -74,20 +59,24 @@ const firstPageAfterTheLastRepeat = (pages: NextPage.Walk['pages']): number => {
   return 1;
 };
 
-export const summarizePages = ({ users, country: { pages } }: NextPage.Facts): Summary['pages'] => {
+export const summarizePages = ({ people, byCountry }: NextPage.Facts): Summary['pages'] => {
   const times = new Map<number, number>();
 
-  for (const id of pages.flat()) times.set(id, (times.get(id) ?? 0) + 1);
+  for (const id of byCountry.flat()) times.set(id, (times.get(id) ?? 0) + 1);
 
   const [id, most] = [...times].reduce((one, other) => (other[1] > one[1] ? other : one));
-  const first = new Set(pages[0]);
+  const [first = [], second = []] = byCountry;
+  const shown = new Set([...first, ...second]);
 
   return {
-    users,
-    neverShown: users - times.size,
+    users: people.length,
+    neverShown: people.length - times.size,
     mostShown: { id, times: most },
-    repeatsOnSecond: (pages[1] ?? []).filter((candidate) => first.has(candidate)).length,
-    firstSteady: firstPageAfterTheLastRepeat(pages),
+    repeatsOnSecond: second.filter((candidate) => first.includes(candidate)).length,
+    countries: [
+      ...new Set(people.flatMap(([person, , country]) => (shown.has(person) ? [country] : []))),
+    ],
+    firstSteady: firstPageAfterTheLastRepeat(byCountry),
   };
 };
 

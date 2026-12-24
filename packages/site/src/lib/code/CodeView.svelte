@@ -7,7 +7,7 @@
   interface SideNote {
     readonly line: number;
     readonly text: string;
-    readonly side: 'A' | 'B' | 'Both';
+    readonly side: 'A' | 'B';
   }
 
   interface Props {
@@ -266,10 +266,5 @@
   .board-B {
     background: var(--color-orange);
     color: var(--color-ink);
-  }
-
-  .board-Both {
-    background: var(--color-ink);
-    color: var(--color-paper);
   }
 </style>

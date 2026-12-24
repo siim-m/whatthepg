@@ -8,9 +8,6 @@ import { Task } from '#lib/run/Task.svelte.ts';
 // WARNING: the first query of a new server also reads the catalogs, which is ten times the work, so the setup does that.
 const session: Session = { name: 'hero', setup: [Lookup.sql] };
 
-// SYNC: Postgres ends every reply with ReadyForQuery, whose last byte is I, T or E for the state of the transaction.
-const inFailedTransaction = 'E'.charCodeAt(0);
-
 export type Outcome = Script.Outcome & { readonly statements: number };
 
 /** The server behind the query box. */
@@ -23,8 +20,6 @@ export class Shop {
   hasStartedOver = $state(false);
 
   readonly #lab: Lab;
-
-  #isRefusing = false;
 
   readonly #onOutcome: (outcome: Outcome | undefined) => void;
 
@@ -46,12 +41,9 @@ export class Shop {
       if (statements.length === 0) return;
 
       try {
-        // WARNING: a warm-up that fails starts the server anew, which would hide that a failed transaction refuses everything.
-        const outcome = await Script.perform(this.#lab, session, statements, !this.#isRefusing);
+        const outcome = await Script.perform(this.#lab, session, statements, true);
 
         if (outcome === undefined) return;
-
-        this.#isRefusing = outcome.run.parts.reply.at(-1) === inFailedTransaction;
 
         const failedAt = outcome.stoppedAt ?? statements.length - 1;
         const hasFailed = outcome.run.reply.error !== undefined;
@@ -79,7 +71,6 @@ export class Shop {
   readonly #reset = async (): Promise<void> => {
     await this.#lab.reset(session);
     this.mayHaveChanged = false;
-    this.#isRefusing = false;
   };
 
   readonly #noteChanges = (ran: ReadonlyArray<Statement>): void => {

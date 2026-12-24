@@ -5,54 +5,53 @@
   import { getLab } from '#lib/data/Lab.svelte.ts';
   import * as Format from '#lib/figures/Format.ts';
   import Provenance from '#lib/figures/Provenance.svelte';
+  import { Task } from '#lib/run/Task.svelte.ts';
   import * as SixthRun from './SixthRun.ts';
 
   const { facts }: { readonly facts: SixthRun.Facts } = $props();
 
   const lab = getLab();
-  const tries = 5;
-  const maxRuns = 10;
+  const task = new Task();
+  const recorded = untrack(() => facts.executions);
+  const mostPages = Math.max(...recorded.map(({ pages }) => pages));
 
-  let executions = $state.raw<ReadonlyArray<SixthRun.Execution>>(
-    untrack(() => facts.executions.slice(0, 1))
-  );
-
+  let executions = $state.raw<ReadonlyArray<SixthRun.Execution>>(recorded.slice(0, 1));
+  let wanted = $state(1);
   let isLive = $state(false);
-  let isBusy = $state(false);
 
-  const mostPages = $derived(Math.max(...facts.executions.map(({ pages }) => pages)));
   const last = $derived(executions.at(-1));
-  const hasFlipped = $derived((last?.counter ?? 0) >= tries);
 
-  const execute = async (): Promise<void> => {
-    isBusy = true;
+  // WARNING: the counter is the server's, so what the recording already shows is run again before anything is added.
+  const executeLive = async (): Promise<void> => {
+    const atlas = await lab.atlas();
+    const measured = isLive ? [...executions] : [];
 
-    try {
-      if (lab.engine._tag === 'Ready') {
-        if (!isLive) {
-          await lab.reset(SixthRun.session);
-          executions = [];
-        }
+    if (!isLive) await lab.reset(SixthRun.session);
 
-        isLive = true;
-        const run = await lab.run(SixthRun.session, SixthRun.sql);
+    while (measured.length < wanted) {
+      measured.push(SixthRun.executionOf(atlas, await lab.run(SixthRun.session, SixthRun.sql)));
 
-        executions = [...executions, SixthRun.executionOf(await lab.atlas(), run)];
-      } else {
-        const next = facts.executions[executions.length];
+      if (measured.length < executions.length) continue;
 
-        if (next !== undefined) executions = [...executions, next];
-      }
-    } finally {
-      isBusy = false;
+      executions = [...measured];
+      isLive = true;
     }
   };
 
-  const restart = async (): Promise<void> => {
-    if (isLive) await lab.reset(SixthRun.session);
+  const execute = (): void => {
+    if (!task.isRunning) wanted = executions.length;
 
+    wanted += 1;
+
+    if (lab.engine._tag === 'Ready') task.start(executeLive);
+    else executions = recorded.slice(0, wanted);
+  };
+
+  const restart = (): void => {
     executions = [];
-    await execute();
+    isLive = false;
+    wanted = 0;
+    execute();
   };
 </script>
 
@@ -60,68 +59,80 @@
   <div
     class="border-rule bg-ground border-b px-5 py-4 font-mono text-[0.9375rem] leading-relaxed sm:px-7"
   >
-    <p class="text-muted">
-      PREPARE recent(text) AS SELECT * FROM orders WHERE status = $1 ORDER BY placed_at DESC LIMIT
-      10;
-    </p>
-    <p class="mt-1 font-bold">EXECUTE recent('cancelled');</p>
+    <p class="text-muted">{SixthRun.prepareSql};</p>
+    <p class="mt-1 font-bold">{SixthRun.sql};</p>
   </div>
   <div class="p-5 sm:p-7">
-    <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
+    <div class="flex flex-wrap items-center gap-x-2.5 gap-y-3">
       <Button
         isPrimary
-        isDisabled={isBusy || executions.length >= maxRuns}
-        onPress={() => void execute()}
+        isDisabled={Math.max(wanted, executions.length) >= recorded.length}
+        onPress={execute}
       >
         Run it again
       </Button>
-      {#if executions.length > 1}
-        <Button
-          isDisabled={isBusy}
-          onPress={() => void restart()}
-        >
-          Prepare it afresh
-        </Button>
-      {/if}
+      <Button
+        isDisabled={task.isRunning || executions.length < 2}
+        onPress={restart}
+      >
+        Start over
+      </Button>
       {#if last !== undefined}
         <p
           class={[
-            'tabular pt-0.5 font-mono text-[1.0625rem] font-bold',
-            hasFlipped ? 'text-orange-deep' : 'text-blue',
+            'tabular pt-0.5 font-mono max-sm:w-full sm:pl-2.5 text-[1.0625rem] font-bold',
+            last.counter < SixthRun.tries ? 'text-blue' : 'text-orange-deep',
           ]}
         >
-          {last.counter} &lt; {tries} is {last.counter < tries}
+          {last.counter} &lt; {SixthRun.tries} is {last.counter < SixthRun.tries}
         </p>
       {/if}
     </div>
-    <ol class="mt-6 grid content-start gap-1.5">
-      {#each executions as execution, index (index)}
-        {const isSlow = $derived(execution.counter >= tries)}
-        <li class="tabular grid grid-cols-[1.75rem_4.5rem_1fr] items-center gap-3">
-          <span class="text-muted pt-0.5 text-right">{index + 1}</span>
-          <span class="pt-0.5 text-right text-[1.0625rem] font-bold">
-            {Format.duration(execution.milliseconds)}
+    <ol class="tabular mt-6 grid gap-1.5">
+      {#each { length: recorded.length }, index (index)}
+        {const execution = $derived(executions[index])}
+        {const isRunning = $derived(task.isRunning && index >= executions.length && index < wanted)}
+        <li
+          class="grid h-8 grid-cols-[1.25rem_3.75rem_1fr] items-center gap-2 max-sm:h-12 sm:grid-cols-[1.75rem_4.5rem_1fr] sm:gap-3"
+        >
+          <span
+            class={[
+              'pt-0.5 text-right',
+              execution === undefined && !isRunning ? 'text-quiet' : 'text-muted',
+            ]}
+          >
+            {index + 1}
           </span>
-          <span class="relative block h-8">
-            <span
-              class={['bar absolute inset-y-0 left-0', isSlow ? 'bg-orange' : 'bg-blue']}
-              style:width="max(0.375rem, {(execution.pages / mostPages) * 100}%)"
-            ></span>
-            <span class={['absolute top-1 text-label', isSlow ? 'left-3 font-semibold' : 'left-4']}>
-              {Format.plural(execution.pages, 'page', 'pages')}, through {execution.index}
+          {#if execution !== undefined}
+            {const isSlow = $derived(execution.counter >= SixthRun.tries)}
+            <span class="pt-0.5 text-right text-[1.0625rem] font-bold">
+              {Format.duration(execution.milliseconds)}
             </span>
-          </span>
-        </li>
-      {/each}
-      {#each { length: Math.max(0, facts.executions.length - executions.length) }, index (index)}
-        <li class="tabular grid h-8 grid-cols-[1.75rem_4.5rem_1fr] items-center gap-3">
-          <span class="text-quiet pt-0.5 text-right">{executions.length + index + 1}</span>
+            <span class="relative flex h-full items-center">
+              <span
+                class={['bar absolute inset-y-0 left-0', isSlow ? 'bg-orange' : 'bg-blue']}
+                style:width="max(0.375rem, {(execution.pages / mostPages) * 100}%)"
+              ></span>
+              <span
+                class={[
+                  'relative flex pt-0.5 text-label max-sm:flex-col max-sm:leading-tight sm:gap-x-[0.5ch]',
+                  isSlow ? 'pl-3 font-semibold' : 'pl-4',
+                ]}
+              >
+                <span>{Format.plural(execution.pages, 'page', 'pages')}</span>
+                <span><span class="max-sm:hidden">through</span> {execution.index}</span>
+              </span>
+            </span>
+          {:else if isRunning}
+            <span class="waiting text-label text-muted col-start-3 pt-0.5">Running</span>
+          {/if}
         </li>
       {/each}
     </ol>
     <Provenance
       {isLive}
-      isRunning={isBusy}
+      isRunning={task.isRunning}
+      failure={task.failure}
     />
   </div>
 </div>
@@ -135,6 +146,17 @@
   @keyframes grow {
     from {
       transform: scaleX(0);
+    }
+  }
+
+  .waiting {
+    visibility: hidden;
+    animation: appear 0s 0.2s forwards;
+  }
+
+  @keyframes appear {
+    to {
+      visibility: visible;
     }
   }
 

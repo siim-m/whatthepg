@@ -16,11 +16,16 @@
   interface Props {
     readonly a: Board;
     readonly b: Board;
+    /** The part of the query that is the same on both boards. */
+    readonly shared?: string;
   }
 
-  const { a, b }: Props = $props();
+  const { a, b, shared }: Props = $props();
 </script>
 
+{#if shared !== undefined}
+  <p class="mb-3 font-mono text-[0.9375rem] font-bold sm:text-[1.0625rem]">{shared}</p>
+{/if}
 <div class="fork">
   <svg
     class="road"

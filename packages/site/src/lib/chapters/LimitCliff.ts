@@ -1,8 +1,8 @@
 import type * as Atlas from '@wyq/trace/Atlas';
 import * as Schema from 'effect/Schema';
-import * as Look from '#lib/run/Look.ts';
 import * as Run from '#lib/run/Run.ts';
 import { type Runner, runWarm } from '#lib/run/Runner.ts';
+import { rowsRead } from './RowsRead.ts';
 
 export const session = { name: 'limit', setup: [] };
 
@@ -10,8 +10,10 @@ const cutoff = '2025-09-08';
 
 export const maxLimit = 80;
 
-export const sqlFor = (limit: number): string =>
-  `SELECT * FROM orders WHERE placed_at >= '${cutoff}' ORDER BY id LIMIT ${limit}`;
+/** The query without its LIMIT. */
+export const sql = `SELECT * FROM orders WHERE placed_at >= '${cutoff}' ORDER BY id`;
+
+export const sqlFor = (limit: number): string => `${sql} LIMIT ${limit}`;
 
 /** What the planner thought each plan would cost at one LIMIT, and what running the query took. */
 export const Point = Schema.Struct({
@@ -47,19 +49,18 @@ export const measureAt = async (
   const totals = offers.toSorted((one, other) => one.startup - other.startup);
 
   const ran = await runner.run(session, sqlFor(limit), { isRecorded: false });
-  const scan = Look.scans(ran)[0];
 
   return {
     limit,
     walk: totals[0]?.total ?? 0,
     sort: totals.at(-1)?.total ?? 0,
     milliseconds: ran.milliseconds,
-    rowsRead: (scan?.['Actual Rows'] ?? 0) + (scan?.['Rows Removed by Filter'] ?? 0),
+    rowsRead: rowsRead(ran),
   };
 };
 
-// SYNC: STD_FUZZ_FACTOR in Postgres' pathnode.c, the slack that lets a plan which starts sooner win.
-const fuzz = 1.01;
+/** SYNC: STD_FUZZ_FACTOR in Postgres' pathnode.c, the slack that lets a plan which starts sooner win. */
+export const fuzz = 1.01;
 
 export const isSlow = ({ walk, sort }: Pick<Point, 'walk' | 'sort'>): boolean =>
   walk <= sort * fuzz;

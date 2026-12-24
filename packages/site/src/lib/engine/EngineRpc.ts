@@ -16,7 +16,7 @@ export class EngineFailed extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()('EngineFailed', { reason: Schema.String }) {
   override get message(): string {
-    return `Postgres crashed in this tab (${this.reason}). The next query starts a new one.`;
+    return `Postgres crashed in this tab (${this.reason.replace(/\.$/u, '')}). The next query starts a new one.`;
   }
 }
 

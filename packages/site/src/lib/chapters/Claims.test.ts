@@ -1,18 +1,34 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import * as Schema from 'effect/Schema';
 import { describe, expect, it } from 'vitest';
+import * as LimitCliff from './LimitCliff.ts';
+import * as NextPage from './NextPage.ts';
 import { threshold } from './OneLetter.ts';
 import { Summary } from './Summary.ts';
 
-const file = new URL('../../../static/recordings/summary.json', import.meta.url);
+const folder = new URL('../../../static/recordings/', import.meta.url);
+
+const file = new URL('summary.json', folder);
 
 describe.skipIf(!existsSync(file))('the article’s claims', () => {
   const read = (): Summary =>
     Schema.decodeSync(Schema.fromJsonString(Summary))(readFileSync(file, 'utf8'));
 
+  it('the decimal lookup reads the whole table and takes many times as long', () => {
+    const { whole, decimal } = read().lookup;
+
+    expect(whole.rowsRead).toBe(1);
+    expect(decimal.rowsRead).toBe(100_000);
+    expect(decimal.milliseconds).toBeGreaterThan(whole.milliseconds * 20);
+  });
+
   it('one more row makes the LIMIT query faster', () => {
     const { points, lastSlow } = read().limit;
     const [slow, fast] = [points[lastSlow - 1], points[lastSlow]];
+
+    expect(slow?.walk).toBeLessThan(slow?.sort ?? 0);
+    expect(fast?.walk).toBeGreaterThan((fast?.sort ?? 0) * LimitCliff.fuzz);
 
     expect(slow?.rowsRead).toBeGreaterThan(90_000);
     expect(fast?.rowsRead).toBeLessThan(2000);
@@ -25,12 +41,26 @@ describe.skipIf(!existsSync(file))('the article’s claims', () => {
     expect(pages.repeatsOnSecond).toBe(8);
     expect(pages.neverShown).toBeGreaterThan(2000);
     expect(pages.firstSteady).toBe(500);
+    expect(pages.countries).toHaveLength(1);
   });
 
-  it('the sixth run is the first slow one', () => {
-    const { executions } = read().sixth;
+  it('sorted by country and id, everyone is on exactly one page', () => {
+    const packed = readFileSync(new URL('pages.json.gz', folder));
 
-    expect(executions.findIndex(({ pages }) => pages > 1000)).toBe(5);
+    const { people } = Schema.decodeSync(Schema.fromJsonString(NextPage.Facts))(
+      gunzipSync(packed).toString()
+    );
+
+    expect(new Set(people.map(([id]) => id)).size).toBe(read().pages.users);
+  });
+
+  it('the sixth run is the first slow one, and ANALYZE doesn’t help', () => {
+    const { lookup, sixth } = read();
+    const { executions, afterAnalyze } = sixth;
+
+    expect(executions.findIndex(({ pages }) => pages > lookup.decimal.pages)).toBe(5);
+    expect(afterAnalyze.index).toBe(executions[5]?.index);
+    expect(afterAnalyze.pages).toBe(executions[5]?.pages);
     expect(executions.map(({ counter }) => counter)).toEqual([0, 1, 2, 3, 4, 5, 5, 5]);
   });
 

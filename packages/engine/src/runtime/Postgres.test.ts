@@ -46,13 +46,13 @@ describe.skipIf(!existsSync(`${outputRoot}/postgres.wasm`))('the built server', 
     expect(errorOf('SELECT 1')).toBeUndefined();
   });
 
-  it('fails a query whose result would fill the tab, and goes on', () => {
-    expect(errorOf("SELECT repeat('x', 100000000)")).toContain('more than fits');
-    expect(errorOf('SELECT o.* FROM orders o, generate_series(1, 300)')).toContain(
-      'more than fits'
-    );
-    expect(errorOf('SELECT count(*) FROM orders')).toBeUndefined();
-  });
+  it.each(["SELECT repeat('x', 100000000)", 'SELECT o.* FROM orders o, generate_series(1, 300)'])(
+    'fails %s, which would fill the tab, and goes on',
+    (sql) => {
+      expect(errorOf(sql)).toContain('more than fits');
+      expect(errorOf('SELECT 1')).toBeUndefined();
+    }
+  );
 
   it('takes scripts apart as Postgres does', () => {
     const script = `SELECT E'it\\'s; fine' /* a /* b; */ c; */;
