@@ -1,4 +1,6 @@
+import type * as Atlas from '@wyq/trace/Atlas';
 import * as Schema from 'effect/Schema';
+import * as Look from '#lib/run/Look.ts';
 import * as Run from '#lib/run/Run.ts';
 import { type Runner, runWarm } from '#lib/run/Runner.ts';
 
@@ -8,25 +10,40 @@ export type Content = typeof Content.Type;
 
 export const maxLength = 4000;
 
-const noteCount = 1000;
+export const noteCount = 1000;
 
+// WARNING: inside functions these don't count as changes that a new server has to repeat, and each fill starts over anyway.
+const fillWith = (name: string, select: string): string =>
+  `CREATE FUNCTION ${name}(length integer) RETURNS void LANGUAGE sql AS $$ TRUNCATE notes; INSERT INTO notes ${select} $$`;
+
+/** Each random note is another piece of one long run of random letters. */
 export const session = {
   name: 'letters',
   setup: [
     'CREATE TABLE notes (id integer, body text)',
     'CREATE TABLE one_note (id integer, body text)',
-    `CREATE TABLE noise AS SELECT i AS id, (SELECT string_agg(md5(i::text || ' ' || g::text), '' ORDER BY g) FROM generate_series(1, 126) AS g) AS body FROM generate_series(1, ${noteCount}) AS i`,
+    'SELECT setseed(0.42)',
+    `CREATE TABLE noise AS SELECT string_agg(chr(97 + floor(26 * random())::integer), '') AS letters FROM generate_series(1, ${maxLength + noteCount})`,
+    fillWith(
+      'fill_with_x',
+      `SELECT i, repeat('x', length) FROM generate_series(1, ${noteCount}) AS i`
+    ),
+    fillWith(
+      'fill_with_noise',
+      `SELECT i, substr(letters, i, length) FROM noise, generate_series(1, ${noteCount}) AS i`
+    ),
   ],
 };
 
-export const sqlFor = (length: number, content: Content): string =>
-  content === 'repeated'
-    ? `INSERT INTO notes SELECT i, repeat('x', ${length}) FROM generate_series(1, ${noteCount}) AS i`
-    : `INSERT INTO notes SELECT id, left(body, ${length}) FROM noise`;
+const fill = { repeated: 'fill_with_x', random: 'fill_with_noise' } as const;
 
 export const Point = Schema.Struct({
   length: Schema.Int,
   content: Content,
+  /** Bytes in one row, as Postgres compared them with the limit. */
+  rowBytes: Schema.Int,
+  /** Bytes that one text takes where it is stored. */
+  storedBytes: Schema.Int,
   /** Pages of the table itself, and of the side table for long values. */
   pages: Schema.Int,
   sidePages: Schema.Int,
@@ -36,25 +53,34 @@ export const Point = Schema.Struct({
 
 export type Point = typeof Point.Type;
 
+// SYNC: TOAST_TUPLE_THRESHOLD in Postgres' heaptoast.h, for 8 kB pages.
+export const threshold = 2032;
+
 const measureSql = `SELECT
   pg_relation_size('notes') / 8192,
   (SELECT pg_relation_size(reltoastrelid) / 8192 FROM pg_class WHERE relname = 'notes'),
-  (SELECT count(*) FROM notes WHERE ctid < '(1,0)')`;
+  (SELECT count(*) FROM notes WHERE ctid < '(1,0)'),
+  (SELECT max(pg_column_size(body)) FROM notes)`;
 
-/** Fills the table with a thousand notes of one length and sees how many pages they take. */
+/** Fills the table with a thousand notes of one length and sees how much room they take. */
 export const measureAt = async (
+  atlas: Atlas.Atlas,
   runner: Runner,
   length: number,
   content: Content
 ): Promise<Point> => {
-  await runner.run(session, 'TRUNCATE notes', { isRecorded: false });
-  await runner.run(session, sqlFor(length, content), { isRecorded: false });
-  const sized = await runner.run(session, measureSql, { isRecorded: false });
-  const [pages, sidePages, rowsPerPage] = (Run.rows(sized)[0] ?? []).map(Number);
+  const run = await runner.run(session, `SELECT ${fill[content]}(${length}); ${measureSql}`);
+  const [pages, sidePages, rowsPerPage, storedBytes] = (Run.rows(run)[0] ?? []).map(Number);
+
+  const compared = Look.comparisonsIn(atlas, run.trace, 'heap_prepare_insert').find(
+    ([, limit]) => limit === threshold
+  );
 
   return {
     length,
     content,
+    rowBytes: compared?.[0] ?? 0,
+    storedBytes: storedBytes ?? 0,
     pages: pages ?? 0,
     sidePages: sidePages ?? 0,
     rowsPerPage: rowsPerPage ?? 0,
@@ -65,9 +91,22 @@ export const Facts = Schema.Struct({
   points: Schema.Array(Point),
   /** The longest repeated text that is stored as it is. */
   lastWhole: Schema.Int,
+  /** Pages that a search through random letters reads at that length, and with one letter more. */
+  pagesSearched: Schema.Struct({ before: Schema.Int, after: Schema.Int }),
 });
 
 export type Facts = typeof Facts.Type;
+
+const pagesToSearch = async (runner: Runner, length: number): Promise<number> => {
+  await runner.run(session, `SELECT ${fill.random}(${length})`, { isRecorded: false });
+
+  return Run.pages(
+    await runner.run(session, "SELECT count(*) FROM notes WHERE body LIKE '%postgres%'", {
+      isRecorded: false,
+      warmUps: 1,
+    })
+  );
+};
 
 const coarseStep = 100;
 
@@ -79,12 +118,12 @@ const lengths = [
   ...Array.from({ length: cliff.to - cliff.from + 1 }, (_, index) => cliff.from + index),
 ];
 
-export const measure = async (runner: Runner): Promise<Facts> => {
+export const measure = async (atlas: Atlas.Atlas, runner: Runner): Promise<Facts> => {
   const points: Array<Point> = [];
 
   for (const length of [...new Set(lengths)].toSorted((one, other) => one - other)) {
     for (const content of ['repeated', 'random'] as const) {
-      points.push(await measureAt(runner, length, content));
+      points.push(await measureAt(atlas, runner, length, content));
     }
   }
 
@@ -94,7 +133,16 @@ export const measure = async (runner: Runner): Promise<Facts> => {
     ({ pages }, index) => pages < (repeated[index - 1]?.pages ?? 0) / 2
   );
 
-  return { points, lastWhole: repeated[fall - 1]?.length ?? 0 };
+  const lastWhole = repeated[fall - 1]?.length ?? 0;
+
+  return {
+    points,
+    lastWhole,
+    pagesSearched: {
+      before: await pagesToSearch(runner, lastWhole),
+      after: await pagesToSearch(runner, lastWhole + 1),
+    },
+  };
 };
 
 export const insertOne = (length: number): string =>
@@ -104,6 +152,6 @@ export const record = async (
   runner: Runner,
   { lastWhole }: Facts
 ): Promise<ReadonlyArray<Run.Run>> => [
-  await runWarm(runner, session, insertOne(lastWhole + 1)),
   await runWarm(runner, session, insertOne(lastWhole)),
+  await runWarm(runner, session, insertOne(lastWhole + 1)),
 ];

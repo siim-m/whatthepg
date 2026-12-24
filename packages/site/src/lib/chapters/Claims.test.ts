@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import * as Schema from 'effect/Schema';
 import { describe, expect, it } from 'vitest';
+import { threshold } from './OneLetter.ts';
 import { Summary } from './Summary.ts';
 
 const file = new URL('../../../static/recordings/summary.json', import.meta.url);
@@ -34,7 +35,7 @@ describe.skipIf(!existsSync(file))('the article’s claims', () => {
   });
 
   it('the extra condition returns the same rows from a worse plan, until enough people sign up', () => {
-    const { measured } = read().already;
+    const { measured, withStatistics } = read().already;
     const [without, withCondition] = measured;
     const cured = measured.find(({ hasCondition, expected }) => hasCondition && expected > 1);
 
@@ -42,15 +43,22 @@ describe.skipIf(!existsSync(file))('the article’s claims', () => {
     expect(withCondition?.expected).toBe(1);
     expect(withCondition?.actual).toBe(without?.actual);
     expect(withCondition?.calls).toBeGreaterThan((without?.calls ?? 0) * 20);
+    expect(withCondition?.scans).toBe(1 + (withCondition?.actual ?? 0));
+    expect(cured?.expected).toBe(2);
     expect(cured?.calls).toBeLessThan((withCondition?.calls ?? 0) / 20);
+    expect(withStatistics.expected).toBe(withStatistics.actual);
+    expect(withStatistics.calls).toBeLessThan((withCondition?.calls ?? 0) / 20);
   });
 
   it('a letter more makes the table smaller, and moves random text out of it', () => {
-    const { before, after, randomAfter } = read().letters;
+    const { before, after, randomAfter, pagesSearched } = read().letters;
 
+    expect(before.rowBytes).toBe(threshold);
     expect(before.pages).toBeGreaterThan(after.pages * 20);
     expect(after.sidePages).toBe(0);
+    expect(randomAfter.pages).toBeLessThan(after.pages);
     expect(randomAfter.sidePages).toBeGreaterThan(before.pages);
+    expect(pagesSearched.after).toBeGreaterThan(pagesSearched.before * 10);
   });
 
   it('the page is cleaned as soon as less than a tenth is free, and not one byte before', () => {
@@ -62,12 +70,20 @@ describe.skipIf(!existsSync(file))('the article’s claims', () => {
   });
 
   it('twelve tables are bred, slower and worse than searched', () => {
-    const { points, threshold, searchedCost } = read().breeding;
-    const [searched, bred] = [points[threshold - 3], points[threshold - 2]];
+    const { points, threshold: tables, litters, star } = read().breeding;
+    const [searched, bred] = [points[tables - 3], points[tables - 2]];
 
-    expect(threshold).toBe(12);
+    expect(tables).toBe(12);
+    expect(searched?.isBred).toBe(false);
     expect(bred?.isBred).toBe(true);
     expect(bred?.milliseconds).toBeGreaterThan((searched?.milliseconds ?? 0) * 5);
-    expect(bred?.cost).toBeGreaterThan(searchedCost);
+    expect(bred?.cost).toBeGreaterThan(litters[0]?.searched.cost ?? 0);
+    expect(star.searched).toBeGreaterThan(star.bred * 5);
+  });
+
+  it('250 random plans, 250 children and the best once more are priced', () => {
+    const { points, threshold: tables } = read().breeding;
+
+    expect(points[tables - 2]?.pairs).toBe((250 + 250 + 1) * (tables - 1));
   });
 });

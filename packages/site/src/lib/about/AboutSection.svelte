@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Check } from '@wyq/engine/verify/LineCounts';
   import type { Replay } from '@wyq/engine/verify/Statements';
+  import type { Snippet } from 'svelte';
   import Chapter from '#lib/figures/Chapter.svelte';
   import * as Format from '#lib/figures/Format.ts';
   import Prose from '#lib/figures/Prose.svelte';
@@ -29,32 +30,60 @@
       >
         source archive on postgresql.org
       </a>
-      to WebAssembly. Not a line of it was changed, which is why the line numbers here link to the
-      same line in the official repository.
+      to WebAssembly. None of its files were changed, so the line numbers here are those of the
+      official repository. In place of a network connection, a C file of this page hands it one
+      query at a time and collects the reply.
+    </p>
+
+    <h3>The recorder</h3>
+    <p>
+      For coverage reports, clang marks every stretch of code that runs as a unit. Between two steps
+      of the compiler, a script finds those marks and adds a call to the recorder at each. It adds
+      more where a function returns, where a number is assigned and where two numbers are compared.
+      That makes {Format.count(sites)} places that report as they run. The map holds all of the C
+      code that goes into the <code>postgres</code> program, with generated files such as the
+      parser. How much is recorded depends on the code:
+    </p>
+    <dl class="my-5">
+      {@render row('Most of the server', everything)}
+      {@render row('Headers, and code that is generic or repeats a lot', linesOnly)}
+      {@render row('Small helpers in headers, contrib modules, stemmers', nothing)}
+    </dl>
+    <p>
+      The log leaves out repeats: a line or a call that one run of a function has come to 24 times,
+      and calls of a function that has been logged 2,000 times. Close to 16 MB it stops taking in
+      anything but code that hasn’t run before. All of it still gets counted, and code that runs for
+      the first time is always in the log.
+    </p>
+
+    <h3>Where the numbers come from</h3>
+    <p>
+      The maps, the code with its values, the steps and the call counts are drawn from the log. So
+      are the prices of plans that lost, which the recorder reads from the planner’s structs. The
+      plan that won, its rows and its pages come from Postgres’ own <code>EXPLAIN</code>. Sizes and
+      raw pages come from SQL, and times from the browser’s clock.
     </p>
     <p>
-      The recorder gets in between two steps of the compiler. For coverage reports, clang marks
-      every stretch of code that runs as a unit. A script finds those marks in clang’s intermediate
-      output and adds a call at each one, and also wherever a function starts or returns, a number
-      is assigned or two numbers are compared. That makes {Format.count(sites)} places that report
-      as they run. The log is what every figure on this page is drawn from. To keep it from filling
-      your memory, it leaves out a call or a loop after 24 repeats, but it always keeps counting,
-      and code that runs for the first time is always in it.
+      Each query runs as it would under <code>EXPLAIN (ANALYZE, BUFFERS, TIMING OFF)</code>, so
+      Postgres counts rows and pages for every step of the plan. The calls that do this are in the
+      log too.
     </p>
+
     <h3>What is different from your server</h3>
+    <dl class="my-5">
+      {@render row('Processes', processes)}
+      {@render row('Settings', settings)}
+      {@render row('Build', build)}
+      {@render row('Random numbers', randomNumbers)}
+      {@render row('Speed', speed)}
+    </dl>
+
+    <h3>Two checks</h3>
     <p>
-      One process does everything, so there are no parallel workers and there is no autovacuum.
-      There is no JIT compiler, <code>shared_buffers</code> is 16 MB, and pointers have 32 bits.
-      Everything takes longer than on your server, because it runs in a browser and takes notes.
-      Compare the times with each other and not with yours. The plans, prices and page counts are
-      what a stock server would give for the same data and settings.
-    </p>
-    <h3>A second opinion</h3>
-    <p>
-      To check the recorder, the same source is also built with a different compiler, GCC, and
-      measured with GCC’s own coverage tool, gcov. Both builds ran the same queries, and their
-      results were compared for each of the
-      {Format.count(check[0]?.lines ?? 0)} lines of C that both can count.
+      The same source is also built with another compiler, GCC, as an ordinary 64-bit program, and
+      measured with gcov, GCC’s own coverage tool. Both builds ran the queries below, and what they
+      counted was compared for each of the {Format.count(check[0]?.lines ?? 0)} lines of C that both
+      can count.
     </p>
   </Prose>
   <div class="column-wide">
@@ -80,11 +109,24 @@
     </table>
   </div>
   <Prose>
-    <p>
-      The lines that differ are where a 32-bit build does things its own way, such as when a list or
-      a block of memory has to grow, and where the two tools disagree about which line a statement
-      belongs to.
-    </p>
+    <p>There are four reasons for the differences:</p>
+    <ul class="mt-3 mb-5 list-disc space-y-1.5 pl-5">
+      <li>
+        Pointers have another size, so lists, hash tables and blocks of memory fill up differently.
+        The 32-bit build also has to lock a buffer to read the page’s log position.
+      </li>
+      <li>
+        For the checksums in the write-ahead log, the GCC build uses an instruction of the processor
+        that WebAssembly doesn’t have.
+      </li>
+      <li>
+        gcov adds up every piece of code on a line, and the recorder takes the count of the first.
+      </li>
+      <li>
+        The two disagree about the line that some code belongs to, such as a <code>case</code>, a
+        brace, a shared <code>return</code> or a condition that spans several lines.
+      </li>
+    </ul>
     <p>
       The GCC build also opened the database that this page ships, and repeated all
       {Format.count(replay.statements)} statements behind the figures.
@@ -96,13 +138,69 @@
       same costs, rows and pages. Only the hash tables take more memory there, because pointers have
       64 bits.
     </p>
+
+    <h3>Do it yourself</h3>
     <p>
-      You can redo all of it. <code>bun run reproduce</code> downloads the archive, checks its
-      checksum, builds both versions, creates the database, records every figure and compares the
-      two. It needs Docker and Bun, and takes a few minutes.
+      Everything is in
+      <a
+        href="https://github.com/siim-m/watch-your-query"
+        target="_blank"
+        rel="noreferrer"
+      >
+        this page’s repository
+      </a>. After <code>bun install</code>, <code>bun run reproduce</code> downloads the archive,
+      checks its checksum, makes both builds, creates the database, records every figure, does both
+      checks and builds the site. It needs Docker, Bun and Node.js, and takes several minutes on a
+      fast machine.
     </p>
   </Prose>
 </Chapter>
+
+{#snippet row(name: string, description: Snippet)}
+  <div class="border-rule grid gap-x-6 border-t py-2.5 sm:grid-cols-[13rem_1fr]">
+    <dt class="font-bold">{name}</dt>
+    <dd>{@render description()}</dd>
+  </div>
+{/snippet}
+
+{#snippet everything()}
+  Functions, branches, and the numbers that are assigned, compared and returned.
+{/snippet}
+
+{#snippet linesOnly()}
+  Functions, branches and what is returned. This goes for memory, hashing, locks, the write-ahead
+  log, numeric arithmetic, dates, JSON, encodings, regular expressions, the lexer and the grammar.
+{/snippet}
+
+{#snippet nothing()}
+  Nothing. The helpers are the inline functions that have no branches, and the stemmers belong to
+  full-text search.
+{/snippet}
+
+{#snippet processes()}
+  One, in single-user mode. There are no parallel workers, no autovacuum and no other background
+  processes.
+{/snippet}
+
+{#snippet settings()}
+  <code>shared_buffers</code> is 16 MB. <code>fsync</code>, <code>full_page_writes</code> and
+  <code>jit</code> are off. A query is stopped after 20 seconds.
+{/snippet}
+
+{#snippet build()}
+  Pointers have 32 bits. ICU, lz4 and the other optional libraries are left out. Text sorts by its
+  bytes, as in the C locale, and long values are compressed with pglz.
+{/snippet}
+
+{#snippet randomNumbers()}
+  They start from a fixed seed, so that <code>ANALYZE</code> samples the same rows for everyone.
+  <code>gen_random_uuid()</code> repeats too.
+{/snippet}
+
+{#snippet speed()}
+  Everything takes longer, because it runs in a browser and takes notes. Compare the times with each
+  other and not with yours.
+{/snippet}
 
 {#snippet number(label: string, value: number)}
   <td class="flex justify-between md:table-cell md:py-2.5 md:pl-6 md:text-right">

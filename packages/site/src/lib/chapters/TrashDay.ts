@@ -10,9 +10,11 @@ export const updateSql = `UPDATE users SET city = 'Tallinn' WHERE id = ${user}`;
 
 export const selectSql = `SELECT * FROM users WHERE id = ${user}`;
 
+// WARNING: here a SELECT changes the page, so a new server has to repeat those too.
 export const session = {
   name: 'trash',
   setup: [selectSql, selectSql],
+  remembersReads: true,
 };
 
 const blockSql = `SELECT (ctid::text::point)[0]::int FROM users WHERE id = ${user}`;

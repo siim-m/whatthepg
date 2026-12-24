@@ -63,51 +63,100 @@ export const Point = Schema.Struct({
 
 export type Point = typeof Point.Type;
 
+/** What breeding came to for a range of seeds, next to a full search for the same query. */
+export const Litter = Schema.Struct({
+  tables: Schema.Int,
+  plans: Schema.Array(Schema.Struct({ seed: Schema.Finite, cost: Schema.Finite })),
+  searched: Schema.Struct({ pairs: Schema.Int, cost: Schema.Finite }),
+});
+
+export type Litter = typeof Litter.Type;
+
 export const Facts = Schema.Struct({
   points: Schema.Array(Point),
   /** The first number of tables that Postgres doesn't search. */
   threshold: Schema.Int,
-  /** The twelve-table plan's cost for a range of seeds, and when every order is searched. */
-  seeds: Schema.Array(Schema.Struct({ seed: Schema.Finite, cost: Schema.Finite })),
-  searchedCost: Schema.Finite,
+  litters: Schema.Array(Litter),
+  /** Planning a join of that many tables that all meet on one key, both ways. */
+  star: Schema.Struct({ searched: Schema.Finite, bred: Schema.Finite }),
 });
 
 export type Facts = typeof Facts.Type;
+
+const costOf = (run: Run.Run): number => run.plans.at(-1)?.['Total Cost'] ?? 0;
+
+const planningTime = async (runner: Runner, sql: string, tries: number): Promise<number> => {
+  const times: Array<number> = [];
+
+  while (times.length < tries) {
+    times.push((await runner.run(session, sql, { isRecorded: false })).milliseconds);
+  }
+
+  return Math.min(...times);
+};
 
 export const measureAt = async (
   atlas: Atlas.Atlas,
   runner: Runner,
   tables: number
 ): Promise<{ readonly point: Point; readonly run: Run.Run }> => {
-  const sql = `EXPLAIN ${sqlFor(tables)}`;
-
-  await runner.run(session, sql, { isRecorded: false });
-  const plain = await runner.run(session, sql, { isRecorded: false });
-  const run = await runner.run(session, sqlFor(tables));
+  const sql = sqlFor(tables);
+  const milliseconds = await planningTime(runner, `EXPLAIN ${sql}`, 4);
+  const run = await runner.run(session, sql);
 
   return {
     run,
     point: {
       tables,
       pairs: Look.callsOf(atlas, run.trace, 'make_join_rel'),
-      milliseconds: plain.milliseconds,
-      cost: run.plans[0]?.['Total Cost'] ?? 0,
+      milliseconds,
+      cost: costOf(run),
       isBred: Look.callsOf(atlas, run.trace, 'geqo') > 0,
     },
   };
 };
 
-const planCost = async (runner: Runner, setting: string, tables: number): Promise<number> => {
-  await runner.run(session, setting, { isRecorded: false });
-  const run = await runner.run(session, sqlFor(tables), { isRecorded: false });
+// WARNING: with SET the lab would take it for a change to repeat, and later queries would see it.
+const withSetting = (name: string, value: number | string, sql: string): string =>
+  `SELECT set_config('${name}', '${value}', true); ${sql}`;
 
-  return run.plans[0]?.['Total Cost'] ?? 0;
-};
-
-export const costOfSeed = (runner: Runner, seed: number, tables: number): Promise<number> =>
-  planCost(runner, `SET geqo_seed = ${seed}`, tables);
+export const costOfSeed = async (runner: Runner, seed: number, tables: number): Promise<number> =>
+  costOf(
+    await runner.run(session, withSetting('geqo_seed', seed, sqlFor(tables)), {
+      isRecorded: false,
+    })
+  );
 
 const seedStep = 0.05;
+
+const breed = async (atlas: Atlas.Atlas, runner: Runner, tables: number): Promise<Litter> => {
+  const plans: Array<Litter['plans'][number]> = [];
+
+  for (let step = 0; step <= 1 / seedStep; step += 1) {
+    const seed = Number((step * seedStep).toFixed(2));
+
+    plans.push({ seed, cost: await costOfSeed(runner, seed, tables) });
+  }
+
+  const searched = await runner.run(session, withSetting('geqo', 'off', sqlFor(tables)));
+
+  return {
+    tables,
+    plans,
+    searched: {
+      pairs: Look.callsOf(atlas, searched.trace, 'make_join_rel'),
+      cost: costOf(searched),
+    },
+  };
+};
+
+const starOf = (tables: number): string => {
+  const [first, ...others] = places.slice(0, tables).map(({ name }) => name);
+
+  return `EXPLAIN SELECT count(*) FROM ${[first, ...others].join(', ')} WHERE ${others
+    .map((name) => `${first}.id = ${name}.id`)
+    .join(' AND ')}`;
+};
 
 const cutAfterChoosingHowToSearch = (atlas: Atlas.Atlas, run: Run.Run): Run.Run => {
   const { trace } = run;
@@ -131,20 +180,27 @@ export const measure = async (
     measured.push(await measureAt(atlas, runner, tables));
   }
 
-  const first = measured.findIndex(({ point }) => point.isBred);
-  const threshold = measured[first]?.point.tables ?? 0;
-  const seeds: Array<{ readonly seed: number; readonly cost: number }> = [];
+  const points = measured.map(({ point }) => point);
+  const first = points.findIndex(({ isBred }) => isBred);
+  const threshold = points[first]?.tables ?? 0;
+  const litters: Array<Litter> = [];
 
-  for (let step = 0; step <= 1 / seedStep; step += 1) {
-    const seed = Number((step * seedStep).toFixed(2));
-
-    seeds.push({ seed, cost: await costOfSeed(runner, seed, threshold) });
+  for (const { tables } of points.slice(first)) {
+    litters.push(await breed(atlas, runner, tables));
   }
 
-  const searchedCost = await planCost(runner, 'SET geqo = off', threshold);
+  const star = starOf(threshold);
 
   return {
-    facts: { points: measured.map(({ point }) => point), threshold, seeds, searchedCost },
+    facts: {
+      points,
+      threshold,
+      litters,
+      star: {
+        searched: await planningTime(runner, withSetting('geqo', 'off', star), 1),
+        bred: await planningTime(runner, star, 1),
+      },
+    },
     runs: measured
       .slice(first - 1, first + 1)
       .map(({ run }) => cutAfterChoosingHowToSearch(atlas, run)),

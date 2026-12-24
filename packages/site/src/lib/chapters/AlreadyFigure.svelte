@@ -4,52 +4,60 @@
   import { getLab } from '#lib/data/Lab.svelte.ts';
   import * as Format from '#lib/figures/Format.ts';
   import Provenance from '#lib/figures/Provenance.svelte';
+  import { strict } from '#lib/run/Strict.ts';
+  import { Task } from '#lib/run/Task.svelte.ts';
   import * as AlreadyTrue from './AlreadyTrue.ts';
 
   const { facts }: { readonly facts: AlreadyTrue.Facts } = $props();
 
   const lab = getLab();
+  const postgres = strict(lab);
+  const task = new Task();
 
   let hasCondition = $state(true);
   let signUps = $state(0);
   let measured = $state.raw<AlreadyTrue.Measured>();
-  let latest = 0;
+  let signUpsOnServer = 0;
 
-  const recorded = $derived(
-    facts.measured.find(
-      (candidate) => candidate.signUps === signUps && candidate.hasCondition === hasCondition
-    )
-  );
+  const isShown = (candidate: AlreadyTrue.Measured | undefined): boolean =>
+    candidate?.signUps === signUps && candidate.hasCondition === hasCondition;
 
-  const isLive = $derived(measured?.signUps === signUps && measured.hasCondition === hasCondition);
-  const shown = $derived(isLive ? measured : recorded);
-  const isSlow = $derived((shown?.passes ?? 0) > 2 && shown?.expected === 1);
+  const isLive = $derived(isShown(measured));
+  const shown = $derived(isLive ? measured : facts.measured.find(isShown));
+  const isSlow = $derived((shown?.scans ?? 0) > 2);
   const mostCalls = $derived(Math.max(...facts.measured.map(({ calls }) => calls)));
 
-  let isRunning = $state(false);
+  const bringServerTo = async (wanted: number): Promise<void> => {
+    if (wanted < signUpsOnServer) {
+      await lab.reset(AlreadyTrue.session);
+      signUpsOnServer = 0;
+    }
 
-  const change = async (wantedSignUps: number, wantsCondition: boolean): Promise<void> => {
+    while (signUpsOnServer < wanted) {
+      await postgres.run(AlreadyTrue.session, AlreadyTrue.signUp(signUpsOnServer + 1), {
+        isRecorded: false,
+      });
+      signUpsOnServer += 1;
+    }
+  };
+
+  const change = (wantedSignUps: number, wantsCondition: boolean): void => {
     signUps = wantedSignUps;
     hasCondition = wantsCondition;
 
     if (lab.engine._tag !== 'Ready') return;
 
-    latest += 1;
-    const asked = latest;
-    const session = AlreadyTrue.sessionAfter(wantedSignUps);
-    const sql = AlreadyTrue.sqlFor(wantsCondition);
+    task.start(async (isStale) => {
+      await bringServerTo(wantedSignUps);
 
-    isRunning = true;
-    await lab.run(session, sql, { isRecorded: false });
+      if (isStale()) return;
 
-    if (asked !== latest) return;
+      const run = await postgres.run(AlreadyTrue.session, AlreadyTrue.sqlFor(wantsCondition), {
+        warmUps: 1,
+      });
 
-    const run = await lab.run(session, sql);
-
-    if (asked !== latest) return;
-
-    measured = AlreadyTrue.measuredOf(run, wantedSignUps, wantsCondition);
-    isRunning = false;
+      measured = AlreadyTrue.measuredOf(run, wantedSignUps, wantsCondition);
+    });
   };
 </script>
 
@@ -64,21 +72,24 @@ WHERE a.city = 'Reykjavik'{#if hasCondition}{' '}<strong class="text-orange-deep
       ></pre>
     <div class="mt-4 flex flex-wrap gap-2.5">
       <Button
-        isPressed={hasCondition}
-        onPress={() => void change(signUps, !hasCondition)}
+        isPrimary
+        onPress={() => change(signUps, !hasCondition)}
       >
         {hasCondition ? 'Remove the condition' : 'Add the condition'}
       </Button>
       <Button
         isDisabled={signUps >= AlreadyTrue.maxSignUps}
-        onPress={() => void change(signUps + 1, hasCondition)}
+        onPress={() => change(signUps + 1, hasCondition)}
       >
         One more user in Reykjavik
       </Button>
       {#if signUps > 0}
-        <Button onPress={() => void change(0, hasCondition)}>Remove the new users</Button>
+        <Button onPress={() => change(0, hasCondition)}>Remove the new users</Button>
       {/if}
     </div>
+    <p class="text-label text-muted mt-3">
+      Each new user is followed by an <code class="font-mono text-[0.875rem]">ANALYZE</code>.
+    </p>
   </div>
   {#if shown !== undefined}
     <div class="grid gap-x-10 gap-y-7 p-5 sm:p-7 lg:grid-cols-2">
@@ -102,33 +113,37 @@ WHERE a.city = 'Reykjavik'{#if hasCondition}{' '}<strong class="text-orange-deep
           ></div>
         </div>
       </div>
-      <dl class="tabular grid grid-cols-[1fr_auto] content-start text-[1.0625rem]">
-        <dt class="border-rule border-t py-2">People Postgres expects in Reykjavik</dt>
-        <dd class="border-rule border-t py-2 text-right font-bold">
-          {Format.count(shown.expected)}
-        </dd>
-        <dt class="border-rule border-t py-2">People who live there</dt>
-        <dd class="border-rule border-t py-2 text-right font-bold">{Format.count(shown.actual)}</dd>
-        <dt class="border-rule border-t py-2">Plan</dt>
-        <dd class="border-rule border-t py-2 text-right font-bold">{shown.join}</dd>
+      <dl class="tabular text-[1.0625rem]">
+        {@render line('People Postgres expects in Reykjavik', Format.count(shown.expected))}
+        {@render line('People who live there', Format.count(shown.actual))}
+        {@render line('Plan', shown.plan)}
       </dl>
       <div class="lg:col-span-2">
-        <p class="text-[1.0625rem] font-semibold">
-          Goes through the users {Format.plural(shown.passes, 'time', 'times')}
+        <p class="tabular text-[1.0625rem] font-semibold">
+          {Format.plural(shown.scans, 'scan', 'scans')} of the users table,
+          <span class="whitespace-nowrap">{Format.roughly(shown.usersRead)}</span> users read
         </p>
         <div
           class="mt-2 flex min-h-16 flex-wrap content-start gap-1"
           aria-hidden="true"
         >
-          {#each { length: shown.passes }, index (index)}
+          {#each { length: shown.scans }, index (index)}
             <span class={['block h-4 w-6', isSlow ? 'bg-orange' : 'bg-blue']}></span>
           {/each}
         </div>
         <Provenance
           {isLive}
-          {isRunning}
+          isRunning={task.isRunning}
+          failure={task.failure}
         />
       </div>
     </div>
   {/if}
 </div>
+
+{#snippet line(name: string, value: string)}
+  <div class="border-rule flex justify-between gap-6 border-t py-2">
+    <dt>{name}</dt>
+    <dd class="text-right font-bold">{value}</dd>
+  </div>
+{/snippet}
