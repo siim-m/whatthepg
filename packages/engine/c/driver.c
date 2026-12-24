@@ -324,7 +324,7 @@ read_command_byte(FILE *stream)
 		}
 		recorded = query.data[0] == 0x01;
 		wyq_run(query.data + (recorded ? 1 : 0),
-				recorded ? RUN_RECORDED | RUN_COUNTING_ROWS : 0);
+				RUN_COUNTING_ROWS | (recorded ? RUN_RECORDED : 0));
 		write_output(number, "plans", &plans);
 		write_output(number, "reply", &reply);
 		number++;

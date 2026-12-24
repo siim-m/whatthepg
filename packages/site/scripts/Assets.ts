@@ -17,7 +17,7 @@ copy('atlas/', 'atlas/');
 
 copy('shop.tar.gz', 'engine/shop.tar.gz');
 
-copy('check.json', 'engine/check.json');
+for (const report of ['check.json', 'replay.json']) copy(report, `engine/${report}`);
 
 writeFileSync(
   new URL('engine/postgres.wasm.gz', target),

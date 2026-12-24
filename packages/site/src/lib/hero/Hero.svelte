@@ -111,16 +111,23 @@
         if (isReady && !isRunning) void execute(sql);
       }}
     >
-      <input
-        class="rounded-control border-ink bg-paper h-12 min-w-0 grow border-2 px-4 pt-0.5 font-mono text-[0.9375rem]"
+      <textarea
+        class="rounded-control border-ink bg-paper field-sizing-content min-h-12 min-w-0 grow resize-none border-2 px-4 pt-2.5 pb-2 font-mono leading-6 sm:text-[0.9375rem]"
         aria-label="SQL to run"
+        rows="1"
         spellcheck="false"
         autocapitalize="off"
         autocomplete="off"
         bind:value={sql}
-      />
+        onkeydown={(press) => {
+          if (press.key !== 'Enter' || press.shiftKey) return;
+
+          press.preventDefault();
+          press.currentTarget.form?.requestSubmit();
+        }}
+      ></textarea>
       <button
-        class="rounded-control bg-ink text-paper hover:bg-muted disabled:bg-faint h-12 px-6 pt-1 text-[1.0625rem] font-bold disabled:cursor-default"
+        class="rounded-control bg-ink text-paper hover:bg-muted disabled:bg-faint min-h-12 px-6 pt-1 text-[1.0625rem] font-bold disabled:cursor-default"
         disabled={!isReady || isRunning}
       >
         Run

@@ -179,30 +179,46 @@ export const paint = (
   });
 };
 
+/** A line without its indentation, which is a number of columns instead. */
+export interface IndentedLine extends PaintedLine {
+  readonly indent: number;
+}
+
 const indentOf = ({ segments }: PaintedLine): number => {
   const text = segments.map((segment) => segment.text).join('');
 
-  return text.trim() === '' ? Number.POSITIVE_INFINITY : text.length - text.trimStart().length;
+  return text.length - text.trimStart().length;
 };
 
-/** Takes away the indentation that all lines share, which says nothing about an excerpt. */
-export const dedent = (lines: ReadonlyArray<PaintedLine>): ReadonlyArray<PaintedLine> => {
-  const shared = Math.min(...lines.map(indentOf));
+/** Takes the indentation out of an excerpt's lines, and leaves out the part that they all share. */
+export const dedent = (lines: ReadonlyArray<PaintedLine>): ReadonlyArray<IndentedLine> => {
+  const isBlank = ({ segments }: PaintedLine): boolean =>
+    segments.every(({ text }) => text.trim() === '');
 
-  if (shared === 0 || !Number.isFinite(shared)) return lines;
+  const shared = Math.min(...lines.filter((line) => !isBlank(line)).map(indentOf));
 
   return lines.map((line) => {
-    let left = shared;
+    if (isBlank(line)) return { ...line, segments: [], indent: 0 };
+
+    const indent = indentOf(line);
+    let left = indent;
+
+    const segments = line.segments.map((segment) => {
+      const cut = Math.min(left, segment.text.length);
+
+      left -= cut;
+
+      return { ...segment, text: segment.text.slice(cut) };
+    });
 
     return {
       ...line,
-      segments: line.segments.map((segment) => {
-        const cut = Math.min(left, segment.text.length);
-
-        left -= cut;
-
-        return { ...segment, text: segment.text.slice(cut) };
-      }),
+      segments: segments.filter(({ text }) => text !== ''),
+      indent: indent - shared,
     };
   });
 };
+
+/** Splits code where a long line may wrap, which is after an opening parenthesis and around an arrow. */
+export const breakable = ({ text, isComment }: Segment): ReadonlyArray<string> =>
+  isComment ? [text] : text.split(/(->)|(?<=\()/u).filter(Boolean);

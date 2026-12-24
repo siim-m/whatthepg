@@ -55,7 +55,7 @@
 
 <div class="rounded-sign border-ink overflow-hidden border-2">
   <div class="border-rule bg-ground border-b px-5 py-4 sm:px-7">
-    <pre class="overflow-x-auto font-mono text-[0.9375rem] leading-relaxed"><code
+    <pre class="font-mono text-[0.9375rem] leading-relaxed wrap-anywhere whitespace-pre-wrap"><code
         >SELECT a.email, b.email
 FROM users a JOIN users b ON a.name = b.name AND a.city = b.city AND a.id &lt; b.id
 WHERE a.city = 'Reykjavik'{#if hasCondition}{' '}<strong class="text-orange-deep"

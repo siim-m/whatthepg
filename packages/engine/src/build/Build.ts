@@ -255,7 +255,7 @@ const buildServer = Effect.fnUntraced(function* (log: CommandLog.CommandLog) {
     siteCount += unit.siteCount;
   }
 
-  yield* Effect.log(`${siteCount} places in the code report to the recorder`);
+  yield* Effect.log(`${siteCount - firstSite} places in the code report to the recorder`);
   yield* files.writeFileString(
     `${generatedRoot}/wyq_sites.h`,
     `#define WYQ_SITE_COUNT ${siteCount}\n`

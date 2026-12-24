@@ -1,16 +1,18 @@
 <script lang="ts">
   import type { Check } from '@wyq/engine/verify/LineCounts';
+  import type { Replay } from '@wyq/engine/verify/Statements';
   import Chapter from '#lib/figures/Chapter.svelte';
   import * as Format from '#lib/figures/Format.ts';
   import Prose from '#lib/figures/Prose.svelte';
 
   interface Props {
     readonly check: Check;
+    readonly replay: Replay;
     /** Places in the code that report to the recorder. */
     readonly sites: number;
   }
 
-  const { check, sites }: Props = $props();
+  const { check, replay, sites }: Props = $props();
 </script>
 
 <Chapter
@@ -55,9 +57,9 @@
       {Format.count(check[0]?.lines ?? 0)} lines of C that both can count.
     </p>
   </Prose>
-  <div class="column-wide overflow-x-auto">
-    <table class="tabular w-full min-w-[44rem] text-left text-[1.0625rem]">
-      <thead class="text-label text-muted">
+  <div class="column-wide">
+    <table class="tabular block w-full text-left text-[1.0625rem] md:table">
+      <thead class="text-label text-muted hidden md:table-header-group">
         <tr>
           <th class="pb-2 font-normal">Query</th>
           <th class="pb-2 pl-6 text-right font-normal">Lines that ran in both</th>
@@ -65,13 +67,13 @@
           <th class="pb-2 pl-6 text-right font-normal">Same count</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody class="block md:table-row-group">
         {#each check as { sql, lines, agreed, ran, sameCount } (sql)}
-          <tr class="border-rule border-t align-baseline">
-            <td class="py-2.5 font-mono text-[0.8125rem]">{sql}</td>
-            <td class="py-2.5 pl-6 text-right font-bold">{Format.count(ran - (lines - agreed))}</td>
-            <td class="py-2.5 pl-6 text-right">{Format.count(lines - agreed)}</td>
-            <td class="py-2.5 pl-6 text-right">{Format.count(sameCount)}</td>
+          <tr class="border-rule block border-t py-3.5 align-baseline md:table-row">
+            <td class="block pb-1 font-mono text-[0.8125rem] md:table-cell md:py-2.5">{sql}</td>
+            {@render number('Lines that ran in both', ran - (lines - agreed))}
+            {@render number('In only one', lines - agreed)}
+            {@render number('Same count', sameCount)}
           </tr>
         {/each}
       </tbody>
@@ -84,12 +86,30 @@
       belongs to.
     </p>
     <p>
+      The GCC build also opened the database that this page ships, and repeated all
+      {Format.count(replay.statements)} statements behind the figures.
+      {replay.sameReplies === replay.statements
+        ? 'Every reply was the same, byte for byte.'
+        : `${Format.count(replay.sameReplies)} replies were the same, byte for byte.`}
+      Of {Format.count(replay.plans)} plans,
+      {replay.samePlans === replay.plans ? 'all' : Format.count(replay.samePlans)} came out with the
+      same costs, rows and pages. Only the hash tables take more memory there, because pointers have
+      64 bits.
+    </p>
+    <p>
       You can redo all of it. <code>bun run reproduce</code> downloads the archive, checks its
       checksum, builds both versions, creates the database, records every figure and compares the
       two. It needs Docker and Bun, and takes a few minutes.
     </p>
   </Prose>
 </Chapter>
+
+{#snippet number(label: string, value: number)}
+  <td class="flex justify-between md:table-cell md:py-2.5 md:pl-6 md:text-right">
+    <span class="text-label text-muted md:hidden">{label}</span>
+    {Format.count(value)}
+  </td>
+{/snippet}
 
 <footer class="column border-rule text-label text-muted mt-20 border-t py-10">
   <p>

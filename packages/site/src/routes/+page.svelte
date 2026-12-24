@@ -92,6 +92,7 @@
   <PlaygroundSection />
   <AboutSection
     check={data.check}
+    replay={data.replay}
     sites={data.summary.sites}
   />
 </main>

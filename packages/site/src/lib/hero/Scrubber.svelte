@@ -59,7 +59,7 @@
   .phase {
     display: flex;
     flex-basis: 0;
-    align-items: flex-end;
+    flex-wrap: wrap;
     min-width: 0;
     overflow: hidden;
     border-top: 6px solid var(--color-quiet);
@@ -68,7 +68,15 @@
     white-space: nowrap;
   }
 
+  /* A name too long for its phase wraps under this, and so out of sight. */
+  .phase::before {
+    width: 0;
+    height: 100%;
+    content: '';
+  }
+
   .phase span {
+    align-self: flex-end;
     padding-top: 0.5rem;
     padding-bottom: 0.625rem;
   }

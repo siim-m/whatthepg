@@ -251,6 +251,10 @@
     color: var(--color-muted);
     font-size: 0.8125rem;
     line-height: 1.25rem;
+    text-shadow:
+      0 0 2px var(--color-paper),
+      0 0 3px var(--color-paper),
+      0 0 4px var(--color-paper);
     white-space: nowrap;
   }
 

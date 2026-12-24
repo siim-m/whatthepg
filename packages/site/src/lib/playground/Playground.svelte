@@ -173,7 +173,7 @@
         </span>
         <textarea
           class={[
-            'block w-full resize-y rounded-control rounded-tl-none border-2 bg-paper px-4 py-3 font-mono text-[0.875rem] leading-relaxed',
+            'block w-full resize-y rounded-control rounded-tl-none border-2 bg-paper px-4 py-3 font-mono leading-relaxed sm:text-[0.875rem]',
             side === 'a' ? 'border-blue' : 'border-orange',
           ]}
           rows={editorRows}

@@ -54,7 +54,7 @@ export const presets: ReadonlyArray<Preset> = [
     b: nineTables(`${lookups}\n${joinUsers}`),
   },
   {
-    name: 'An index-only scan that reads the table',
+    name: 'An index-only scan that isn’t',
     story:
       'Somebody changes orders that have nothing to do with this customer, and the index alone is no longer enough.',
     a: 'SELECT count(*) FROM orders WHERE user_id = 1',

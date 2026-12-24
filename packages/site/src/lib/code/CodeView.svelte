@@ -39,9 +39,6 @@
   const isFocused = (line: number): boolean =>
     focus !== undefined && line >= focus.from && line <= focus.to;
 
-  const indentOf = (line: Paint.PaintedLine): number =>
-    /^ */u.exec(line.segments.map(({ text }) => text).join(''))?.[0].length ?? 0;
-
   const counts = new Intl.NumberFormat('en-US', { notation: 'compact' });
 </script>
 
@@ -52,6 +49,7 @@
   <pre><code
       >{#each painted as line (line.number)}<span
           class={['line', isFocused(line.number) && 'is-focused']}
+          style:--indent={line.indent}
           data-line={line.number}
           ><span class="number">{line.number}</span>{#if hasCounts}<span class="count"
               >{line.hits === undefined || line.hits.every((hits) => hits === 0)
@@ -59,13 +57,16 @@
                 : line.hits.map((hits) => counts.format(hits)).join('/')}</span
             >{/if}<span class="text"
             >{#each line.segments as segment, index (index)}<span
-                class={segment.isComment ? 'comment' : `ink-${segment.ink}`}>{segment.text}</span
-              >{/each}</span
-          >{#if values.has(line.number)}<span class="value">{values.get(line.number)}</span
-            >{/if}</span
+                class={segment.isComment ? 'comment' : `ink-${segment.ink}`}>{#each Paint.breakable(segment) as piece, at (at)}{#if piece === '->'}<wbr /><span
+                    class="arrow">{piece}</span
+                  >{:else}{piece}{#if piece.endsWith('(') && !segment.isComment}<wbr />{/if}{/if}{/each}</span
+              >{/each}{#if values.has(line.number)}<span class="value"
+                >{values.get(line.number)}</span
+              >{/if}</span
+          ></span
         >{#each notes.filter((note) => note.line === line.number) as note, index (index)}<span
             class="note"
-            style:--indent="{indentOf(line)}ch"><span class="board board-{note.side}">{note.text}</span
+            style:--indent={line.indent}><span class="board board-{note.side}">{note.text}</span
             ></span
           >{/each}{/each}</code
     ></pre>
@@ -74,8 +75,6 @@
 <style>
   .code {
     container-type: inline-size;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
     font-family: var(--font-mono);
     font-size: var(--text-code);
     line-height: var(--text-code--line-height);
@@ -83,17 +82,23 @@
   }
 
   pre {
-    min-width: max-content;
+    --indent-kept: 1;
+
     margin: 0;
     padding-block: 0.75rem;
+  }
+
+  @container (width < 40rem) {
+    pre {
+      --indent-kept: 0.5;
+    }
   }
 
   .line {
     display: flex;
     align-items: baseline;
     min-height: calc(var(--text-code) * var(--text-code--line-height));
-    padding-right: 1.25rem;
-    white-space: pre;
+    padding-right: 1rem;
   }
 
   .number,
@@ -105,11 +110,8 @@
   }
 
   .number {
-    position: sticky;
-    left: 0;
     width: calc(var(--gutter) + 0.5rem);
     padding-right: 0.5rem;
-    background: inherit;
   }
 
   .count {
@@ -119,7 +121,17 @@
   }
 
   .text {
-    padding-left: 1rem;
+    --hang: 2ch;
+
+    min-width: 0;
+    padding-left: calc(1rem + var(--indent) * var(--indent-kept) * 1ch + var(--hang));
+    text-indent: calc(var(--hang) * -1);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .arrow {
+    white-space: nowrap;
   }
 
   .is-focused {
@@ -157,16 +169,16 @@
   }
 
   .value {
+    display: inline-block;
     padding-left: 2ch;
+    text-indent: 0;
     color: var(--color-blue-deep);
   }
 
   .note {
-    position: sticky;
-    left: 0;
     display: block;
-    width: 100cqw;
-    padding: 0.25rem 1.25rem 0.375rem calc(var(--gutter) + 1.5rem + min(var(--indent), 12ch));
+    padding: 0.25rem 1rem 0.375rem
+      calc(var(--gutter) + 1.5rem + min(var(--indent) * var(--indent-kept), 12) * 1ch);
     white-space: normal;
   }
 

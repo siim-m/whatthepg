@@ -2,6 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import * as NodeServer from '@wyq/engine/runtime/NodeServer';
 import type { Postgres } from '@wyq/engine/runtime/Postgres';
+import { Sessions, sessionsFile } from '@wyq/engine/verify/Statements';
 import * as Schema from 'effect/Schema';
 import * as AlreadyTrue from '#lib/chapters/AlreadyTrue.ts';
 import * as Breeding from '#lib/chapters/Breeding.ts';
@@ -21,6 +22,19 @@ const target = new URL('../static/recordings/', import.meta.url);
 const { atlas } = NodeServer.openAtlas();
 const servers = new Map<string, Postgres>();
 
+const sessions: Array<{
+  readonly name: string;
+  readonly statements: Array<Sessions[number]['statements'][number]>;
+}> = [];
+
+const runAndNote = (server: Postgres, sql: string, isRecorded: boolean) => {
+  const result = server.run(sql, { recorded: isRecorded });
+
+  sessions.at(-1)?.statements.push({ sql, reply: result.reply, plans: result.plans });
+
+  return result;
+};
+
 const runner: Runner = {
   run: async (session, sql, options = { isRecorded: true }) => {
     let server = servers.get(session.name);
@@ -28,14 +42,15 @@ const runner: Runner = {
     if (server === undefined) {
       servers.clear();
       server = await NodeServer.boot();
+      sessions.push({ name: session.name, statements: [] });
 
-      for (const step of session.setup) server.run(step);
+      for (const step of session.setup) runAndNote(server, step, false);
 
       servers.set(session.name, server);
     }
 
     const run = Run.make(atlas, {
-      ...server.run(sql, { recorded: options.isRecorded }),
+      ...runAndNote(server, sql, options.isRecorded),
       sql,
       isLive: false,
       boot: 0,
@@ -122,3 +137,5 @@ writeFileSync(
   new URL('summary.json', target),
   Schema.encodeSync(Schema.fromJsonString(Summary.Summary))(summary)
 );
+
+writeFileSync(sessionsFile, Schema.encodeSync(Schema.fromJsonString(Sessions))(sessions));

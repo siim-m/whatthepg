@@ -7,12 +7,11 @@
     "#lib/*": "./src/lib/*"
   },
   "scripts": {
-    "dev": "vite dev",
-    "build": "vite build",
+    "dev": "node scripts/Assets.ts && vite dev",
+    "build": "node scripts/Assets.ts && vite build",
     "preview": "vite preview",
     "sync": "svelte-kit sync",
-    "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.svelte.json --tsgo",
-    "test": "svelte-kit sync && vitest run --passWithNoTests"
+    "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.svelte.json --tsgo"
   },
   "dependencies": {
     "@effect/platform-browser": "catalog:",

@@ -18,10 +18,10 @@
   "type": "module",
   "scripts": {
     "prepare": "husky",
-    "reproduce": "bun run engine && bun run verify && bun run record && bun run build",
+    "reproduce": "bun run engine && bun run record && bun run verify && bun run build",
     "engine": "bun packages/engine/src/build/InContainer.ts build/Build.ts",
-    "verify": "bun packages/engine/src/build/InContainer.ts verify/Gcov.ts && node packages/engine/src/verify/Compare.ts",
-    "record": "cd packages/site && node scripts/Assets.ts && node scripts/Record.ts",
+    "verify": "bun packages/engine/src/build/InContainer.ts verify/Gcov.ts && node packages/engine/src/verify/Compare.ts && bun packages/engine/src/build/InContainer.ts verify/Replay.ts",
+    "record": "cd packages/site && node scripts/Record.ts",
     "explore": "node packages/engine/src/explore.ts",
     "dev": "bun run --filter ./packages/site dev",
     "build": "bun run --filter ./packages/site build",
