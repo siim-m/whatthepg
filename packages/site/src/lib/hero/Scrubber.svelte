@@ -1,5 +1,6 @@
 <!-- @component Drags through a run from its first event to its last, with its stages marked. -->
 <script lang="ts">
+  import * as Format from '#lib/figures/Format.ts';
   import type { Phase } from '#lib/run/Phases.ts';
 
   interface Props {
@@ -12,6 +13,7 @@
   const { phases, events, clock, onSeek }: Props = $props();
 
   const steps = 1000;
+  const eventNow = $derived(Math.round(clock * (events - 1)) + 1);
 
   let before: number | undefined;
 </script>
@@ -40,7 +42,7 @@
     max={steps}
     value={Math.round(clock * steps)}
     aria-label="Position in the run"
-    aria-valuetext="Event {Math.round(clock * events)} of {events}"
+    aria-valuetext="Event {Format.count(eventNow)} of {Format.count(events)}"
     oninput={(event) => onSeek(Number(event.currentTarget.value) / steps)}
     onpointerdown={() => (before = clock)}
     onpointercancel={() => {

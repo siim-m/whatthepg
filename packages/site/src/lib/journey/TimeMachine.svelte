@@ -73,16 +73,15 @@
     return { from, to: Math.min(all.to, from + excerpt.lines - 1) };
   };
 
-  const move = (by: number): void =>
-    onMove(Math.max(0, Math.min(trace.eventCount - 1, event + by)));
+  const lastEvent = $derived(trace.eventCount - 1);
 
-  const finishCall = (): void => {
+  const move = (by: number): void => onMove(Math.max(0, Math.min(lastEvent, event + by)));
+
+  const afterThisCall = $derived.by(() => {
     const hasCaller = (trace.frames.parent[frame] ?? -1) !== -1;
 
-    onMove(
-      Math.min(trace.eventCount - 1, (trace.frames.end[frame] ?? event) + (hasCaller ? 1 : 0))
-    );
-  };
+    return Math.min(lastEvent, (trace.frames.end[frame] ?? event) + (hasCaller ? 1 : 0));
+  });
 
   const follow = (container: HTMLElement) => {
     let followed: Call.Call | undefined;
@@ -103,6 +102,24 @@
       }
 
       followed = call;
+    });
+  };
+
+  let isCodeAwaited = $state(false);
+
+  // WARNING: the code of another call comes later, and where it goes depends on how much there is of it.
+  const showWhenAwaited = (controls: HTMLElement) => {
+    $effect(() => {
+      if (!isCodeAwaited || moment === undefined || call?.frame !== frame) return;
+
+      isCodeAwaited = false;
+
+      const line = controls.parentElement?.querySelector(`[data-line="${moment.line}"]`);
+      const place = line?.getBoundingClientRect();
+
+      if (place !== undefined && (place.top < 0 || place.bottom > innerHeight)) {
+        controls.scrollIntoView();
+      }
     });
   };
 
@@ -138,8 +155,8 @@
     <Scrubber
       {phases}
       events={trace.eventCount}
-      clock={event / Math.max(1, trace.eventCount - 1)}
-      onSeek={(clock) => onMove(Math.round(clock * (trace.eventCount - 1)))}
+      clock={event / Math.max(1, lastEvent)}
+      onSeek={(clock) => onMove(Math.round(clock * lastEvent))}
     />
   </div>
   <CallChart
@@ -150,13 +167,29 @@
   />
   <div
     class="border-rule bg-ground text-label flex flex-wrap items-center gap-2 border-y px-5 py-2.5"
+    {@attach showWhenAwaited}
   >
-    <Button onPress={() => move(-1)}>Back</Button>
-    <Button onPress={() => move(1)}>Forward</Button>
-    <Button onPress={finishCall}>Finish this call</Button>
+    <Button
+      isDisabled={event === 0}
+      onPress={() => move(-1)}
+    >
+      Back
+    </Button>
+    <Button
+      isDisabled={event === lastEvent}
+      onPress={() => move(1)}
+    >
+      Forward
+    </Button>
+    <Button
+      isDisabled={event === afterThisCall}
+      onPress={() => onMove(afterThisCall)}
+    >
+      Finish this call
+    </Button>
     <p class="tabular ml-auto pt-0.5">
       <span class="max-sm:sr-only">Event</span>
-      {Format.count(event)} of {Format.count(trace.eventCount)}
+      {Format.count(event + 1)} of {Format.count(trace.eventCount)}
     </p>
   </div>
   <div class="grid lg:grid-cols-[17rem_1fr]">
@@ -182,8 +215,12 @@
           />
         </div>
         {#if isWide.current}
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
           <div
-            class="relative h-[27rem] overflow-y-auto"
+            class="relative h-[27rem] overflow-y-auto -outline-offset-3"
+            role="region"
+            aria-label="Source of {call.source.detail.name}"
+            tabindex="0"
             {@attach follow}
           >
             {@render code(call, moment, all)}
@@ -206,7 +243,10 @@
         {trace}
         {frame}
         isShort={!isWide.current}
-        {onMove}
+        onMove={(at) => {
+          isCodeAwaited = !isWide.current;
+          onMove(at);
+        }}
       />
     </div>
   </div>

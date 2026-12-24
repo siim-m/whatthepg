@@ -80,6 +80,16 @@
   };
 </script>
 
+{#snippet wrapping(text: string)}
+  {#each Paint.breakable(text) as piece, at (at)}
+    {#if piece === '->'}
+      <wbr /><span class="arrow">{piece}</span>
+    {:else}
+      {piece}{#if piece.endsWith('(')}<wbr />{/if}
+    {/if}
+  {/each}
+{/snippet}
+
 <div
   class={['code', runs.length > 1 && 'is-pair']}
   style:--gutter="{String(range.to).length + 1}ch"
@@ -103,18 +113,18 @@
                   >{hasCode(line) ? countOf(line.number) : ''}</span
                 >{/if}<span class="text"
                 >{#each line.segments as segment, index (index)}<span
-                    class={segment.isComment ? 'comment' : `ink-${segment.ink}`}>{#each Paint.breakable(segment) as piece, at (at)}{#if piece === '->'}<wbr /><span
-                        class="arrow">{piece}</span
-                      >{:else}{piece}{#if piece.endsWith('(') && !segment.isComment}<wbr />{/if}{/if}{/each}</span
+                    class={segment.isComment ? 'comment' : `ink-${segment.ink}`}>{#if segment.isComment}{segment.text}{:else}{@render wrapping(
+                        segment.text
+                      )}{/if}</span
                   >{/each}{#if values.has(line.number)}<span class="values"
                     >{#each values.get(line.number)?.split(', ') as value, at (at)}{at > 0
                         ? ', '
-                        : ''}<span class="value">{value}</span>{/each}</span
+                        : ''}<span class="value">{@render wrapping(value)}</span>{/each}</span
                   >{/if}</span
               ></span
             >{#each notes.filter((note) => note.line === line.number) as note, index (index)}<span
                 class="note"
-                style:--indent={line.indent}><span class="board board-{note.side}">{note.text}</span
+                style:--indent={line.indent}><span class="board board-{note.side}">{@render wrapping(note.text)}</span
                 ></span
               >{/each}{/each}</code
         ></pre>
@@ -124,7 +134,8 @@
 
 <style>
   .code {
-    --line-height: calc(var(--text-code) * var(--text-code--line-height));
+    --line-height: var(--text-code--line-height);
+    --bar: 3px;
 
     container-type: inline-size;
     font-family: var(--font-mono);
@@ -160,6 +171,8 @@
     align-items: baseline;
     min-height: var(--line-height);
     padding-right: var(--side);
+    /* WARNING: a shadow in place of this border leaves thin lines across the rows in Firefox. */
+    border-left: var(--bar) solid transparent;
   }
 
   .number,
@@ -171,7 +184,7 @@
   }
 
   .number {
-    width: calc(var(--gutter) + 0.5rem);
+    width: calc(var(--gutter) + 0.5rem - var(--bar));
     padding-right: 0.5rem;
   }
 
@@ -195,8 +208,8 @@
   }
 
   .is-focused {
+    border-color: var(--color-ink);
     background: var(--color-ground);
-    box-shadow: inset 3px 0 0 var(--color-ink);
   }
 
   .is-focused .number {

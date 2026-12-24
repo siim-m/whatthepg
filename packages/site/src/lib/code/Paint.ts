@@ -216,5 +216,5 @@ export const paint = (
 };
 
 /** Splits code where a long line may wrap, which is after an opening parenthesis and around an arrow. */
-export const breakable = ({ text, isComment }: Segment): ReadonlyArray<string> =>
-  isComment ? [text] : text.split(/(->)|(?<=\()/u).filter(Boolean);
+export const breakable = (code: string): ReadonlyArray<string> =>
+  code.split(/(->)|(?<=\()/u).filter(Boolean);

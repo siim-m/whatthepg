@@ -63,7 +63,7 @@
     onSlide={(value) => show(value, content)}
   />
   <div class="mt-2 flex flex-wrap items-center justify-between gap-x-8 gap-y-2.5">
-    <div class="flex gap-2.5">
+    <div class="flex flex-wrap gap-2.5">
       <Button
         isDisabled={length === 1}
         onPress={() => show(length - 1, content)}
@@ -78,7 +78,7 @@
         One more letter
       </Button>
     </div>
-    <div class="flex gap-2.5">
+    <div class="flex flex-wrap gap-2.5">
       <Button
         isPressed={content === 'repeated'}
         onPress={() => show(length, 'repeated')}

@@ -12,18 +12,22 @@
   const { isPrimary = false, isPressed, isDisabled = false, onPress, children }: Props = $props();
 </script>
 
+<!-- WARNING: a button with `disabled` loses the keyboard's focus, and with it the place on the page. -->
 <button
   type="button"
   class={[
-    'min-h-11 rounded-control border-2 border-ink px-4.5 pt-0.5 text-[1.0625rem] leading-tight font-bold transition-colors',
-    isPrimary || isPressed === true
-      ? 'bg-ink text-paper enabled:hover:bg-muted'
-      : 'bg-paper text-ink enabled:hover:bg-ground',
-    'disabled:cursor-default disabled:border-faint disabled:bg-paper disabled:text-faint',
+    'min-h-11 rounded-control border-2 px-4.5 max-[24rem]:px-2.5 pt-0.5 text-[1.0625rem] leading-tight font-bold transition-colors',
+    isDisabled
+      ? 'cursor-default border-faint bg-paper text-faint'
+      : isPrimary || isPressed === true
+        ? 'border-ink bg-ink text-paper hover:bg-muted'
+        : 'border-ink bg-paper text-ink hover:bg-ground',
   ]}
   aria-pressed={isPressed}
-  disabled={isDisabled}
-  onclick={onPress}
+  aria-disabled={isDisabled}
+  onclick={() => {
+    if (!isDisabled) onPress();
+  }}
 >
   {@render children()}
 </button>

@@ -4,7 +4,7 @@ import * as Schema from 'effect/Schema';
 import { describe, expect, it } from 'vitest';
 import * as LimitCliff from './LimitCliff.ts';
 import * as NextPage from './NextPage.ts';
-import { threshold } from './OneLetter.ts';
+import { noteCount, threshold } from './OneLetter.ts';
 import { Summary } from './Summary.ts';
 
 const folder = new URL('../../../static/recordings/', import.meta.url);
@@ -81,14 +81,15 @@ describe.skipIf(!existsSync(file))('the article’s claims', () => {
   });
 
   it('a letter more makes the table smaller, and moves random text out of it', () => {
-    const { before, after, randomAfter, pagesSearched } = read().letters;
+    const { before, after, randomAfter, pageVisits } = read().letters;
 
     expect(before.rowBytes).toBe(threshold);
     expect(before.pages).toBeGreaterThan(after.pages * 20);
     expect(after.sidePages).toBe(0);
     expect(randomAfter.pages).toBeLessThan(after.pages);
     expect(randomAfter.sidePages).toBeGreaterThan(before.pages);
-    expect(pagesSearched.after).toBeGreaterThan(pagesSearched.before * 10);
+    expect(pageVisits.before).toBe(before.pages);
+    expect(pageVisits.after).toBe(randomAfter.pages + 3 * noteCount);
   });
 
   it('the page is cleaned as soon as less than a tenth is free, and not one byte before', () => {

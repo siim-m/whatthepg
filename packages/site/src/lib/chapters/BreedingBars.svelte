@@ -1,6 +1,7 @@
 <!-- @component How many joins the planner considers for each number of tables, by the method it uses. -->
 <script lang="ts">
   import * as Format from '#lib/figures/Format.ts';
+  import Legend from '#lib/figures/Legend.svelte';
   import type * as Breeding from './Breeding.ts';
 
   interface Props {
@@ -50,16 +51,9 @@
     </li>
   {/each}
 </ol>
-<p class="text-label mt-2 flex flex-wrap gap-x-5">
-  <span><span class="key bg-blue"></span>Joins in a full search</span>
-  <span><span class="key bg-orange"></span>Joins that Postgres considers instead</span>
-</p>
-
-<style>
-  .key {
-    display: inline-block;
-    width: 0.6875rem;
-    height: 0.6875rem;
-    margin-right: 0.4375rem;
-  }
-</style>
+<Legend
+  entries={[
+    ['blue', 'Joins in a full search'],
+    ['orange', 'Joins that Postgres considers instead'],
+  ]}
+/>

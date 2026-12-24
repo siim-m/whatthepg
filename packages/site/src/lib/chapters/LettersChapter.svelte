@@ -23,7 +23,7 @@
   <Prose>
     <p>
       Here are a thousand notes, each {Format.count(facts.lastWhole)} letters long. They fill
-      {Format.count(facts.before.pages)} pages of 8 kB. Make every note one letter longer.
+      {Format.count(facts.before.pages)} pages of 8&nbsp;kB. Make every note one letter longer.
     </p>
   </Prose>
   <Nearby height={44}>
@@ -58,16 +58,19 @@
       The limit is the largest row of which four fit on a page. A row up to that size is stored as
       it is, however wasteful the text. A larger one goes to a routine that tries to shrink it,
       first by compressing its longest value. {Format.count(facts.lastWhole + 1)} times the letter x
-      compresses to {Format.count(facts.after.storedBytes)} bytes.
+      compresses to {Format.count(facts.after.storedBytes)}&nbsp;bytes.
     </p>
     <p>
       Real text isn’t all x’s, so try random letters. The compressor finds too little to save in
       those and gives up. Then Postgres cuts the text into pieces, moves them to a side table, the
       TOAST table, and leaves a pointer in the row. In total that takes more room, but the table
-      itself drops to {Format.count(facts.randomAfter.pages)} pages. Counting the notes gets
-      cheaper, and searching their text gets dearer: it has to read
-      {Format.count(facts.pagesSearched.after)} pages, where it read
-      {Format.count(facts.pagesSearched.before)} with one letter less.
+      itself drops to {Format.count(facts.randomAfter.pages)} pages.
+    </p>
+    <p>
+      Counting the notes gets cheaper, and searching their text gets dearer. Every note now takes
+      three more visits to a page, two in the index of the side table and one in the side table
+      itself. That makes {Format.count(facts.pageVisits.after)} visits, where it was
+      {Format.count(facts.pageVisits.before)} with one letter less.
     </p>
   </Prose>
 </Chapter>

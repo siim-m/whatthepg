@@ -13,6 +13,8 @@ export const decimalSql = 'SELECT * FROM orders WHERE id = 42.0';
 export const Trip = Schema.Struct({
   /** With the recorder off, which would add more to the short run than to the long one. */
   milliseconds: Schema.Finite,
+  /** With the recorder on, which is the run that the page opens with. */
+  recordedMilliseconds: Schema.Finite,
   pages: Schema.Int,
   calls: Schema.Int,
   rowsRead: Schema.Int,
@@ -24,7 +26,8 @@ export const Facts = Schema.Struct({ whole: Trip, decimal: Trip });
 
 export type Facts = typeof Facts.Type;
 
-const timings = 9;
+/** How often each lookup is timed, to take the middle. */
+export const timings = 9;
 
 const middle = (values: ReadonlyArray<number>): number =>
   values.toSorted((one, other) => one - other)[Math.floor(values.length / 2)] ?? 0;
@@ -48,6 +51,7 @@ const travel = async (
     run,
     trip: {
       milliseconds: middle(times),
+      recordedMilliseconds: run.milliseconds,
       pages: Run.pages(run),
       calls: run.totals.calls,
       rowsRead: rowsRead(run),

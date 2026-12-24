@@ -20,7 +20,9 @@
   role="status"
 >
   {#if isRunning}
-    Running it in this tab.
+    {lab.engine._tag === 'Ready'
+      ? 'Running it in this tab.'
+      : 'This runs when Postgres has loaded.'}
   {:else if failure !== undefined}
     {failure}
   {:else if isLive}

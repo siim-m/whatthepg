@@ -4,6 +4,8 @@
   import { getLab } from '#lib/data/Lab.svelte.ts';
   import * as Format from '#lib/figures/Format.ts';
   import Provenance from '#lib/figures/Provenance.svelte';
+  import Sql from '#lib/figures/Sql.svelte';
+  import { strict } from '#lib/run/Strict.ts';
   import { Task } from '#lib/run/Task.svelte.ts';
   import CostLines from './CostLines.svelte';
   import * as LimitCliff from './LimitCliff.ts';
@@ -27,7 +29,7 @@
     if (lab.engine._tag !== 'Ready') return;
 
     task.start(async () => {
-      measured = await LimitCliff.measureAt(await lab.atlas(), lab, value);
+      measured = await LimitCliff.measureAt(await lab.atlas(), strict(lab), value);
     }, settleAfter);
   };
 
@@ -38,7 +40,7 @@
   <p
     class="border-rule bg-ground border-b px-5 py-4 font-mono text-[0.9375rem] leading-relaxed sm:px-7"
   >
-    {LimitCliff.sql}
+    <Sql text={LimitCliff.sql} />
     <span class="tabular font-bold whitespace-nowrap">LIMIT {limit}</span>
   </p>
   <div class="p-5 sm:p-7">

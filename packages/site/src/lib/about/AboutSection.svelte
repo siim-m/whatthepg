@@ -40,9 +40,10 @@
       For coverage reports, clang marks every stretch of code that runs as a unit. Between two steps
       of the compiler, a script finds those marks and adds a call to the recorder at each. It adds
       more where a function returns, where a number is assigned and where two numbers are compared.
-      That makes {Format.count(sites)} places that report as they run. The map holds all of the C
-      code that goes into the <code>postgres</code> program, with generated files such as the
-      parser. How much is recorded depends on the code:
+      That makes {Format.count(sites)} places that report as they run. The map is made of the files
+      they are in: the C files of the <code>postgres</code> program, with generated ones such as the
+      parser, headers that have code in them, and PL/pgSQL. Headers that only declare things and
+      files that only hold data are left out. How much is recorded depends on the code:
     </p>
     <dl class="my-5">
       {@render row('Most of the server', everything)}
@@ -51,9 +52,9 @@
     </dl>
     <p>
       The log leaves out repeats: a line or a call that one run of a function has come to 24 times,
-      and calls of a function that has been logged 2,000 times. Close to 16 MB it stops taking in
-      anything but code that hasn’t run before. All of it still gets counted, and code that runs for
-      the first time is always in the log.
+      and calls of a function that has been logged 2,000 times. Close to 16&nbsp;MB it stops taking
+      in anything but code that hasn’t run before. All of it still gets counted. Code that runs for
+      the first time is in the log as long as there is room for it.
     </p>
 
     <h3>Where the numbers come from</h3>
@@ -61,7 +62,8 @@
       The maps, the code with its values, the steps and the call counts are drawn from the log. So
       are the prices of plans that lost, which the recorder reads from the planner’s structs. The
       plan that won, its rows and its pages come from Postgres’ own <code>EXPLAIN</code>. Sizes and
-      raw pages come from SQL, and times from the browser’s clock.
+      raw pages come from SQL. Times come from the browser’s clock, or from that of Node.js for what
+      was measured when this page was built.
     </p>
     <p>
       Each query runs as it would under <code>EXPLAIN (ANALYZE, BUFFERS, TIMING OFF)</code>, so
@@ -109,7 +111,7 @@
     </table>
   </div>
   <Prose>
-    <p>There are four reasons for the differences:</p>
+    <p>There are five reasons for the differences:</p>
     <ul class="mt-3 mb-5 list-disc space-y-1.5 pl-5">
       <li>
         Pointers have another size, so lists, hash tables and blocks of memory fill up differently.
@@ -118,6 +120,11 @@
       <li>
         For the checksums in the write-ahead log, the GCC build uses an instruction of the processor
         that WebAssembly doesn’t have.
+      </li>
+      <li>
+        A browser has little stack, and keeps most of it where Postgres can’t measure it. So this
+        page’s C file resets where Postgres thinks the stack starts, each time Postgres checks how
+        deep it is. The GCC build leaves that out.
       </li>
       <li>
         gcov adds up every piece of code on a line, and the recorder takes the count of the first.
@@ -183,13 +190,14 @@
 {/snippet}
 
 {#snippet settings()}
-  <code>shared_buffers</code> is 16 MB. <code>fsync</code>, <code>full_page_writes</code> and
-  <code>jit</code> are off. A query is stopped after 20 seconds.
+  <code>shared_buffers</code> is 16&nbsp;MB and <code>io_method</code> is <code>sync</code>.
+  <code>fsync</code> and <code>full_page_writes</code> are off. A statement is stopped after 20
+  seconds.
 {/snippet}
 
 {#snippet build()}
-  Pointers have 32 bits. ICU, lz4 and the other optional libraries are left out. Text sorts by its
-  bytes, as in the C locale, and long values are compressed with pglz.
+  Pointers have 32 bits. ICU, LLVM, lz4 and the other optional libraries are left out. Text sorts by
+  its bytes, as in the C locale, and long values are compressed with pglz.
 {/snippet}
 
 {#snippet randomNumbers()}
@@ -198,8 +206,9 @@
 {/snippet}
 
 {#snippet speed()}
-  Everything takes longer, because it runs in a browser and takes notes. Compare the times with each
-  other and not with yours.
+  Everything takes longer, because it runs in a browser, and most runs take notes as well. The
+  recorder is off for the times in “One decimal point”, in the chapter on <code>LIMIT</code> and in
+  the one on the twelfth table. Compare the times in a figure with each other and not with yours.
 {/snippet}
 
 {#snippet number(label: string, value: number)}

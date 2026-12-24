@@ -32,7 +32,7 @@ export const Summary = Schema.Struct({
     before: OneLetter.Point,
     after: OneLetter.Point,
     randomAfter: OneLetter.Point,
-    pagesSearched: OneLetter.Facts.fields.pagesSearched,
+    pageVisits: OneLetter.Facts.fields.pageVisits,
   }),
   trash: Schema.Struct({
     updates: Schema.Int,
@@ -97,7 +97,7 @@ export const summarizeLetters = (facts: OneLetter.Facts): Summary['letters'] => 
   before: pointOf(facts, facts.lastWhole, 'repeated'),
   after: pointOf(facts, facts.lastWhole + 1, 'repeated'),
   randomAfter: pointOf(facts, facts.lastWhole + 1, 'random'),
-  pagesSearched: facts.pagesSearched,
+  pageVisits: facts.pageVisits,
 });
 
 export const summarizeTrash = ({ steps }: TrashDay.Facts): Summary['trash'] => {

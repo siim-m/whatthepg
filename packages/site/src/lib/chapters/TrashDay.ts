@@ -6,7 +6,7 @@ import type { Runner } from '#lib/run/Runner.ts';
 
 export const user = 10_000;
 
-export const updateSql = `UPDATE users SET city = 'Tallinn' WHERE id = ${user}`;
+export const updateSql = `UPDATE users SET city = 'Boston' WHERE id = ${user}`;
 
 export const selectSql = `SELECT * FROM users WHERE id = ${user}`;
 

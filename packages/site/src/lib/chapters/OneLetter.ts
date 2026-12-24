@@ -91,13 +91,13 @@ export const Facts = Schema.Struct({
   points: Schema.Array(Point),
   /** The longest repeated text that is stored as it is. */
   lastWhole: Schema.Int,
-  /** Pages that a search through random letters reads at that length, and with one letter more. */
-  pagesSearched: Schema.Struct({ before: Schema.Int, after: Schema.Int }),
+  /** How often a search through random letters visits a page, at that length and with one letter more. */
+  pageVisits: Schema.Struct({ before: Schema.Int, after: Schema.Int }),
 });
 
 export type Facts = typeof Facts.Type;
 
-const pagesToSearch = async (runner: Runner, length: number): Promise<number> => {
+const visitsToSearch = async (runner: Runner, length: number): Promise<number> => {
   await runner.run(session, `SELECT ${fill.random}(${length})`, { isRecorded: false });
 
   return Run.pages(
@@ -138,9 +138,9 @@ export const measure = async (atlas: Atlas.Atlas, runner: Runner): Promise<Facts
   return {
     points,
     lastWhole,
-    pagesSearched: {
-      before: await pagesToSearch(runner, lastWhole),
-      after: await pagesToSearch(runner, lastWhole + 1),
+    pageVisits: {
+      before: await visitsToSearch(runner, lastWhole),
+      after: await visitsToSearch(runner, lastWhole + 1),
     },
   };
 };

@@ -1,6 +1,7 @@
 import * as Schema from 'effect/Schema';
 import * as Run from '#lib/run/Run.ts';
 import { type Runner, runWarm } from '#lib/run/Runner.ts';
+import { strict } from '#lib/run/Strict.ts';
 
 export const session = { name: 'pages', setup: [] };
 
@@ -32,9 +33,7 @@ export const ask = async (
   page: number,
   order: Order
 ): Promise<ReadonlyArray<Person>> => {
-  const run = await runner.run(session, sqlFor(page, order), { isRecorded: false });
-
-  if (run.reply.error !== undefined) throw new Error(run.reply.error.message);
+  const run = await strict(runner).run(session, sqlFor(page, order), { isRecorded: false });
 
   return Run.rows(run).map(([id, name, country]) => [Number(id), name ?? '', country ?? '']);
 };

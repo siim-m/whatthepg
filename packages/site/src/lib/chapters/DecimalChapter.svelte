@@ -7,7 +7,7 @@
   import Prose from '#lib/figures/Prose.svelte';
   import Recorded from '#lib/figures/Recorded.svelte';
   import ForkList from '#lib/playground/ForkList.svelte';
-  import type * as Lookup from './Lookup.ts';
+  import * as Lookup from './Lookup.ts';
   import PairMap from './PairMap.svelte';
 
   const { facts }: { readonly facts: Lookup.Facts } = $props();
@@ -19,7 +19,7 @@
   ];
 
   const timesAsLong = $derived(
-    Number((facts.decimal.milliseconds / facts.whole.milliseconds).toPrecision(1))
+    Number((facts.decimal.milliseconds / facts.whole.milliseconds).toPrecision(2))
   );
 </script>
 
@@ -39,6 +39,11 @@
       a={{ title: 'WHERE id = 42', isCode: true, facts: factsOf(facts.whole) }}
       b={{ title: 'WHERE id = 42.0', isCode: true, facts: factsOf(facts.decimal) }}
     />
+    <p class="text-label text-muted mt-3 max-w-[42rem]">
+      Each time is the middle of {Lookup.timings} runs with nothing recorded. The run at the top of
+      the page was recorded line by line, and that one took
+      {Format.duration(facts.whole.recordedMilliseconds)}.
+    </p>
   </div>
   <Prose>
     <p>

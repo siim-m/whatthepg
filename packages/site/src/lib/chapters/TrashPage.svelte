@@ -1,5 +1,7 @@
 <!-- @component The bytes of a page, coloured by what each belongs to. -->
 <script lang="ts">
+  import * as Canvas from '#lib/figures/Canvas.ts';
+  import Legend from '#lib/figures/Legend.svelte';
   import type * as RawPage from './RawPage.ts';
 
   const { page }: { readonly page: RawPage.RawPage } = $props();
@@ -28,25 +30,19 @@
   const narrow = 640;
 
   const sheet = (canvas: HTMLCanvasElement) => {
-    const context = canvas.getContext('2d');
-
     $effect(() => {
-      if (context === null || width === 0) return;
-
-      const style = getComputedStyle(document.documentElement);
-      const color = (name: string): string => style.getPropertyValue(`--color-${name}`);
-      const scale = devicePixelRatio;
       const columns = width < narrow ? 64 : 128;
       const cellWidth = width / columns;
       const cellHeight = cellWidth * 1.55;
       const rows = Math.ceil(page.bytes.length / columns);
 
-      canvas.width = width * scale;
-      canvas.height = rows * cellHeight * scale;
-      canvas.style.height = `${rows * cellHeight}px`;
-      context.setTransform(scale, 0, 0, scale, 0, 0);
-      context.clearRect(0, 0, width, rows * cellHeight);
-      context.font = `600 ${cellWidth * 1.62}px ${style.getPropertyValue('--font-mono')}`;
+      const prepared = Canvas.prepare(canvas, width, rows * cellHeight);
+
+      if (prepared === undefined) return;
+
+      const { context, color, monospace } = prepared;
+
+      context.font = `600 ${cellWidth * 1.62}px ${monospace}`;
       context.textAlign = 'center';
       context.textBaseline = 'middle';
 
@@ -86,21 +82,14 @@
 >
   <canvas
     {@attach sheet}
-    class="block w-full"
+    class="block"
   ></canvas>
 </div>
-<p class="text-label mt-3 flex flex-wrap gap-x-5">
-  <span><span class="key bg-blue"></span>The user as they are now</span>
-  <span><span class="key bg-orange"></span>Older versions of them</span>
-  <span><span class="key bg-muted"></span>Other users</span>
-  <span><span class="key bg-quiet"></span>Free</span>
-</p>
-
-<style>
-  .key {
-    display: inline-block;
-    width: 0.6875rem;
-    height: 0.6875rem;
-    margin-right: 0.4375rem;
-  }
-</style>
+<Legend
+  entries={[
+    ['blue', 'The user as they are now'],
+    ['orange', 'Older versions of them'],
+    ['muted', 'Other users'],
+    ['quiet', 'Free'],
+  ]}
+/>

@@ -72,7 +72,7 @@
           class="tabular text-label text-muted decoration-rule hover:text-ink hover:decoration-ink mt-3 text-left underline underline-offset-4 pointer-coarse:mt-1 pointer-coarse:min-h-11"
           onclick={() => onVisit(event)}
         >
-          Event {Format.count(event)} of {Format.count(run.trace.eventCount)}
+          Event {Format.count(event + 1)} of {Format.count(run.trace.eventCount)}
         </button>
       </div>
       <figure

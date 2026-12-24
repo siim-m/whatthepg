@@ -1,6 +1,7 @@
 <!-- @component The calls around one moment of a run: time goes right, deeper calls go down. -->
 <script lang="ts">
   import * as Atlas from '@wyq/trace/Atlas';
+  import * as Canvas from '#lib/figures/Canvas.ts';
   import type { Run } from '#lib/run/Run.ts';
 
   interface Props {
@@ -80,20 +81,14 @@
   const withoutLigatures = (text: string): string => [...text].join(joiner);
 
   const draw = (canvas: HTMLCanvasElement) => {
-    const context = canvas.getContext('2d');
-
     $effect(() => {
-      if (context === null || width === 0) return;
+      const prepared = Canvas.prepare(canvas, width, height);
 
-      const scale = devicePixelRatio;
-      const style = getComputedStyle(document.documentElement);
-      const color = (name: string): string => style.getPropertyValue(`--color-${name}`);
+      if (prepared === undefined) return;
 
-      canvas.width = width * scale;
-      canvas.height = height * scale;
-      context.setTransform(scale, 0, 0, scale, 0, 0);
-      context.clearRect(0, 0, width, height);
-      context.font = `500 12px ${style.getPropertyValue('--font-mono')}`;
+      const { context, color, monospace } = prepared;
+
+      context.font = `500 12px ${monospace}`;
       context.textBaseline = 'middle';
 
       for (const { frame, left, right, row } of bars) {
@@ -138,8 +133,7 @@
 >
   <canvas
     {@attach draw}
-    class="block w-full cursor-grab touch-pan-y active:cursor-grabbing"
-    style:height="{height}px"
+    class="block cursor-grab touch-pan-y active:cursor-grabbing"
     aria-hidden="true"
     onpointerdown={(press) => {
       press.currentTarget.setPointerCapture(press.pointerId);

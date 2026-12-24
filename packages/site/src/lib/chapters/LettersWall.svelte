@@ -1,5 +1,7 @@
 <!-- @component Every page that a thousand notes take, with the rows on it, and those of the side table. -->
 <script lang="ts">
+  import * as Canvas from '#lib/figures/Canvas.ts';
+  import Legend from '#lib/figures/Legend.svelte';
   import * as OneLetter from './OneLetter.ts';
 
   interface Props {
@@ -16,14 +18,7 @@
   const tileRatio = 1.25;
 
   const wall = (canvas: HTMLCanvasElement) => {
-    const context = canvas.getContext('2d');
-
     $effect(() => {
-      if (context === null || width === 0) return;
-
-      const style = getComputedStyle(document.documentElement);
-      const color = (name: string): string => style.getPropertyValue(`--color-${name}`);
-      const scale = devicePixelRatio;
       const columns = width < 640 ? 25 : 50;
       const tile = (width + tileGap) / columns - tileGap;
       const tileHeight = tile * tileRatio;
@@ -32,13 +27,11 @@
         Math.max(pagesToKeepRoomFor, point.pages + point.sidePages) / columns
       );
 
-      const height = lines * (tileHeight + tileGap);
+      const prepared = Canvas.prepare(canvas, width, lines * (tileHeight + tileGap));
 
-      canvas.width = width * scale;
-      canvas.height = height * scale;
-      canvas.style.height = `${height}px`;
-      context.setTransform(scale, 0, 0, scale, 0, 0);
-      context.clearRect(0, 0, width, height);
+      if (prepared === undefined) return;
+
+      const { context, color } = prepared;
 
       for (let page = 0; page < point.pages + point.sidePages; page += 1) {
         const x = (page % columns) * (tile + tileGap);
@@ -79,21 +72,12 @@
 >
   <canvas
     {@attach wall}
-    class="block w-full"
+    class="block"
   ></canvas>
 </div>
-<p class="text-label mt-3 flex flex-wrap gap-x-5">
-  <span>
-    <span class={['key', ink === 'blue' ? 'bg-blue' : 'bg-orange']}></span>Pages of the table
-  </span>
-  <span><span class="key bg-muted"></span>Pages of its side table</span>
-</p>
-
-<style>
-  .key {
-    display: inline-block;
-    width: 0.6875rem;
-    height: 0.6875rem;
-    margin-right: 0.4375rem;
-  }
-</style>
+<Legend
+  entries={[
+    [ink, 'Pages of the table'],
+    ['muted', 'Pages of its side table'],
+  ]}
+/>

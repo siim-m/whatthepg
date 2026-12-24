@@ -27,7 +27,7 @@
 >
   <Prose>
     <p>
-      You want the orders placed since 8 September 2025, sorted by id. There are
+      You want the orders placed since 8&nbsp;September 2025, sorted by id. There are
       {Format.count(facts.matches)} of them and you only need a screenful, so you add a
       <code>LIMIT</code>. Ask for {lastSlow} rows and it takes
       {Format.duration(slow?.milliseconds ?? 0)}. Ask for {lastSlow + 1} and it takes

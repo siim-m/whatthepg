@@ -12,6 +12,7 @@ interface Step {
 
 /** Everything one call did itself, leaving out the calls it made. */
 export interface Call {
+  readonly frame: number;
   readonly source: FunctionSource;
   readonly hits: Coverage.RegionHits;
   readonly notes: ReadonlyArray<Values.Note>;
@@ -68,6 +69,7 @@ export const read = (
   const end = trace.frames.end[frame] ?? 0;
 
   return {
+    frame,
     source,
     hits,
     notes: Values.notesOf(atlas, trace, source, frame),

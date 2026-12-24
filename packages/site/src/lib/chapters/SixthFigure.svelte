@@ -5,13 +5,18 @@
   import { getLab } from '#lib/data/Lab.svelte.ts';
   import * as Format from '#lib/figures/Format.ts';
   import Provenance from '#lib/figures/Provenance.svelte';
+  import Sql from '#lib/figures/Sql.svelte';
+  import { strict } from '#lib/run/Strict.ts';
   import { Task } from '#lib/run/Task.svelte.ts';
+  import { Follower } from './Follower.ts';
   import * as SixthRun from './SixthRun.ts';
 
   const { facts }: { readonly facts: SixthRun.Facts } = $props();
 
   const lab = getLab();
+  const postgres = strict(lab);
   const task = new Task();
+  const server = new Follower(lab, SixthRun.session);
   const recorded = untrack(() => facts.executions);
   const mostPages = Math.max(...recorded.map(({ pages }) => pages));
 
@@ -20,37 +25,55 @@
   let isLive = $state(false);
 
   const last = $derived(executions.at(-1));
+  const isDone = $derived((task.isRunning ? wanted : executions.length) >= recorded.length);
 
-  // WARNING: the counter is the server's, so what the recording already shows is run again before anything is added.
   const executeLive = async (): Promise<void> => {
     const atlas = await lab.atlas();
-    const measured = isLive ? [...executions] : [];
 
-    if (!isLive) await lab.reset(SixthRun.session);
+    const runOnce = async (): Promise<SixthRun.Execution> =>
+      SixthRun.executionOf(atlas, await postgres.run(SixthRun.session, SixthRun.sql));
 
-    while (measured.length < wanted) {
-      measured.push(SixthRun.executionOf(atlas, await lab.run(SixthRun.session, SixthRun.sql)));
+    while (executions.length < wanted) {
+      let measured = executions;
 
-      if (measured.length < executions.length) continue;
+      // WARNING: the counter is the server's, so it has to run what the figure already shows too.
+      const repeat = async (): Promise<void> => {
+        measured = [];
 
-      executions = [...measured];
+        while (measured.length < executions.length) measured = [...measured, await runOnce()];
+      };
+
+      const next = await server.step(repeat, runOnce);
+
+      executions = [...measured, next];
       isLive = true;
     }
   };
 
   const execute = (): void => {
-    if (!task.isRunning) wanted = executions.length;
+    if (task.isRunning) {
+      wanted += 1;
 
-    wanted += 1;
+      return;
+    }
 
-    if (lab.engine._tag === 'Ready') task.start(executeLive);
-    else executions = recorded.slice(0, wanted);
+    wanted = executions.length + 1;
+
+    if (server.canStep()) {
+      task.start(executeLive);
+
+      return;
+    }
+
+    task.failure = undefined;
+    executions = recorded.slice(0, wanted);
+    isLive = false;
   };
 
   const restart = (): void => {
+    server.leave();
     executions = [];
     isLive = false;
-    wanted = 0;
     execute();
   };
 </script>
@@ -59,14 +82,14 @@
   <div
     class="border-rule bg-ground border-b px-5 py-4 font-mono text-[0.9375rem] leading-relaxed sm:px-7"
   >
-    <p class="text-muted">{SixthRun.prepareSql};</p>
-    <p class="mt-1 font-bold">{SixthRun.sql};</p>
+    <p class="text-muted"><Sql text={SixthRun.prepareSql} />;</p>
+    <p class="mt-1 font-bold"><Sql text={SixthRun.sql} />;</p>
   </div>
   <div class="p-5 sm:p-7">
     <div class="flex flex-wrap items-center gap-x-2.5 gap-y-3">
       <Button
         isPrimary
-        isDisabled={Math.max(wanted, executions.length) >= recorded.length}
+        isDisabled={isDone}
         onPress={execute}
       >
         Run it again
@@ -91,14 +114,14 @@
     <ol class="tabular mt-6 grid gap-1.5">
       {#each { length: recorded.length }, index (index)}
         {const execution = $derived(executions[index])}
-        {const isRunning = $derived(task.isRunning && index >= executions.length && index < wanted)}
+        {const isWanted = $derived(task.isRunning && index >= executions.length && index < wanted)}
         <li
           class="grid h-8 grid-cols-[1.25rem_3.75rem_1fr] items-center gap-2 max-sm:h-12 sm:grid-cols-[1.75rem_4.5rem_1fr] sm:gap-3"
         >
           <span
             class={[
               'pt-0.5 text-right',
-              execution === undefined && !isRunning ? 'text-quiet' : 'text-muted',
+              execution === undefined && !isWanted ? 'text-quiet' : 'text-muted',
             ]}
           >
             {index + 1}
@@ -123,8 +146,10 @@
                 <span><span class="max-sm:hidden">through</span> {execution.index}</span>
               </span>
             </span>
-          {:else if isRunning}
-            <span class="waiting text-label text-muted col-start-3 pt-0.5">Running</span>
+          {:else if isWanted}
+            <span class="waiting text-label text-muted col-start-3 pt-0.5">
+              {index === executions.length && lab.engine._tag === 'Ready' ? 'Running' : 'Waiting'}
+            </span>
           {/if}
         </li>
       {/each}

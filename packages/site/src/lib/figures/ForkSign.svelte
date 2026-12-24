@@ -13,6 +13,8 @@
 </script>
 
 <script lang="ts">
+  import Sql from './Sql.svelte';
+
   interface Props {
     readonly a: Board;
     readonly b: Board;
@@ -24,7 +26,7 @@
 </script>
 
 {#if shared !== undefined}
-  <p class="mb-3 font-mono text-[0.9375rem] font-bold sm:text-[1.0625rem]">{shared}</p>
+  <p class="mb-3 font-mono text-[0.9375rem] font-bold sm:text-[1.0625rem]"><Sql text={shared} /></p>
 {/if}
 <div class="fork">
   <svg
