@@ -66,7 +66,9 @@ const captureCommands = Effect.gen(function* () {
     );
 
   yield* files.remove(draft, { force: true });
-  yield* make('src/backend', 'submake-libpgport', 'generated-headers');
+  // WARNING: asked for at once, both of these write the same headers and get in each other's way.
+  yield* make('src/backend', 'generated-headers');
+  yield* make('src/backend', 'submake-libpgport');
   yield* make('src/backend', 'postgres');
   yield* make('src/bin/initdb', 'initdb');
   yield* Effect.forEach(ModuleTable.modules, ({ directory }) => make(directory, 'all'), {
