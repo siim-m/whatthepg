@@ -12,9 +12,15 @@ export interface Segment {
 
 export interface PaintedLine {
   readonly number: number;
+  /** The columns before the text starts, less those that the whole excerpt shares. */
+  readonly indent: number;
   readonly segments: ReadonlyArray<Segment>;
-  /** How often each run came through the line; undefined where the line holds no code. */
-  readonly hits: ReadonlyArray<number> | undefined;
+}
+
+/** Lines of a file, both ends included. */
+export interface Range {
+  readonly from: number;
+  readonly to: number;
 }
 
 const inks: ReadonlyArray<Ink> = ['None', 'A', 'B', 'Both'];
@@ -28,21 +34,53 @@ interface Sheet {
   readonly firstLine: number;
 }
 
+type Span = readonly [startLine: number, startColumn: number, endLine: number, endColumn: number];
+
 const markSpan = (
   sheet: Sheet,
-  [startLine, startColumn, endLine, endColumn]: readonly [number, number, number, number],
+  [startLine, startColumn, endLine, endColumn]: Span,
   mark: number
 ): void => {
-  for (let line = startLine; line <= endLine; line += 1) {
-    const marks = sheet.marks[line - sheet.firstLine];
+  const lastLine = Math.min(endLine, sheet.firstLine + sheet.marks.length - 1);
 
-    if (marks === undefined) continue;
-
-    const from = line === startLine ? startColumn - 1 : 0;
-    const to = line === endLine ? endColumn - 1 : marks.length;
-
-    marks.fill(mark, from, to);
+  for (let line = Math.max(startLine, sheet.firstLine); line <= lastLine; line += 1) {
+    sheet.marks[line - sheet.firstLine]?.fill(
+      mark,
+      line === startLine ? startColumn - 1 : 0,
+      line === endLine ? endColumn - 1 : undefined
+    );
   }
+};
+
+type Columns = readonly [from: number, to: number];
+
+interface Comments {
+  readonly spans: ReadonlyArray<Columns>;
+  readonly goesOn: boolean;
+}
+
+const commentOrQuote = /\/\*.*?(?:\*\/|$)|\/\/.*|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/gu;
+
+const isOpenComment = (text: string): boolean =>
+  text.startsWith('/*') && (text.length < 4 || !text.endsWith('*/'));
+
+const commentsOn = (text: string, startsInside: boolean): Comments => {
+  if (startsInside && !text.includes('*/')) return { spans: [[0, text.length]], goesOn: true };
+
+  const codeStart = startsInside ? text.indexOf('*/') + 2 : 0;
+  const spans: Array<Columns> = startsInside ? [[0, codeStart]] : [];
+  let goesOn = false;
+
+  if (!text.includes('/', codeStart)) return { spans, goesOn };
+
+  for (const { 0: found, index } of text.slice(codeStart).matchAll(commentOrQuote)) {
+    if (!found.startsWith('/')) continue;
+
+    spans.push([codeStart + index, codeStart + index + found.length]);
+    goesOn = isOpenComment(found);
+  }
+
+  return { spans, goesOn };
 };
 
 const markComments = (sheet: Sheet, lines: ReadonlyArray<string>, functionLine: number): void => {
@@ -52,28 +90,18 @@ const markComments = (sheet: Sheet, lines: ReadonlyArray<string>, functionLine: 
   // WARNING: the shown lines may start inside a comment, so reading starts where the function does.
   for (let line = Math.min(functionLine, sheet.firstLine); line <= lastLine; line += 1) {
     const text = lines[line - 1] ?? '';
-    const marks = sheet.marks[line - sheet.firstLine] ?? new Uint8Array(text.length);
-    let isQuoted = false;
+    const { spans, goesOn } = commentsOn(text, isInside);
 
-    for (let at = 0; at < text.length; at += 1) {
-      if (isInside) {
-        marks[at] = commentBit;
+    for (const [from, to] of spans) {
+      const marks = sheet.marks[line - sheet.firstLine];
 
-        if (text.startsWith('*/', at)) {
-          marks[at + 1] = commentBit;
-          at += 1;
-          isInside = false;
-        }
-      } else if (text[at] === '"' && text[at - 1] !== '\\') isQuoted = !isQuoted;
-      else if (!isQuoted && text.startsWith('/*', at)) {
-        isInside = true;
-        marks[at] = commentBit;
-      }
+      marks?.fill(0, text.slice(0, from).trimEnd().length, from);
+      marks?.fill(commentBit, from, to);
     }
+
+    isInside = goesOn;
   }
 };
-
-const semicolon = ';'.charCodeAt(0);
 
 // WARNING: clang's regions stop just short of the semicolon that ends a statement.
 const joinSemicolons = (sheet: Sheet, lines: ReadonlyArray<string>): void => {
@@ -81,25 +109,29 @@ const joinSemicolons = (sheet: Sheet, lines: ReadonlyArray<string>): void => {
     const text = lines[sheet.firstLine + index - 1] ?? '';
 
     for (let at = 1; at < text.length; at += 1) {
-      if (text.charCodeAt(at) === semicolon) marks[at] = marks[at - 1] ?? 0;
+      if (text[at] === ';') marks[at] = marks[at - 1] ?? 0;
     }
   }
 };
 
-const clearIndentation = (sheet: Sheet, lines: ReadonlyArray<string>): void => {
-  for (const [index, marks] of sheet.marks.entries()) {
-    const text = lines[sheet.firstLine + index - 1] ?? '';
+const columnsBefore = (text: string): number => {
+  let columns = 0;
 
-    marks.fill(0, 0, text.length - text.trimStart().length);
+  for (const character of text) {
+    if (character === '\t') columns += tabWidth - (columns % tabWidth);
+    else if (character === ' ') columns += 1;
+    else return columns;
   }
+
+  return columns;
 };
 
 const segmentsOf = (text: string, marks: Uint8Array): ReadonlyArray<Segment> => {
   const segments: Array<Segment> = [];
-  let start = 0;
-  let column = 0;
+  let start = text.length - text.trimStart().length;
+  let column = columnsBefore(text);
 
-  for (let at = 1; at <= text.length; at += 1) {
+  for (let at = start + 1; at <= text.length; at += 1) {
     if (at < text.length && marks[at] === marks[start]) continue;
 
     let expanded = '';
@@ -124,19 +156,28 @@ const segmentsOf = (text: string, marks: Uint8Array): ReadonlyArray<Segment> => 
   return segments;
 };
 
-/** Paints a function's source with the inks of one or two runs, down to parts of a line. */
+/** The indentation that all of an excerpt's lines share, in columns. */
+export const sharedIndent = (lines: ReadonlyArray<string>, { from, to }: Range): number => {
+  let shared = Number.POSITIVE_INFINITY;
+
+  for (const line of lines.slice(from - 1, to)) {
+    if (line.trim() !== '') shared = Math.min(shared, columnsBefore(line));
+  }
+
+  return Number.isFinite(shared) ? shared : 0;
+};
+
+/** Paints lines of a function's source with the inks of one or two runs, down to parts of a line. */
 export const paint = (
   detail: Atlas.FunctionDetail,
   lines: ReadonlyArray<string>,
   runs: ReadonlyArray<Coverage.RegionHits>,
-  range: { readonly from: number; readonly to: number }
+  { from, to }: Range,
+  indentLeftOut = 0
 ): ReadonlyArray<PaintedLine> => {
   const sheet: Sheet = {
-    firstLine: range.from,
-    marks: Array.from(
-      { length: range.to - range.from + 1 },
-      (_, index) => new Uint8Array((lines[range.from + index - 1] ?? '').length)
-    ),
+    firstLine: from,
+    marks: lines.slice(from - 1, to).map((line) => new Uint8Array(line.length)),
   };
 
   const markOf = (count: ReadonlyArray<number>): number =>
@@ -147,10 +188,10 @@ export const paint = (
 
   const bodyLine = detail.regions[0]?.[1] ?? detail.line;
 
-  markSpan(sheet, [range.from, 1, bodyLine, 1], range.from <= detail.line ? markOf([0]) : 0);
+  markSpan(sheet, [from, 1, bodyLine, 1], from <= detail.line ? markOf([0]) : 0);
 
   for (const [kind, startLine, startColumn, endLine, endColumn, count] of detail.regions) {
-    if (kind === 'Gap') continue;
+    if (kind === 'Gap' || startLine > to || endLine < from) continue;
 
     markSpan(
       sheet,
@@ -160,61 +201,16 @@ export const paint = (
   }
 
   joinSemicolons(sheet, lines);
-  clearIndentation(sheet, lines);
   markComments(sheet, lines, detail.line);
 
-  const hits = runs.map((run) => Coverage.lineHits(detail, run));
-
   return sheet.marks.map((marks, index) => {
-    const number = range.from + index;
-    const counts = hits.map((run) => run.get(number));
+    const text = lines[from + index - 1] ?? '';
+    const isBlank = text.trim() === '';
 
     return {
-      number,
-      segments: segmentsOf(lines[number - 1] ?? '', marks),
-      hits: counts.some((count) => count === undefined)
-        ? undefined
-        : counts.map((count) => count ?? 0),
-    };
-  });
-};
-
-/** A line without its indentation, which is a number of columns instead. */
-export interface IndentedLine extends PaintedLine {
-  readonly indent: number;
-}
-
-const indentOf = ({ segments }: PaintedLine): number => {
-  const text = segments.map((segment) => segment.text).join('');
-
-  return text.length - text.trimStart().length;
-};
-
-/** Takes the indentation out of an excerpt's lines, and leaves out the part that they all share. */
-export const dedent = (lines: ReadonlyArray<PaintedLine>): ReadonlyArray<IndentedLine> => {
-  const isBlank = ({ segments }: PaintedLine): boolean =>
-    segments.every(({ text }) => text.trim() === '');
-
-  const shared = Math.min(...lines.filter((line) => !isBlank(line)).map(indentOf));
-
-  return lines.map((line) => {
-    if (isBlank(line)) return { ...line, segments: [], indent: 0 };
-
-    const indent = indentOf(line);
-    let left = indent;
-
-    const segments = line.segments.map((segment) => {
-      const cut = Math.min(left, segment.text.length);
-
-      left -= cut;
-
-      return { ...segment, text: segment.text.slice(cut) };
-    });
-
-    return {
-      ...line,
-      segments: segments.filter(({ text }) => text !== ''),
-      indent: indent - shared,
+      number: from + index,
+      indent: isBlank ? 0 : columnsBefore(text) - indentLeftOut,
+      segments: isBlank ? [] : segmentsOf(text, marks),
     };
   });
 };

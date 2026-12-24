@@ -1,15 +1,17 @@
 <!-- @component One lookup from text to row, a stop at a time, with the values it had there. -->
 <script lang="ts">
   import type * as Atlas from '@wyq/trace/Atlas';
-  import * as Explain from '@wyq/trace/Explain';
   import CodeView from '#lib/code/CodeView.svelte';
-  import * as Values from '#lib/code/Values.ts';
+  import type * as Values from '#lib/code/Values.ts';
   import type { FunctionSource } from '#lib/data/AtlasFiles.ts';
   import { getLab } from '#lib/data/Lab.svelte.ts';
+  import * as Format from '#lib/figures/Format.ts';
   import SourceLink from '#lib/figures/SourceLink.svelte';
   import type { Run } from '#lib/run/Run.ts';
   import BinarySearch from './BinarySearch.svelte';
-  import { locate, steps } from './Steps.ts';
+  import * as Call from './Call.ts';
+  import Message from './Message.svelte';
+  import { factsOf, locate, steps } from './Steps.ts';
 
   interface Props {
     readonly atlas: Atlas.Atlas;
@@ -21,9 +23,10 @@
   const { atlas, run, onVisit }: Props = $props();
 
   const lab = getLab();
-  const numbers = new Intl.NumberFormat('en-US');
   const maxValues = 2;
   const maxColumns = 82;
+
+  const facts = $derived(factsOf(atlas, run));
 
   const stops = $derived(
     steps.flatMap((step) => {
@@ -33,6 +36,13 @@
     })
   );
 
+  const latestOf = (notes: ReadonlyArray<Values.Note>): string => {
+    const texts = notes.map(({ text }) => text);
+    const latest = [...new Set(texts.slice(-maxValues))].join(', ');
+
+    return texts.length > maxValues && new Set(texts).size > 1 ? `… ${latest}` : latest;
+  };
+
   const latestValuesThatFit = (
     source: FunctionSource,
     focus: number,
@@ -40,7 +50,7 @@
   ): ReadonlyMap<number, string> =>
     new Map(
       [...Map.groupBy(notes, ({ line }) => line)].flatMap(([line, found]) => {
-        const text = [...new Set(found.slice(-maxValues).map((note) => note.text))].join(', ');
+        const text = latestOf(found);
         const code = (source.lines[line - 1] ?? '').replaceAll('\t', '    ');
 
         return line === focus || code.length + text.length < maxColumns ? [[line, text]] : [];
@@ -50,50 +60,49 @@
 
 <ol class="journey">
   {#each stops as { step, stop } (step.title)}
-    {const startedAt = $derived(run.trace.frames.start[stop.frame] ?? 0)}
+    {const source = $derived(await lab.functionSource(stop.functionIndex))}
+    {const call = $derived(Call.read(atlas, run.trace, source, stop.frame))}
+    {const event = $derived(Call.lastEventAt(call, step.line) ?? 0)}
     <li class="stop">
       <div class="text">
         <h3 class="text-[1.625rem] leading-tight font-extrabold">{step.title}</h3>
-        <p class="mt-2.5 text-[1.0625rem] leading-relaxed">{step.text}</p>
+        <p class="mt-2.5 text-[1.0625rem] leading-relaxed">{step.text(facts)}</p>
         <button
           type="button"
-          class="tabular text-label text-muted decoration-rule hover:text-ink hover:decoration-ink mt-3 text-left underline underline-offset-4"
-          onclick={() => onVisit(startedAt)}
+          class="tabular text-label text-muted decoration-rule hover:text-ink hover:decoration-ink mt-3 text-left underline underline-offset-4 pointer-coarse:mt-1 pointer-coarse:min-h-11"
+          onclick={() => onVisit(event)}
         >
-          Event {numbers.format(startedAt)} of {numbers.format(run.trace.eventCount)}
+          Event {Format.count(event)} of {Format.count(run.trace.eventCount)}
         </button>
       </div>
-      <div class="code">
-        {const source = $derived(await lab.functionSource(stop.functionIndex))}
-        <figure class="rounded-control border-rule bg-paper overflow-hidden border">
-          <figcaption class="border-rule bg-ground border-b px-4 pt-2 pb-1.5">
-            <SourceLink
-              {source}
-              line={step.line}
-            />
-          </figcaption>
-          <CodeView
+      <figure
+        class="rounded-control border-rule bg-paper min-w-0 self-start overflow-hidden border"
+      >
+        <figcaption class="border-rule bg-ground border-b px-4 pt-2 pb-1.5">
+          <SourceLink
             {source}
-            runs={[Explain.frameHits(atlas, run.trace, stop.frame)]}
-            range={{ from: step.line - step.before, to: step.line + step.after }}
-            focus={{ from: step.line, to: step.line }}
-            values={latestValuesThatFit(
-              source,
-              step.line,
-              Values.notesOf(atlas, run.trace, source, stop.frame)
-            )}
+            line={step.line}
           />
-          {#if step.functionName === '_bt_binsrch'}
-            <div class="border-rule border-t px-4 py-4">
-              <BinarySearch
-                {atlas}
-                {run}
-                {source}
-              />
-            </div>
-          {/if}
-        </figure>
-      </div>
+        </figcaption>
+        <CodeView
+          {source}
+          runs={[call.hits]}
+          range={{ from: step.line - step.before, to: step.line + step.after }}
+          focus={{ from: step.line, to: step.line }}
+          values={latestValuesThatFit(source, step.line, call.notes)}
+        />
+        {#if step.functionName === '_bt_binsrch'}
+          <div class="border-rule border-t px-4 py-4">
+            <BinarySearch
+              {atlas}
+              {run}
+              {source}
+            />
+          </div>
+        {:else if step.functionName === 'printtup'}
+          <div class="border-rule border-t px-4 py-4"><Message {run} /></div>
+        {/if}
+      </figure>
     </li>
   {/each}
 </ol>
@@ -109,7 +118,7 @@
     position: relative;
     display: grid;
     gap: 1.25rem;
-    padding: 0 0 3.5rem 2.5rem;
+    padding: 0 0 3.5rem 2rem;
   }
 
   .stop::before {
@@ -138,8 +147,10 @@
     content: '';
   }
 
-  .code {
-    min-width: 0;
+  @media (width >= 40rem) {
+    .stop {
+      padding-left: 2.5rem;
+    }
   }
 
   @media (width >= 64rem) {

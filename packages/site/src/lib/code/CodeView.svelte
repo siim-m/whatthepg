@@ -1,6 +1,7 @@
 <script lang="ts">
-  import type * as Coverage from '@wyq/trace/Coverage';
+  import * as Coverage from '@wyq/trace/Coverage';
   import type { FunctionSource } from '#lib/data/AtlasFiles.ts';
+  import Lazy from './Lazy.svelte';
   import * as Paint from './Paint.ts';
 
   interface SideNote {
@@ -13,9 +14,9 @@
     readonly source: FunctionSource;
     readonly runs: ReadonlyArray<Coverage.RegionHits>;
     /** The lines to show, both included. */
-    readonly range: { readonly from: number; readonly to: number };
+    readonly range: Paint.Range;
     /** Lines to point at. */
-    readonly focus?: { readonly from: number; readonly to: number } | undefined;
+    readonly focus?: Paint.Range | undefined;
     /** What the recorder saw, set under the line it belongs to. */
     readonly notes?: ReadonlyArray<SideNote>;
     /** Values that belong after a line's own text. */
@@ -33,78 +34,138 @@
     hasCounts = false,
   }: Props = $props();
 
-  const painted = $derived(Paint.dedent(Paint.paint(source.detail, source.lines, runs, range)));
-  const gutter = $derived(`${String(range.to).length + 1}ch`);
+  const wholeLimit = 300;
+  const blockLength = 60;
+
+  // WARNING: base_yyparse has 23,000 lines, which take a browser seconds to lay out.
+  const blocks = $derived.by((): ReadonlyArray<Paint.Range> => {
+    const length = range.to - range.from + 1;
+
+    return length <= wholeLimit
+      ? [range]
+      : Array.from({ length: Math.ceil(length / blockLength) }, (_, index) => {
+          const from = range.from + index * blockLength;
+
+          return { from, to: Math.min(range.to, from + blockLength - 1) };
+        });
+  });
+
+  const indentLeftOut = $derived(Paint.sharedIndent(source.lines, range));
 
   const isFocused = (line: number): boolean =>
     focus !== undefined && line >= focus.from && line <= focus.to;
 
-  const counts = new Intl.NumberFormat('en-US', { notation: 'compact' });
+  const isNearFocus = ({ from, to }: Paint.Range): boolean =>
+    blocks.length === 1 ||
+    (focus !== undefined && focus.to >= from - blockLength && focus.from <= to + blockLength);
+
+  const hasCode = ({ segments }: Paint.PaintedLine): boolean =>
+    segments.some(({ isComment }) => !isComment);
+
+  const countFormat = new Intl.NumberFormat('en-US', { notation: 'compact' });
+  const widestCount = 4;
+
+  const countsOf = (lines: Paint.Range): ((line: number) => string) => {
+    if (!hasCounts) return () => '';
+
+    const hits = runs.map((run) => Coverage.lineHits(source.detail, run, lines));
+
+    return (line) => {
+      const counts = hits.map((run) => run.get(line) ?? 0);
+
+      return counts.every((count) => count === 0)
+        ? ''
+        : counts.map((count) => countFormat.format(count)).join('/');
+    };
+  };
 </script>
 
 <div
   class={['code', runs.length > 1 && 'is-pair']}
-  style:--gutter={gutter}
+  style:--gutter="{String(range.to).length + 1}ch"
+  style:--count-width="{runs.length * (widestCount + 1) - 1}ch"
 >
-  <pre><code
-      >{#each painted as line (line.number)}<span
-          class={['line', isFocused(line.number) && 'is-focused']}
-          style:--indent={line.indent}
-          data-line={line.number}
-          ><span class="number">{line.number}</span>{#if hasCounts}<span class="count"
-              >{line.hits === undefined || line.hits.every((hits) => hits === 0)
-                ? ''
-                : line.hits.map((hits) => counts.format(hits)).join('/')}</span
-            >{/if}<span class="text"
-            >{#each line.segments as segment, index (index)}<span
-                class={segment.isComment ? 'comment' : `ink-${segment.ink}`}>{#each Paint.breakable(segment) as piece, at (at)}{#if piece === '->'}<wbr /><span
-                    class="arrow">{piece}</span
-                  >{:else}{piece}{#if piece.endsWith('(') && !segment.isComment}<wbr />{/if}{/if}{/each}</span
-              >{/each}{#if values.has(line.number)}<span class="value"
-                >{values.get(line.number)}</span
-              >{/if}</span
-          ></span
-        >{#each notes.filter((note) => note.line === line.number) as note, index (index)}<span
-            class="note"
-            style:--indent={line.indent}><span class="board board-{note.side}">{note.text}</span
-            ></span
-          >{/each}{/each}</code
-    ></pre>
+  {#each blocks as block (`${source.functionIndex}:${block.from}`)}
+    <Lazy
+      lines={block.to - block.from + 1}
+      isWanted={isNearFocus(block)}
+    >
+      {const painted = $derived(
+        Paint.paint(source.detail, source.lines, runs, block, indentLeftOut)
+      )}
+      {const countOf = $derived(countsOf(block))}
+      <pre><code
+          >{#each painted as line (line.number)}<span
+              class={['line', isFocused(line.number) && 'is-focused']}
+              style:--indent={line.indent}
+              data-line={line.number}
+              ><span class="number">{line.number}</span>{#if hasCounts}<span class="count"
+                  >{hasCode(line) ? countOf(line.number) : ''}</span
+                >{/if}<span class="text"
+                >{#each line.segments as segment, index (index)}<span
+                    class={segment.isComment ? 'comment' : `ink-${segment.ink}`}>{#each Paint.breakable(segment) as piece, at (at)}{#if piece === '->'}<wbr /><span
+                        class="arrow">{piece}</span
+                      >{:else}{piece}{#if piece.endsWith('(') && !segment.isComment}<wbr />{/if}{/if}{/each}</span
+                  >{/each}{#if values.has(line.number)}<span class="values"
+                    >{#each values.get(line.number)?.split(', ') as value, at (at)}{at > 0
+                        ? ', '
+                        : ''}<span class="value">{value}</span>{/each}</span
+                  >{/if}</span
+              ></span
+            >{#each notes.filter((note) => note.line === line.number) as note, index (index)}<span
+                class="note"
+                style:--indent={line.indent}><span class="board board-{note.side}">{note.text}</span
+                ></span
+              >{/each}{/each}</code
+        ></pre>
+    </Lazy>
+  {/each}
 </div>
 
 <style>
   .code {
+    --line-height: calc(var(--text-code) * var(--text-code--line-height));
+
     container-type: inline-size;
     font-family: var(--font-mono);
     font-size: var(--text-code);
     line-height: var(--text-code--line-height);
     font-variant-ligatures: none;
+    padding-block: 0.75rem;
   }
 
   pre {
     --indent-kept: 1;
+    --indent-limit: 45cqi;
+    --side: 1rem;
 
     margin: 0;
-    padding-block: 0.75rem;
   }
 
   @container (width < 40rem) {
     pre {
       --indent-kept: 0.5;
+      --indent-limit: 12ch;
+      --side: 0.625rem;
     }
+  }
+
+  .line,
+  .note {
+    --indented: min(var(--indent) * var(--indent-kept) * 1ch, var(--indent-limit));
   }
 
   .line {
     display: flex;
     align-items: baseline;
-    min-height: calc(var(--text-code) * var(--text-code--line-height));
-    padding-right: 1rem;
+    min-height: var(--line-height);
+    padding-right: var(--side);
   }
 
   .number,
   .count {
     flex: none;
-    color: var(--color-faint);
+    color: var(--color-dim);
     text-align: right;
     user-select: none;
   }
@@ -115,16 +176,15 @@
   }
 
   .count {
-    width: 6ch;
+    width: var(--count-width);
     font-size: 0.6875rem;
-    color: var(--color-muted);
   }
 
   .text {
     --hang: 2ch;
 
     min-width: 0;
-    padding-left: calc(1rem + var(--indent) * var(--indent-kept) * 1ch + var(--hang));
+    padding-left: calc(var(--side) + var(--indented) + var(--hang));
     text-indent: calc(var(--hang) * -1);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -144,18 +204,16 @@
     font-weight: 700;
   }
 
-  .comment {
-    color: var(--color-muted);
-  }
-
+  .comment,
   .ink-None {
-    color: var(--color-faint);
+    color: var(--color-dim);
   }
 
   .ink-A,
   .ink-B,
   .ink-Both {
     color: var(--color-ink);
+    font-weight: 600;
   }
 
   .is-pair .ink-A {
@@ -168,17 +226,21 @@
     color: var(--color-orange-deep);
   }
 
+  .values,
   .value {
     display: inline-block;
-    padding-left: 2ch;
     text-indent: 0;
     color: var(--color-blue-deep);
   }
 
+  .values {
+    padding-left: 2ch;
+  }
+
   .note {
     display: block;
-    padding: 0.25rem 1rem 0.375rem
-      calc(var(--gutter) + 1.5rem + min(var(--indent) * var(--indent-kept), 12) * 1ch);
+    padding: 0.25rem var(--side) 0.375rem
+      calc(var(--gutter) + 0.5rem + var(--side) + var(--indented));
     white-space: normal;
   }
 

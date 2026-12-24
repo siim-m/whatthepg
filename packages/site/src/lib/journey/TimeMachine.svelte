@@ -1,16 +1,20 @@
 <!-- @component Steps through a run event by event, forwards and back, with the calls and values of each moment. -->
 <script lang="ts">
   import * as Atlas from '@wyq/trace/Atlas';
-  import * as Explain from '@wyq/trace/Explain';
+  import { MediaQuery } from 'svelte/reactivity';
   import CodeView from '#lib/code/CodeView.svelte';
-  import * as Values from '#lib/code/Values.ts';
-  import type { FunctionSource } from '#lib/data/AtlasFiles.ts';
+  import type { Range } from '#lib/code/Paint.ts';
+  import SourceDialog from '#lib/code/SourceDialog.svelte';
+  import Button from '#lib/controls/Button.svelte';
   import { getLab } from '#lib/data/Lab.svelte.ts';
+  import * as Format from '#lib/figures/Format.ts';
   import SourceLink from '#lib/figures/SourceLink.svelte';
   import Scrubber from '#lib/hero/Scrubber.svelte';
   import * as Phases from '#lib/run/Phases.ts';
   import type { Run } from '#lib/run/Run.ts';
+  import * as Call from './Call.ts';
   import CallChart from './CallChart.svelte';
+  import CallStack from './CallStack.svelte';
 
   interface Props {
     readonly atlas: Atlas.Atlas;
@@ -22,83 +26,89 @@
   const { atlas, run, event, onMove }: Props = $props();
 
   const lab = getLab();
-  const numbers = new Intl.NumberFormat('en-US');
+  const isWide = new MediaQuery('width >= 64rem');
   const trace = $derived(run.trace);
   const phases = $derived(Phases.phasesOf(atlas, run));
   const frame = $derived(trace.frameOf[event] ?? 0);
-  const functionIndex = $derived(trace.frames.functionIndex[frame] ?? 0);
 
-  let source = $state.raw<FunctionSource>();
+  let call = $state.raw<Call.Call>();
+  let hasFailed = $state(false);
+  let attempts = $state(0);
+  let isWhole = $state(false);
 
   $effect(() => {
-    const wanted = functionIndex;
+    const [wantedTrace, wantedFrame] = [trace, frame];
 
-    void lab.functionSource(wanted).then((found) => {
-      if (wanted === functionIndex) source = found;
-    });
+    void attempts;
+
+    lab.functionSource(trace.frames.functionIndex[frame] ?? 0).then(
+      (source) => {
+        if (wantedTrace !== trace || wantedFrame !== frame) return;
+
+        call = Call.read(atlas, trace, source, frame);
+        hasFailed = false;
+      },
+      () => {
+        if (wantedFrame === frame) hasFailed = true;
+      }
+    );
   });
 
-  const stack = $derived.by(() => {
-    const frames: Array<number> = [];
+  const moment = $derived(call === undefined ? undefined : Call.momentAt(call, event));
 
-    for (let at = frame; at !== -1; at = trace.frames.parent[at] ?? -1) frames.push(at);
-
-    return frames;
+  const wholeRange = ({ source: { detail } }: Call.Call): Range => ({
+    from: Math.max(1, detail.line - 1),
+    to: detail.end,
   });
 
-  const moment = $derived.by(() => {
-    if (source === undefined || source.functionIndex !== functionIndex) return undefined;
+  const excerpt = { lines: 21, before: 4, stride: 5 };
 
-    const hits = new Map<number, number>();
-    let latest = 0;
+  // WARNING: the excerpt moves on in strides, so that the code stands still for most steps.
+  const excerptAround = (all: Range, line: number): Range => {
+    if (all.to - all.from < excerpt.lines + excerpt.stride) return all;
 
-    for (const own of Explain.ownEvents(atlas, trace, frame)) {
-      if (own.event > event) break;
+    const strides = Math.floor((line - all.from) / excerpt.stride);
+    const from = Math.max(all.from, all.from + strides * excerpt.stride - excerpt.before);
 
-      hits.set(own.site, (hits.get(own.site) ?? 0) + 1);
-      latest = own.site;
-    }
-
-    const { detail } = source;
-
-    const line =
-      [...detail.values, ...detail.comparisons].find(({ site }) => site === latest)?.line ??
-      detail.regions.find(([, , , , , count]) => count.length === 1 && count[0] === latest)?.[1] ??
-      detail.line;
-
-    const values = new Map<number, string>();
-
-    for (const note of Values.notesOf(atlas, trace, source, frame, event)) {
-      values.set(note.line, note.text);
-    }
-
-    return { hits: (region: number) => hits.get(region) ?? 0, line, values };
-  });
+    return { from, to: Math.min(all.to, from + excerpt.lines - 1) };
+  };
 
   const move = (by: number): void =>
     onMove(Math.max(0, Math.min(trace.eventCount - 1, event + by)));
 
-  const nextFrameStart = (from: number): number => {
-    const caller = trace.frames.parent[from] ?? -1;
+  const finishCall = (): void => {
+    const hasCaller = (trace.frames.parent[frame] ?? -1) !== -1;
 
-    return Math.min(
-      trace.eventCount - 1,
-      (trace.frames.end[from] ?? event) + (caller === -1 ? 0 : 1)
+    onMove(
+      Math.min(trace.eventCount - 1, (trace.frames.end[frame] ?? event) + (hasCaller ? 1 : 0))
     );
   };
 
   const follow = (container: HTMLElement) => {
-    $effect(() => {
-      const line = moment?.line;
-      const target = container.querySelector(`[data-line="${line}"]`);
+    let followed: Call.Call | undefined;
 
-      if (target instanceof HTMLElement) {
-        container.scrollTo({ top: target.offsetTop - container.clientHeight / 2 });
+    $effect(() => {
+      const target = container.querySelector(`[data-line="${moment?.line}"]`);
+
+      if (!(target instanceof HTMLElement)) return;
+
+      const top = target.offsetTop - container.scrollTop;
+      const margin = container.clientHeight / 6;
+
+      const isInView =
+        top >= margin && top + target.offsetHeight <= container.clientHeight - margin;
+
+      if (followed !== call || !isInView) {
+        container.scrollTop = target.offsetTop - container.clientHeight * 0.4;
       }
+
+      followed = call;
     });
   };
 
   const onkeydown = (press: KeyboardEvent): void => {
+    if (press.altKey || press.ctrlKey || press.metaKey) return;
+
     if (press.key === 'ArrowRight') move(1);
     else if (press.key === 'ArrowLeft') move(-1);
     else return;
@@ -106,6 +116,16 @@
     press.preventDefault();
   };
 </script>
+
+{#snippet code(shown: Call.Call, at: Call.Moment, range: Range)}
+  <CodeView
+    source={shown.source}
+    runs={[shown.hits]}
+    {range}
+    focus={{ from: at.line, to: at.line }}
+    values={at.values}
+  />
+{/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <section
@@ -131,90 +151,71 @@
   <div
     class="border-rule bg-ground text-label flex flex-wrap items-center gap-2 border-y px-5 py-2.5"
   >
-    <button
-      type="button"
-      class="step"
-      onclick={() => move(-1)}
-    >
-      Back
-    </button>
-    <button
-      type="button"
-      class="step"
-      onclick={() => move(1)}
-    >
-      Forward
-    </button>
-    <button
-      type="button"
-      class="step"
-      onclick={() => onMove(nextFrameStart(frame))}
-    >
-      Finish this call
-    </button>
+    <Button onPress={() => move(-1)}>Back</Button>
+    <Button onPress={() => move(1)}>Forward</Button>
+    <Button onPress={finishCall}>Finish this call</Button>
     <p class="tabular ml-auto pt-0.5">
-      Event {numbers.format(event)} of {numbers.format(trace.eventCount)}
+      <span class="max-sm:sr-only">Event</span>
+      {Format.count(event)} of {Format.count(trace.eventCount)}
     </p>
   </div>
   <div class="grid lg:grid-cols-[17rem_1fr]">
-    <ol
-      class="border-rule flex max-h-32 flex-col-reverse overflow-y-auto border-b px-5 py-3 lg:max-h-[30rem] lg:border-r lg:border-b-0"
-      aria-label="Calls in progress, the current one last"
-    >
-      {#each stack as at (at)}
-        <li>
+    <div class="min-w-0">
+      {#if hasFailed}
+        <p class="text-label px-5 py-3">
+          The source of this function could not load.
           <button
             type="button"
-            class={[
-              'block w-full truncate py-0.5 text-left font-mono text-[0.8125rem] hover:underline',
-              at === frame ? 'font-bold' : 'text-muted',
-            ]}
-            onclick={() => onMove(trace.frames.start[at] ?? 0)}
+            class="font-bold underline underline-offset-4"
+            onclick={() => (attempts += 1)}
           >
-            {Atlas.nameOf(atlas, trace.frames.functionIndex[at] ?? 0)}
+            Try again
           </button>
-        </li>
-      {/each}
-    </ol>
-    <div class="min-w-0">
-      <div class="border-rule border-b px-5 pt-2 pb-1.5">
-        {#if source !== undefined}
+        </p>
+      {:else if call !== undefined && moment !== undefined}
+        {const all = $derived(wholeRange(call))}
+        {const around = $derived(excerptAround(all, moment.line))}
+        <div class="border-rule border-b px-5 pt-2 pb-1.5">
           <SourceLink
-            {source}
-            line={moment?.line ?? source.detail.line}
+            source={call.source}
+            line={moment.line}
           />
+        </div>
+        {#if isWide.current}
+          <div
+            class="relative h-[27rem] overflow-y-auto"
+            {@attach follow}
+          >
+            {@render code(call, moment, all)}
+          </div>
+        {:else}
+          {@render code(call, moment, around)}
+          {#if around !== all}
+            <div class="px-5 pb-4">
+              <Button onPress={() => (isWhole = true)}>Whole function</Button>
+            </div>
+          {/if}
         {/if}
-      </div>
-      <div
-        class="relative h-[27rem] overflow-y-auto"
-        {@attach follow}
-      >
-        {#if source !== undefined && moment !== undefined}
-          <CodeView
-            {source}
-            runs={[moment.hits]}
-            range={{ from: source.detail.line - 1, to: source.detail.end }}
-            focus={{ from: moment.line, to: moment.line }}
-            values={moment.values}
-          />
-        {/if}
-      </div>
+      {:else}
+        <div class="h-[29rem]"></div>
+      {/if}
+    </div>
+    <div class="border-rule border-t lg:order-first lg:border-t-0 lg:border-r">
+      <CallStack
+        {atlas}
+        {trace}
+        {frame}
+        isShort={!isWide.current}
+        {onMove}
+      />
     </div>
   </div>
 </section>
 
-<style>
-  .step {
-    min-height: 2.5rem;
-    padding: 0.125rem 1rem 0;
-    border: 2px solid var(--color-ink);
-    border-radius: var(--radius-control);
-    background: var(--color-paper);
-    font-weight: 700;
-  }
-
-  .step:hover {
-    background: var(--color-ink);
-    color: var(--color-paper);
-  }
-</style>
+<SourceDialog
+  {atlas}
+  runs={[run]}
+  functionIndex={isWhole ? call?.source.functionIndex : undefined}
+  line={moment?.line}
+  onClose={() => (isWhole = false)}
+/>
