@@ -11,8 +11,8 @@
   const { facts }: { readonly facts: Summary['letters'] } = $props();
 
   const labels = $derived([
-    `${Format.count(facts.lastWhole + 1)} letters`,
     `${Format.count(facts.lastWhole)} letters`,
+    `${Format.count(facts.lastWhole + 1)} letters`,
   ] as const);
 </script>
 
@@ -31,9 +31,9 @@
   </Nearby>
   <Prose>
     <p>
-      {Format.count(facts.before.pages)} pages became {Format.count(facts.after.pages)}. A
-      <code>SELECT count(*)</code> now has that much less to read, because the table is smaller with
-      more text in it. When a row is about to be stored, Postgres compares its size with a limit:
+      {Format.count(facts.before.pages)} pages became {Format.count(facts.after.pages)}. The table
+      is smaller with more text in it, and a <code>SELECT count(*)</code> has that much less to
+      read. When a row is about to be stored, Postgres compares its size with a limit:
     </p>
   </Prose>
   <Recorded
@@ -55,17 +55,19 @@
   </Recorded>
   <Prose>
     <p>
-      The limit is the largest row of which four fit on a page. A row under it is stored as it is,
-      however wasteful the text. A row over it goes to a routine that tries to make it smaller,
+      The limit is the largest row of which four fit on a page. A row up to that size is stored as
+      it is, however wasteful the text. A larger one goes to a routine that tries to shrink it,
       first by compressing its longest value. {Format.count(facts.lastWhole + 1)} times the letter x
-      compresses rather well.
+      compresses to {Format.count(facts.after.storedBytes)} bytes.
     </p>
     <p>
-      Real text isn’t all x’s, so try random letters. They can’t be compressed, and then Postgres
-      does something else: it moves the text to a second table that you never see, cut into pieces,
-      and leaves a pointer in the row. In total that takes more room, but the table itself drops to
-      {Format.count(facts.randomAfter.pages)} pages. Queries that don’t look at the text get faster
-      at that letter, and queries that do look get slower.
+      Real text isn’t all x’s, so try random letters. The compressor finds too little to save in
+      those and gives up. Then Postgres cuts the text into pieces, moves them to a side table, the
+      TOAST table, and leaves a pointer in the row. In total that takes more room, but the table
+      itself drops to {Format.count(facts.randomAfter.pages)} pages. Counting the notes gets
+      cheaper, and searching their text gets dearer: it has to read
+      {Format.count(facts.pagesSearched.after)} pages, where it read
+      {Format.count(facts.pagesSearched.before)} with one letter less.
     </p>
   </Prose>
 </Chapter>

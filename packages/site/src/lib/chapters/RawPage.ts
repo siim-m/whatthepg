@@ -4,6 +4,7 @@ export type Part = 'header' | 'pointer' | 'free' | 'other' | 'old' | 'live' | 'e
 export interface RawPage {
   readonly bytes: Uint8Array;
   readonly parts: ReadonlyArray<Part>;
+  /** Room for a new row, as PageGetHeapFreeSpace() counts it: less what the row's pointer takes. */
   readonly freeBytes: number;
   /** Versions of the followed row that the page still lists. */
   readonly oldVersions: number;
@@ -58,5 +59,5 @@ export const read = (bytes: Uint8Array, userId: number): RawPage => {
     parts.fill(isFollowed ? (isLive ? 'live' : 'old') : 'other', start, start + length);
   }
 
-  return { bytes, parts, freeBytes: upper - lower, oldVersions };
+  return { bytes, parts, freeBytes: Math.max(0, upper - lower - pointerSize), oldVersions };
 };

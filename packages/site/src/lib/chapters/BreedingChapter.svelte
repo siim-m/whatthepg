@@ -14,6 +14,7 @@
 
   const before = $derived(at(facts.threshold - 1));
   const after = $derived(at(facts.threshold));
+  const searched = $derived(facts.litters[0]?.searched);
 </script>
 
 <Chapter
@@ -24,18 +25,18 @@
     <p>
       Item 42 is in a box. The box is on a shelf, the shelf is in a room, and so on outwards, with a
       table for each. When a query joins several tables, Postgres has to pick an order to join them
-      in. It does that by working out the best order for every combination that makes sense. Ask how
-      far out you like:
+      in. It finds the cheapest way to join every two that a condition connects, then every three,
+      and so on. Ask how far out you like:
     </p>
   </Prose>
   <div class="column-wide"><BreedingFigure {facts} /></div>
   <Prose>
     <p>
-      Up to the country, {Format.count(before?.pairs ?? 0)} joins get looked at. Add the continent
-      and it is {Format.count(after?.pairs ?? 0)}, and planning takes
+      Up to the country, Postgres considers {Format.count(before?.pairs ?? 0)} joins. Add the
+      continent and it is {Format.count(after?.pairs ?? 0)}, and planning takes
       {Format.count(Math.round((after?.milliseconds ?? 0) / (before?.milliseconds ?? 1)))} times as
-      long. The number of possible orders grows quickly, and at twelve tables Postgres stops
-      searching.
+      long. The same search would have taken {Format.count(searched?.pairs ?? 0)} joins, but with
+      twelve tables Postgres doesn’t search any more:
     </p>
   </Prose>
   <Recorded
@@ -57,20 +58,24 @@
   </Recorded>
   <Prose>
     <p>
-      <code>geqo</code> is short for genetic query optimization. Postgres shuffles the tables into
-      250 random orders, prices a complete plan for each, picks two of the better ones as parents
-      and splices them into a child. A child that beats the worst plan in the pool takes its place.
-      After 250 generations the best one is your plan. It has worked like this since the 1990s, and
-      it is on by default.
+      <code>geqo</code> is short for genetic query optimization. Postgres puts the tables into 250
+      random orders and prices a complete plan for each. It picks two as parents, the cheaper the
+      likelier, and splices them into a child. A child that beats the worst plan in the pool takes
+      its place. After 250 generations the best one is your plan. Postgres has done this since the
+      1990s, and it is on by default.
     </p>
     <p>
-      The random numbers start from a fixed seed, so the same query always gets the same plan, lucky
-      or not. This one came out at {after?.cost.toFixed(2)}, where searching every order finds
-      {facts.searchedCost.toFixed(2)}. For a chain of tables like this, breeding is slower and
-      worse. For other shapes it is a rescue: when many tables all join on one key, a full search
-      takes seconds and hundreds of megabytes. The limit is a setting, <code>geqo_threshold</code>,
-      and it only sees tables that Postgres is free to reorder. With explicit <code>JOIN</code>s
-      that is eight at a time.
+      The random numbers start from a fixed seed, so planning the same query again gives the same
+      plan, lucky or not. This one came out at a cost of {after?.cost.toFixed(2)}, where a full
+      search finds {searched?.cost.toFixed(2)}. For a chain of tables like this, breeding is slower
+      and worse. For other shapes it is a rescue. When twelve tables all meet on the same key,
+      planning takes {Format.duration(facts.star.searched)} here with a full search and
+      {Format.duration(facts.star.bred)} with breeding.
+    </p>
+    <p>
+      The limit is a setting, <code>geqo_threshold</code>, and it only counts tables that Postgres
+      is free to reorder. With explicit <code>JOIN</code>s that is at most eight at a time, the
+      default of <code>join_collapse_limit</code>, so those are searched.
     </p>
   </Prose>
 </Chapter>

@@ -44,11 +44,14 @@ export const lineCounts = (
   const skipped = new Set<number>();
   const [from, to] = [Math.max(range.from, detail.line), Math.min(range.to, detail.end)];
 
-  for (const [kind, startLine, , endLine, endColumn, count] of detail.regions) {
+  for (const [kind, startLine, startColumn, endLine, endColumn, count] of detail.regions) {
+    // WARNING: a macro that holds statements leaves behind regions of no width, with the count of its inside.
+    if (startLine === endLine && startColumn === endColumn) continue;
+
     if (kind === 'Code' && !starting.has(startLine)) starting.set(startLine, count);
 
-    // WARNING: a region that ends in a line's first column ends before the line holds any code.
-    const lastLine = endColumn > 1 ? endLine : endLine - 1;
+    // WARNING: a gap ends where the next code begins, and so does a region that ends in a line's first column.
+    const lastLine = kind === 'Gap' || endColumn === 1 ? endLine - 1 : endLine;
 
     for (let line = Math.max(from, startLine + 1); line <= Math.min(to, lastLine); line += 1) {
       if (kind !== 'Skipped') around.set(line, count);

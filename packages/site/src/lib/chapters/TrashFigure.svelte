@@ -4,23 +4,48 @@
   import { getLab } from '#lib/data/Lab.svelte.ts';
   import * as Format from '#lib/figures/Format.ts';
   import Provenance from '#lib/figures/Provenance.svelte';
+  import { strict } from '#lib/run/Strict.ts';
+  import { Task } from '#lib/run/Task.svelte.ts';
   import * as RawPage from './RawPage.ts';
   import * as TrashDay from './TrashDay.ts';
+  import TrashPage from './TrashPage.svelte';
 
   const lab = getLab();
+  const postgres = strict(lab);
   const facts = await lab.facts('trash', TrashDay.Facts);
+  const task = new Task();
+
+  type Query = 'Update' | 'Select';
+
+  type Press = Query | 'Start over';
 
   const startingUpdates = 18;
 
-  const recordedAt = (kind: TrashDay.Step['kind'], updates: number): TrashDay.Step | undefined =>
+  const recordedAt = (kind: Query, updates: number): TrashDay.Step | undefined =>
     facts.steps.find((step) => step.kind === kind && step.updates === updates);
 
-  let step = $state.raw(recordedAt('Update', startingUpdates) ?? facts.steps[0]);
-  let isLive = $state(false);
-  let isBusy = $state(false);
-  let width = $state(0);
+  const firstStep = recordedAt('Update', startingUpdates);
 
-  const page = $derived(RawPage.read(RawPage.fromHex(step?.page ?? ''), TrashDay.user));
+  const read = (step: TrashDay.Step | undefined): RawPage.RawPage =>
+    RawPage.read(RawPage.fromHex(step?.page ?? ''), TrashDay.user);
+
+  let step = $state.raw(firstStep);
+  let versionsBefore = $state(0);
+  let isLive = $state(false);
+  let presses: ReadonlyArray<Press> = [];
+
+  const page = $derived(read(step));
+
+  const versionsThrownOut = $derived(
+    versionsBefore + (step?.kind === 'Update' ? 1 : 0) - page.oldVersions
+  );
+
+  const advance = (next: TrashDay.Step | undefined): void => {
+    if (next === undefined) return;
+
+    versionsBefore = page.oldVersions;
+    step = next;
+  };
 
   const bringServerToThisPoint = async (): Promise<void> => {
     if (isLive) return;
@@ -28,115 +53,65 @@
     await lab.reset(TrashDay.session);
 
     for (let update = 0; update < (step?.updates ?? 0); update += 1) {
-      await lab.run(TrashDay.session, TrashDay.updateSql, { isRecorded: false });
+      await postgres.run(TrashDay.session, TrashDay.updateSql, { isRecorded: false });
+    }
+
+    if (step?.kind === 'Select') {
+      await postgres.run(TrashDay.session, TrashDay.selectSql, { isRecorded: false });
     }
 
     isLive = true;
   };
 
-  const act = async (kind: 'Update' | 'Select'): Promise<void> => {
-    const updates = (step?.updates ?? 0) + (kind === 'Update' ? 1 : 0);
+  const updatesAfter = (query: Query): number =>
+    (step?.updates ?? 0) + (query === 'Update' ? 1 : 0);
 
-    if (lab.engine._tag !== 'Ready') {
-      step = recordedAt(kind, updates) ?? step;
+  const perform = async (query: Query): Promise<void> => {
+    await bringServerToThisPoint();
 
-      return;
-    }
+    const run = await postgres.run(
+      TrashDay.session,
+      query === 'Update' ? TrashDay.updateSql : TrashDay.selectSql
+    );
 
-    isBusy = true;
+    const effect = query === 'Select' ? TrashDay.effectOf(await lab.atlas(), run) : {};
 
-    try {
-      await bringServerToThisPoint();
-
-      const run = await lab.run(
-        TrashDay.session,
-        kind === 'Update' ? TrashDay.updateSql : TrashDay.selectSql
-      );
-
-      const effect = kind === 'Select' ? TrashDay.effectOf(await lab.atlas(), run) : {};
-
-      step = { kind, updates, page: await TrashDay.readPage(lab, facts.block), ...effect };
-    } finally {
-      isBusy = false;
-    }
+    advance({
+      kind: query,
+      updates: updatesAfter(query),
+      page: await TrashDay.readPage(postgres, facts.block),
+      ...effect,
+    });
   };
 
-  const restart = async (): Promise<void> => {
+  const startOver = async (): Promise<void> => {
     if (isLive) await lab.reset(TrashDay.session);
 
     isLive = false;
-    step = recordedAt('Update', startingUpdates) ?? step;
+    versionsBefore = 0;
+    step = firstStep;
   };
 
-  const inks: Readonly<Record<RawPage.Part, string>> = {
-    header: 'ink',
-    pointer: 'ink',
-    free: 'quiet',
-    erased: 'quiet',
-    other: 'muted',
-    old: 'orange-deep',
-    live: 'blue',
-  };
-
-  const washes: Readonly<Partial<Record<RawPage.Part, string>>> = {
-    old: 'orange-wash',
-    live: 'blue-wash',
-    pointer: 'ground',
-    header: 'ground',
-  };
-
-  const printableFrom = 32;
-  const printableTo = 126;
-  const narrow = 640;
-
-  const sheet = (canvas: HTMLCanvasElement) => {
-    const context = canvas.getContext('2d');
-
-    $effect(() => {
-      if (context === null || width === 0) return;
-
-      const style = getComputedStyle(document.documentElement);
-      const color = (name: string): string => style.getPropertyValue(`--color-${name}`);
-      const scale = devicePixelRatio;
-      const columns = width < narrow ? 64 : 128;
-      const cellWidth = width / columns;
-      const cellHeight = cellWidth * 1.55;
-      const rows = Math.ceil(page.bytes.length / columns);
-
-      canvas.width = width * scale;
-      canvas.height = rows * cellHeight * scale;
-      canvas.style.height = `${rows * cellHeight}px`;
-      context.setTransform(scale, 0, 0, scale, 0, 0);
-      context.clearRect(0, 0, width, rows * cellHeight);
-      context.font = `600 ${cellWidth * 1.62}px ${style.getPropertyValue('--font-mono')}`;
-      context.textAlign = 'center';
-      context.textBaseline = 'middle';
-
-      for (const [at, byte] of page.bytes.entries()) {
-        const x = (at % columns) * cellWidth;
-        const y = Math.floor(at / columns) * cellHeight;
-        const part = page.parts[at] ?? 'free';
-        const wash = washes[part];
-
-        if (wash !== undefined) {
-          context.fillStyle = color(wash);
-          context.fillRect(x, y, cellWidth + 0.5, cellHeight);
-        }
-
-        context.fillStyle = color(inks[part]);
-
-        if (byte >= printableFrom && byte <= printableTo) {
-          context.fillText(String.fromCharCode(byte), x + cellWidth / 2, y + cellHeight / 2 + 0.5);
-        } else if (byte !== 0) {
-          context.fillRect(
-            x + cellWidth * 0.3,
-            y + cellHeight * 0.36,
-            cellWidth * 0.4,
-            cellHeight * 0.28
-          );
-        }
+  const catchUp = async (): Promise<void> => {
+    try {
+      for (let next = presses[0]; next !== undefined; next = presses[0]) {
+        presses = presses.slice(1);
+        await (next === 'Start over' ? startOver() : perform(next));
       }
-    });
+    } catch (error) {
+      presses = [];
+      isLive = false;
+
+      throw error;
+    }
+  };
+
+  const press = (pressed: Press): void => {
+    if (lab.engine._tag === 'Ready') {
+      presses = pressed === 'Start over' ? [pressed] : [...presses, pressed];
+      task.start(catchUp);
+    } else if (pressed === 'Start over') void startOver();
+    else advance(recordedAt(pressed, updatesAfter(pressed)));
   };
 
   const isLast = $derived(
@@ -149,24 +124,18 @@
 <div class="rounded-sign border-ink overflow-hidden border-2">
   <div class="border-rule bg-ground flex flex-wrap items-center gap-2.5 border-b px-5 py-4 sm:px-7">
     <Button
-      isDisabled={isBusy || isLast}
-      onPress={() => void act('Update')}
+      isDisabled={isLast}
+      onPress={() => press('Update')}
     >
       <span class="font-mono text-[0.9375rem]">UPDATE</span>
     </Button>
     <Button
       isPrimary
-      isDisabled={isBusy || step?.kind === 'Start'}
-      onPress={() => void act('Select')}
+      onPress={() => press('Select')}
     >
       <span class="font-mono text-[0.9375rem]">SELECT</span>
     </Button>
-    <Button
-      isDisabled={isBusy}
-      onPress={() => void restart()}
-    >
-      Start over
-    </Button>
+    <Button onPress={() => press('Start over')}>Start over</Button>
     <p class="tabular ml-auto pt-0.5 text-[1.0625rem]">
       {Format.plural(step?.updates ?? 0, 'update', 'updates')} so far
     </p>
@@ -178,45 +147,28 @@
         <dd class="inline font-bold">{page.oldVersions}</dd>
       </div>
       <div>
-        <dt class="inline">Free space:</dt>
+        <dt class="inline">Free space for a new row:</dt>
         <dd class="inline font-bold">{Format.count(page.freeBytes)} bytes</dd>
       </div>
-      {#if step?.versions !== undefined}
+      {#if versionsThrownOut > 0}
+        <div>
+          <dt class="inline">The {step?.kind === 'Update' ? 'UPDATE' : 'SELECT'} threw out:</dt>
+          <dd class="text-orange-deep inline font-bold">
+            {Format.plural(versionsThrownOut, 'version', 'versions')}
+          </dd>
+        </div>
+      {:else if step?.versions !== undefined}
         <div>
           <dt class="inline">The SELECT looked at:</dt>
           <dd class="inline font-bold">{Format.plural(step.versions, 'version', 'versions')}</dd>
         </div>
       {/if}
     </dl>
-    <div
-      class="mt-4"
-      role="img"
-      aria-label="The page’s bytes, with {page.oldVersions} old versions of one user"
-      bind:clientWidth={width}
-    >
-      <canvas
-        {@attach sheet}
-        class="block w-full"
-      ></canvas>
-    </div>
-    <p class="text-label mt-3 flex flex-wrap gap-x-5">
-      <span><span class="key bg-blue"></span>The user as they are now</span>
-      <span><span class="key bg-orange"></span>Older versions of them</span>
-      <span><span class="key bg-muted"></span>Other users</span>
-      <span><span class="key bg-quiet"></span>Free</span>
-    </p>
+    <TrashPage {page} />
     <Provenance
       {isLive}
-      isRunning={isBusy}
+      isRunning={task.isRunning}
+      failure={task.failure}
     />
   </div>
 </div>
-
-<style>
-  .key {
-    display: inline-block;
-    width: 0.6875rem;
-    height: 0.6875rem;
-    margin-right: 0.4375rem;
-  }
-</style>

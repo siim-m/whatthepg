@@ -24,8 +24,8 @@
     <p>
       An <code>UPDATE</code> in Postgres doesn’t change a row. It writes a new copy and leaves the
       old one where it was, in case another transaction still needs it. Below are the actual bytes
-      of one page of the users table. User 10,000 has been updated a number of times. Keep pressing
-      <code>UPDATE</code>, and <code>SELECT</code> them whenever you like.
+      of one page of the users table. User 10,000 is on it and has been updated a number of times.
+      Keep pressing <code>UPDATE</code>, and <code>SELECT</code> the user whenever you like.
     </p>
   </Prose>
   <Nearby height={62}>
@@ -34,11 +34,10 @@
   <Prose>
     <p>
       Until update {facts.updates}, a <code>SELECT</code> leaves the old versions alone and has to
-      look through all of them to find the right one. The first <code>SELECT</code> after that
-      throws them all out. It is a query that only reads, and it frees the space of
-      {facts.updates} dead rows. It does so inside a read-only transaction too. The bytes stay
-      behind until something is written over them, which is the pale text in the free space. This is
-      what the <code>SELECT</code> checks before reading a page:
+      look through all of them to find the current one. After update {facts.updates}, the next query
+      that comes to the page throws them all out, even if it is a <code>SELECT</code> in a read-only
+      transaction. Their bytes stay behind until something is written over them, which is the pale
+      text in the free space. This is what a query checks when it comes to a page:
     </p>
   </Prose>
   <Recorded
@@ -60,13 +59,16 @@
   </Recorded>
   <Prose>
     <p>
-      If less than a tenth of the page is free, somebody has to clean up, and it may as well be
-      whoever is there. After {facts.updates - 1} updates there were
-      {Format.count(facts.freeBefore)} bytes left, one more than the limit of
-      {Format.count(facts.limit)}. After {facts.updates} there were {Format.count(facts.freeAfter)}.
-      So if a plain <code>SELECT</code> ever shows up in your monitoring as a write, this is one of
-      the things it was doing. Vacuum does the same job more thoroughly, but on a busy table much of
-      the cleaning is done by readers passing through.
+      When a page holds rows that may be dead to everyone, and less than a tenth of it is free,
+      somebody has to clean up, and it may as well be whoever is there. After
+      {facts.updates - 1} updates there were {Format.count(facts.freeBefore)} bytes left, one more
+      than the limit of {Format.count(facts.limit)}. After {facts.updates} there were
+      {Format.count(facts.freeAfter)}.
+    </p>
+    <p>
+      So if a plain <code>SELECT</code> shows up in your monitoring as a write, this may be what it
+      was doing. Vacuum does the same job more thoroughly, but whoever passes through, reader or
+      writer, cleans up between its visits.
     </p>
   </Prose>
 </Chapter>

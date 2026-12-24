@@ -63,23 +63,20 @@ const runner: Runner = {
   },
 };
 
-type Facts =
-  | LimitCliff.Facts
-  | NextPage.Facts
-  | SixthRun.Facts
-  | AlreadyTrue.Facts
-  | OneLetter.Facts
-  | TrashDay.Facts
-  | Breeding.Facts
-  | Record<string, never>;
+type Facts = LimitCliff.Facts | NextPage.Facts | SixthRun.Facts | OneLetter.Facts | TrashDay.Facts;
 
-const write = (name: string, runs: ReadonlyArray<Run.Run>, facts: Facts = {}): void => {
+const write = (name: string, runs: ReadonlyArray<Run.Run>, facts?: Facts): void => {
   const packed = gzipSync(Recording.encode(runs.map(({ parts }) => parts)), { level: 9 });
-  const text = JSON.stringify(facts);
 
   writeFileSync(new URL(`${name}.bin.gz`, target), packed);
+  console.log(`${name}: runs ${Math.round(packed.length / 1024)} kB`);
+
+  if (facts === undefined) return;
+
+  const text = JSON.stringify(facts);
+
   writeFileSync(new URL(`${name}.json.gz`, target), gzipSync(text, { level: 9 }));
-  console.log(`${name}: runs ${Math.round(packed.length / 1024)} kB, facts ${text.length} bytes`);
+  console.log(`${name}: facts ${Math.round(text.length / 1024)} kB`);
 };
 
 rmSync(target, { recursive: true, force: true });
@@ -105,9 +102,9 @@ write('sixth', sixth.runs, sixth.facts);
 
 const already = await AlreadyTrue.measure(runner);
 
-write('already', already.runs, already.facts);
+write('already', already.runs);
 
-const letters = await OneLetter.measure(runner);
+const letters = await OneLetter.measure(atlas, runner);
 
 write('letters', await OneLetter.record(runner, letters), letters);
 
@@ -117,7 +114,7 @@ write('trash', trash.runs, trash.facts);
 
 const breeding = await Breeding.measure(atlas, runner);
 
-write('breeding', breeding.runs, breeding.facts);
+write('breeding', breeding.runs);
 
 if (whole === undefined || decimal === undefined) throw new Error('The lookup did not run');
 

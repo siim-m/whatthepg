@@ -21,6 +21,11 @@
     facts.measured.find(({ hasCondition, expected }) => hasCondition && expected > 1)
   );
 
+  const share = $derived((without?.actual ?? 0) / facts.users);
+
+  const looks = $derived((withCondition?.scans ?? 0) - 1);
+  const readInEachLook = $derived(((withCondition?.usersRead ?? 0) - facts.users) / looks);
+
   const labels = ['City', 'City and country'] as const;
 </script>
 
@@ -40,10 +45,10 @@
   <div class="column-wide"><AlreadyFigure {facts} /></div>
   <Prose>
     <p>
-      Postgres knows that {((without?.actual ?? 0) / 100).toFixed(2)}% of users live in Reykjavik
-      and that {((without?.actual ?? 0) / 100).toFixed(2)}% live in Iceland. It keeps those facts
-      for each column on its own, and doesn’t know they are the same people. To get the share of
-      users who match both, it multiplies.
+      Postgres knows that {(share * 100).toFixed(2)}% of users live in Reykjavik and that
+      {(share * 100).toFixed(2)}% live in Iceland. It keeps those facts for each column on its own,
+      and doesn’t know they are the same people. To get the share of users who match both, it
+      multiplies.
     </p>
   </Prose>
   <Recorded
@@ -65,10 +70,10 @@
   </Recorded>
   <Prose>
     <p>
-      That is a little over one person in ten thousand, which gets rounded to one. For one person
-      the best plan is simple: find them, then go through the users once to look for a namesake.
-      Going through them again for a second person costs extra, but this line sees no second person
-      to charge for.
+      Of {Format.count(facts.users)} users that makes {(share * share * facts.users).toFixed(1)},
+      which gets rounded to one. For one person the best plan is simple: find them, then look for a
+      namesake among everyone with a higher id. Doing that again for a second person costs extra,
+      but this line sees no second person to charge for.
     </p>
   </Prose>
   <Recorded
@@ -90,12 +95,24 @@
   </Recorded>
   <Prose>
     <p>
-      Then {Format.count(withCondition?.actual ?? 0)} people turn up instead of one, and Postgres
-      goes through the users {Format.count(withCondition?.actual ?? 0)} times. Now add people to
-      Reykjavik above. After {Format.plural(cured?.signUps ?? 0, 'sign-up', 'sign-ups')} the
-      estimate rounds to two, the repeats get a price, and the query is fast again with more data
-      than before. The proper fix is to tell Postgres that the columns belong together, with
-      <code>CREATE STATISTICS ON city, country FROM users</code>.
+      Then {Format.count(withCondition?.actual ?? 0)} people turn up instead of one. Postgres looks
+      for a namesake {Format.count(looks)} times, and reads {Format.count(readInEachLook)} users
+      each time on average. With the scan that found the people, it goes through the table
+      {Format.count(withCondition?.scans ?? 0)} times.
+    </p>
+    <p>
+      Now add people to Reykjavik above. Postgres wouldn’t take notice of so few by itself, so the
+      figure runs <code>ANALYZE</code> after each. With
+      {Format.plural(cured?.signUps ?? 0, 'sign-up', 'sign-ups')} the estimate rounds to two, the
+      repeats get a price, and the query is fast again with more data than before.
+    </p>
+    <p>
+      The proper fix is to tell Postgres that the columns belong together, with
+      <code>CREATE STATISTICS ON city, country FROM users</code>, and to run
+      <code>ANALYZE users</code> so that it collects them. It then expects
+      {Format.count(facts.withStatistics.expected)} people, and the query takes
+      {Format.duration(facts.withStatistics.milliseconds)} here in place of
+      {Format.duration(withCondition?.milliseconds ?? 0)}.
     </p>
   </Prose>
 </Chapter>
