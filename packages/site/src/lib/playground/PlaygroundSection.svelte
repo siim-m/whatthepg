@@ -67,7 +67,10 @@
       height={40}
       isWanted={link !== undefined}
     >
-      <Playground {link} />
+      <Playground
+        {link}
+        onReveal={() => letGo?.()}
+      />
     </Nearby>
     <Prose>
       <details>
@@ -86,13 +89,14 @@
           </ul>
         {/each}
         <p class="mt-5">
-          You can create tables and indexes and change settings with <code>SET</code>. The extension
-          <code>pageinspect</code> is installed, and <code>CREATE EXTENSION pg_trgm</code> adds
-          another.
+          You can create tables and indexes and change settings with <code>SET</code>. PL/pgSQL and
+          the extension <code>pageinspect</code> are installed, and
+          <code>CREATE EXTENSION pg_trgm</code> adds another.
         </p>
         <p>
           There are no other extensions, no ICU, no libxml, no JIT compiler and no parallel workers.
-          There is one connection and one database. A statement is stopped after 20 seconds.
+          There is one connection and one database. A statement is stopped after 20 seconds, or when
+          its result gets too large for a browser tab.
         </p>
       </details>
     </Prose>

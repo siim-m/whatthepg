@@ -10,7 +10,7 @@ export interface Table {
   }>;
 }
 
-/** SYNC: packages/engine/sql/seed.sql creates these; Shop.test.ts compares them with the database. */
+/** SYNC: packages/engine/sql/seed.sql creates these; Presets.test.ts compares them with the database. */
 export const tables: ReadonlyArray<Table> = [
   {
     name: 'users',

@@ -191,10 +191,6 @@ export const decode = (atlas: Atlas.Atlas, words: Uint32Array, counts: Uint32Arr
 
 const scratch = new DataView(new ArrayBuffer(8));
 
-/** Whether the event only says that the log picks a call up part way through. */
-export const isResumption = (trace: Trace, at: number): boolean =>
-  trace.words[trace.offsets[at] ?? 0] === event.resumed;
-
 /** Reads the 64-bit float at `offset`, which the recorder splits over two words. */
 export const doubleAt = (words: Uint32Array, offset: number): number => {
   scratch.setUint32(0, words[offset] ?? 0, true);

@@ -21,13 +21,12 @@ import {
 } from './Paths.ts';
 import { blankLineDirectives, reportFailure, run, step } from './Run.ts';
 import * as Shop from './Shop.ts';
+import { firstSite } from './Sites.ts';
 import { fetchSource } from './Source.ts';
 import * as Toolchain from './Toolchain.ts';
 import { Unit } from './Unit.ts';
 
 const parallelism = availableParallelism();
-
-const firstSite = 16;
 
 const Bases = Schema.Record(Schema.String, Schema.Int);
 

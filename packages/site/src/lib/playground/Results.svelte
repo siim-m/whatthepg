@@ -21,7 +21,7 @@
   import Rows from './Rows.svelte';
   import Side from './Side.svelte';
   import StepThrough from './StepThrough.svelte';
-  import type { Trial } from './Trial.ts';
+  import type { Stop, Trial } from './Trial.ts';
 
   interface Props {
     readonly trial: Trial;
@@ -37,15 +37,19 @@
 
   let opened = $state.raw<{ readonly functionIndex: number; readonly line: number }>();
 
-  const isComparable = $derived(stops.every((stop) => stop === undefined));
+  const whyUnrecorded = (letter: string, run: Run.Run, stop: Stop | undefined): Array<string> => {
+    if (stop !== undefined) {
+      return [`${letter} failed at statement ${stop.statement} of ${stop.of}`];
+    }
 
-  const stopped = $derived(
-    stops.flatMap((stop, side) =>
-      stop === undefined
-        ? []
-        : [`${side === 0 ? 'A' : 'B'} failed at statement ${stop.statement} of ${stop.of}`]
-    )
-  );
+    // WARNING: a query that runs into a limit while it warms the caches is not tried again with the recorder on.
+    return run.trace.eventCount === 0 ? [`${letter} failed while warming the caches`] : [];
+  };
+
+  const unrecorded = $derived([
+    ...whyUnrecorded('A', pair[0], stops[0]),
+    ...whyUnrecorded('B', pair[1], stops[1]),
+  ]);
 
   const factsOf = (run: Run.Run): ReadonlyArray<string> => {
     if (run.reply.error !== undefined) return ['Failed'];
@@ -80,7 +84,7 @@
   />
 {/snippet}
 
-{#if isComparable}
+{#if unrecorded.length === 0}
   <div class="column-wide">
     <ForkSign
       a={{ title: titleOf('A', isEdited.a), facts: factsOf(pair[0]) }}
@@ -157,7 +161,8 @@
   />
 {:else}
   <p class="column-wide mb-8 text-[1.0625rem]">
-    {stopped.join(', and ')}. Only the last statement is recorded, so there is nothing to compare.
+    {unrecorded.join(', and ')}. Only the last run of the last statement is recorded, so there is
+    nothing to compare.
   </p>
   {@render both(rows)}
 {/if}

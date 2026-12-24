@@ -1,22 +1,26 @@
 <!-- @component Two scripts of the visitor's own, run side by side and compared like those in the article. -->
 <script lang="ts">
-  import { goto } from '$app/navigation';
   import { onDestroy, tick, untrack } from 'svelte';
   import Button from '#lib/controls/Button.svelte';
   import { getLab } from '#lib/data/Lab.svelte.ts';
   import { Task } from '#lib/run/Task.svelte.ts';
+  import * as AddressBar from './AddressBar.ts';
+  import CopyLink from './CopyLink.svelte';
+  import { keepInPlace } from './KeepInPlace.ts';
   import { type Preset, presetOf, presets } from './Presets.ts';
+  import { watchReader } from './Reader.ts';
   import Results, { type View } from './Results.svelte';
-  import * as Shared from './Shared.ts';
   import Status from './Status.svelte';
   import * as Trial from './Trial.ts';
 
   interface Props {
     /** What the link that was opened holds, if there was one. */
     readonly link: Trial.Queries | 'Damaged' | undefined;
+    /** Called before it scrolls to results that are out of sight. */
+    readonly onReveal: () => void;
   }
 
-  const { link }: Props = $props();
+  const { link, onReveal }: Props = $props();
 
   const lab = getLab();
   const task = new Task();
@@ -35,9 +39,9 @@
   });
 
   let isLinkDamaged = $state(false);
-  let copied = $state<'Copy link' | 'Copied' | 'It’s in the address bar'>('Copy link');
   let bench = $state.raw<HTMLElement>();
   let results = $state.raw<HTMLElement>();
+  const boxes = $state<Partial<Record<'a' | 'b', HTMLElement>>>({});
 
   const isEdited = $derived({
     a: trial !== undefined && trial.queries.a !== queries.a,
@@ -52,31 +56,7 @@
 
   const view = $derived(hasUnseenError ? 'Rows' : choice.view);
 
-  const runBoth = (onDone: () => void = () => undefined): void => {
-    const asked = { a: queries.a, b: queries.b };
-
-    isLinkDamaged = false;
-    lab.wake();
-    task.start(async (isStale) => {
-      try {
-        const next = await Trial.run(lab, asked, isStale);
-
-        if (next === undefined) return;
-
-        trial = next;
-      } catch (error) {
-        trial = undefined;
-        throw error;
-      }
-
-      if (Shared.isShared(location.hash)) await writeAddress(asked);
-
-      onDone();
-    });
-  };
-
-  const writeAddress = (wanted: Trial.Queries): Promise<void> =>
-    goto(Shared.toHash(wanted), { shallow: true, replace: true });
+  const canRun = $derived(lab.engine._tag !== 'Failed' || lab.engine.canRetry);
 
   const isOnScreen = (element: HTMLElement | undefined, least = 0): boolean => {
     const { top, bottom } = element?.getBoundingClientRect() ?? { top: 0, bottom: 0 };
@@ -86,10 +66,46 @@
 
   const signHeight = 160;
 
+  const seeResults = (): void => {
+    onReveal();
+    results?.scrollIntoView();
+  };
+
   const reveal = async (): Promise<void> => {
     await tick();
 
-    if (isOnScreen(bench) && !isOnScreen(results, signHeight)) results?.scrollIntoView();
+    if (isOnScreen(bench) && !isOnScreen(results, signHeight)) seeResults();
+  };
+
+  const runBoth = (): void => {
+    const asked = { a: queries.a, b: queries.b };
+
+    isLinkDamaged = false;
+
+    if (lab.engine._tag === 'Failed') lab.tryAgain();
+    else lab.wake();
+
+    task.start(async (isStale) => {
+      const reader = watchReader();
+
+      try {
+        const next = await Trial.run(lab, asked, isStale);
+
+        if (next === undefined) return;
+
+        trial = next;
+      } catch (error) {
+        trial = undefined;
+
+        if (lab.engine._tag === 'Failed') return;
+
+        throw error;
+      }
+
+      if (AddressBar.holdsQueries()) await AddressBar.write(asked);
+
+      if (!reader.aborted) await reveal();
+    });
   };
 
   const load = (story: Story): void => {
@@ -99,7 +115,8 @@
 
   const choose = (preset: Preset): void => {
     load(preset);
-    runBoth(() => void reveal());
+
+    if (canRun) runBoth();
   };
 
   const followLink = () => {
@@ -115,18 +132,10 @@
     });
   };
 
-  const copyLink = async (): Promise<void> => {
-    const hash = Shared.toHash(queries);
+  const edit = (side: 'a' | 'b', text: string): void => {
+    const box = boxes[side];
 
-    try {
-      await navigator.clipboard.writeText(new URL(hash, location.href).href);
-      copied = 'Copied';
-    } catch {
-      copied = 'It’s in the address bar';
-    }
-
-    await writeAddress(queries);
-    setTimeout(() => (copied = 'Copy link'), 1600);
+    if (box !== undefined) void keepInPlace(box, () => (queries[side] = text));
   };
 
   const editorRows = $derived(
@@ -138,7 +147,7 @@
 
     press.preventDefault();
 
-    if (!task.isRunning) runBoth();
+    if (canRun && !task.isRunning) runBoth();
   };
 
   onDestroy(task.cancel);
@@ -167,32 +176,28 @@
       </Button>
     {/each}
   </div>
-  <div class="mt-4 grid max-w-[46rem] text-[1.0625rem] leading-relaxed">
+  <div class="mt-4 grid max-w-[46rem] text-[1.0625rem] leading-relaxed *:col-start-1 *:row-start-1">
     <p
-      class={['col-start-1 row-start-1', !hasStory && 'invisible']}
+      class={[!hasStory && 'invisible max-md:hidden']}
       aria-hidden={!hasStory}
     >
       {source.story}
     </p>
     {#if !hasStory}
-      <p class="col-start-1 row-start-1 max-md:hidden">
-        A pair of your own. Ctrl+Enter or Cmd+Enter runs it.
+      <p>
+        A pair of your own.
+        <span class="pointer-coarse:hidden">Ctrl+Enter or Cmd+Enter runs it.</span>
       </p>
     {/if}
   </div>
-  <div
-    class="md:hidden"
-    aria-hidden="true"
-  >
-    {#if task.isRunning || task.failure !== undefined}
-      <Status
-        {task}
-        hasResults={false}
-        isEdited={false}
-      />
-    {:else}
-      <div class="mt-3 min-h-6"></div>
-    {/if}
+  <div class="md:hidden">
+    <Status
+      {task}
+      hasResults={trial !== undefined}
+      isEdited={isEdited.a || isEdited.b}
+      onRetry={runBoth}
+      onSeeResults={seeResults}
+    />
   </div>
 
   <div class="mt-2 grid gap-4 md:mt-5 md:grid-cols-2">
@@ -217,44 +222,47 @@
           autocapitalize="off"
           autocomplete="off"
           onkeydown={submitOnEnter}
-          bind:value={queries[side]}
+          bind:this={boxes[side]}
+          bind:value={() => queries[side], (text) => edit(side, text)}
         ></textarea>
       </label>
     {/each}
   </div>
 
-  {#if lab.engine._tag === 'Failed'}
-    <p class="text-orange-deep mt-4 text-[1.0625rem] font-semibold">
-      Postgres could not start in this browser ({lab.engine.reason}).
-    </p>
-  {:else}
-    <div class="mt-4 flex flex-wrap items-center gap-2.5">
-      <Button
-        isPrimary
-        isDisabled={task.isRunning}
-        onPress={() => runBoth()}
-      >
-        Run both
-      </Button>
-      <Button
-        isDisabled={!task.isRunning || lab.engine._tag !== 'Ready'}
-        onPress={lab.stop}
-      >
-        Stop
-      </Button>
-      <Button onPress={() => void copyLink()}>{copied}</Button>
-    </div>
-    <p class="text-label text-muted mt-4 max-w-[46rem]">
-      Each side starts from a fresh copy of the shop, and its last statement is recorded. A SELECT
-      runs twice before that, to warm the caches. If either side writes, both run once, on a server
-      that just started.
-    </p>
+  <div class="mt-4 flex flex-wrap items-center gap-2.5">
+    <Button
+      isPrimary
+      isDisabled={task.isRunning || !canRun}
+      onPress={() => {
+        // WARNING: iOS leaves its keyboard up when a button is pressed, over what the reader wants to see.
+        if (document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur();
+
+        runBoth();
+      }}
+    >
+      Run both
+    </Button>
+    <Button
+      isDisabled={!task.isRunning || lab.engine._tag !== 'Ready'}
+      onPress={lab.stop}
+    >
+      Stop
+    </Button>
+    <CopyLink {queries} />
+  </div>
+  <p class="text-label text-muted mt-4 max-w-[46rem]">
+    Each side starts from a fresh copy of the shop, and its last statement is recorded. If both of
+    those only read, as most SELECTs do, each runs twice before that, to warm the caches. If either
+    might do more, both run once, on a server that just started.
+  </p>
+  <div role="status">
     <Status
       {task}
       hasResults={trial !== undefined}
       isEdited={isEdited.a || isEdited.b}
+      onRetry={runBoth}
     />
-  {/if}
+  </div>
 </div>
 
 {#if trial !== undefined}
