@@ -1,4 +1,53 @@
-# Watch Your Query
+# Watch your query run through Postgres
 
-Real PostgreSQL 19, compiled to WebAssembly and instrumented so a browser tab can show which lines
-of its C source each query runs, and where two queries part ways.
+An interactive article. PostgreSQL 19.0 runs in the browser tab, compiled from the unmodified
+release to WebAssembly, and reports every function, branch, assignment and comparison as it goes.
+The page draws from that log: which of the 1.2 million lines of C a query runs, and the exact line
+where two nearly identical queries part ways.
+
+```sh
+bun install
+bun run reproduce   # everything from the source archive to the built site; needs Docker
+bun run preview     # serves packages/site/build
+```
+
+`reproduce` runs these in order, and each can be run alone:
+
+| Command           | What it does                                                                                          |
+| ----------------- | ----------------------------------------------------------------------------------------------------- |
+| `bun run engine`  | Fetches the release, checks its checksum, instruments and compiles it, creates the demo database      |
+| `bun run verify`  | Builds the same source natively with GCC, and compares gcov's line counts with the recorder's         |
+| `bun run record`  | Runs every chapter's experiment under Node.js and keeps the results for the page to start from        |
+| `bun run build`   | Builds the static site. It works from any folder of any web server                                    |
+| `bun run explore` | Compares two queries in the terminal: `bun run explore "SELECT 1" "SELECT 2" --in cost_index --paths` |
+
+`bun run dev` serves the site while you work on it, and `bun run check` runs the types, lint, format
+and tests.
+
+## How it fits together
+
+- `packages/engine` builds and runs Postgres. `src/instrument` rewrites clang's intermediate code so
+  that each place of interest calls the recorder in `c/trace.c`. `c/driver.c` includes upstream's
+  `postgres.c` whole and hands it one query at a time. `c/probes.c` reads planner and buffer structs
+  that numbers alone can't describe.
+- `packages/trace` reads the recorder's log: calls, line counts, and where two runs part
+  (`Fork.ts`). It knows nothing about Postgres' build or the page.
+- `packages/site` is the article. Each chapter in `src/lib/chapters` has an experiment
+  (`LimitCliff.ts`), a figure (`LimitFigure.svelte`) and its text (`LimitChapter.svelte`). The
+  experiment runs unchanged under Node.js, to record what the page opens with, and in the visitor's
+  browser.
+
+## Things that are easy to break
+
+- The random numbers that `ANALYZE` samples with are seeded (`WYQ_SEED`), so that every build gets
+  the same statistics. The numbers in the article depend on them, and `Claims.test.ts` checks what
+  the text says about them.
+- Coverage counts follow physical lines, so the build blanks the `#line` directives that bison and
+  flex leave in generated files.
+- Emscripten's `munmap` writes shared mappings back through a file descriptor that may since belong
+  to another file. `c/shims.c` turns POSIX shared memory off for that reason.
+
+## Licenses
+
+PostgreSQL is distributed under the
+[PostgreSQL License](packages/site/static/postgresql-license.txt).

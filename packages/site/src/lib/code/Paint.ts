@@ -178,3 +178,31 @@ export const paint = (
     };
   });
 };
+
+const indentOf = ({ segments }: PaintedLine): number => {
+  const text = segments.map((segment) => segment.text).join('');
+
+  return text.trim() === '' ? Number.POSITIVE_INFINITY : text.length - text.trimStart().length;
+};
+
+/** Takes away the indentation that all lines share, which says nothing about an excerpt. */
+export const dedent = (lines: ReadonlyArray<PaintedLine>): ReadonlyArray<PaintedLine> => {
+  const shared = Math.min(...lines.map(indentOf));
+
+  if (shared === 0 || !Number.isFinite(shared)) return lines;
+
+  return lines.map((line) => {
+    let left = shared;
+
+    return {
+      ...line,
+      segments: line.segments.map((segment) => {
+        const cut = Math.min(left, segment.text.length);
+
+        left -= cut;
+
+        return { ...segment, text: segment.text.slice(cut) };
+      }),
+    };
+  });
+};

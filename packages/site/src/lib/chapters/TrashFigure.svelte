@@ -146,7 +146,7 @@
   );
 </script>
 
-<div class="rounded-sign border-ink border-2">
+<div class="rounded-sign border-ink overflow-hidden border-2">
   <div class="border-rule bg-ground flex flex-wrap items-center gap-2.5 border-b px-5 py-4 sm:px-7">
     <Button
       isDisabled={isBusy || isLast}
@@ -205,7 +205,10 @@
       <span><span class="key bg-muted"></span>Other users</span>
       <span><span class="key bg-quiet"></span>Free</span>
     </p>
-    <Provenance {isLive} />
+    <Provenance
+      {isLive}
+      isRunning={isBusy}
+    />
   </div>
 </div>
 

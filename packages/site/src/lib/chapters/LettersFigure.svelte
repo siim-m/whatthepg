@@ -15,6 +15,7 @@
   let measured = $state.raw<OneLetter.Point>();
   let wait: ReturnType<typeof setTimeout> | undefined;
   let width = $state(0);
+  let isRunning = $state(false);
 
   const settleAfter = 60;
 
@@ -36,8 +37,13 @@
 
     if (lab.engine._tag !== 'Ready') return;
 
+    isRunning = true;
     wait = setTimeout(async () => {
-      measured = await OneLetter.measureAt(lab, length, content);
+      const point = await OneLetter.measureAt(lab, wantedLength, wantedContent);
+
+      measured = point;
+
+      if (point.length === length && point.content === content) isRunning = false;
     }, settleAfter);
   };
 
@@ -153,5 +159,8 @@
       class="block w-full"
     ></canvas>
   </div>
-  <Provenance {isLive} />
+  <Provenance
+    {isLive}
+    {isRunning}
+  />
 </div>

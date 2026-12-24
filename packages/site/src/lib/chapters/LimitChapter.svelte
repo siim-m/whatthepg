@@ -29,8 +29,8 @@
     <p>
       You want the orders placed since 8 September, oldest first. There are
       {Format.count(facts.matches)} of them and you only need a screenful, so you add a
-      <code>LIMIT</code>. Ask for {lastSlow} rows and it takes a fifth of a second. Ask for one
-      more, and it is
+      <code>LIMIT</code>. Ask for {lastSlow} rows and it takes
+      {Format.duration(slow?.milliseconds ?? 0)}. Ask for one more, and it is
       {Format.count(Math.round((slow?.milliseconds ?? 0) / (fast?.milliseconds ?? 1)))} times
       faster.
     </p>
@@ -92,6 +92,7 @@
           before={8}
           after={4}
           only="*total_cost"
+          call={1}
           {labels}
         />
       </div>

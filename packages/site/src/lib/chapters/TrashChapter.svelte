@@ -36,8 +36,9 @@
       Until update {facts.updates}, a <code>SELECT</code> leaves the old versions alone and has to
       look through all of them to find the right one. The first <code>SELECT</code> after that
       throws them all out. It is a query that only reads, and it frees the space of
-      {facts.updates} dead rows. It does so inside a read-only transaction too. This is what it
-      checks before reading a page:
+      {facts.updates} dead rows. It does so inside a read-only transaction too. The bytes stay
+      behind until something is written over them, which is the pale text in the free space. This is
+      what the <code>SELECT</code> checks before reading a page:
     </p>
   </Prose>
   <Recorded

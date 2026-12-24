@@ -16,6 +16,7 @@
   let rolls = $state.raw<Breeding.Facts['seeds']>([]);
   let wait: ReturnType<typeof setTimeout> | undefined;
   let isRolling = $state(false);
+  let isRunning = $state(false);
 
   const settleAfter = 250;
 
@@ -30,8 +31,11 @@
 
     if (lab.engine._tag !== 'Ready') return;
 
+    isRunning = true;
     wait = setTimeout(async () => {
       measured = (await Breeding.measureAt(await lab.atlas(), lab, value)).point;
+
+      if (value === tables) isRunning = false;
     }, settleAfter);
   };
 
@@ -114,7 +118,10 @@
       </li>
     {/each}
   </ol>
-  <Provenance {isLive} />
+  <Provenance
+    {isLive}
+    {isRunning}
+  />
 
   {#if tables >= facts.threshold}
     <div class="border-rule mt-6 border-t pt-5">

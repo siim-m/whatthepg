@@ -14,6 +14,7 @@
 
   let limit = $state(10);
   let measured = $state.raw<LimitCliff.Point>();
+  let isRunning = $state(false);
   let wait: ReturnType<typeof setTimeout> | undefined;
 
   const recorded = $derived(facts.points.find((point) => point.limit === limit));
@@ -26,8 +27,11 @@
 
     if (lab.engine._tag !== 'Ready') return;
 
+    isRunning = true;
     wait = setTimeout(async () => {
       measured = await LimitCliff.measureAt(await lab.atlas(), lab, value);
+
+      if (value === limit) isRunning = false;
     }, settleAfter);
   };
 
@@ -80,7 +84,10 @@
       ? `Reads ${Format.count(point?.rowsRead ?? 0)} orders to find ${limit}. The ones you want start at order ${Format.count(facts.firstMatch)}, by the black line at the far right.`
       : `Goes straight to the ${Format.count(facts.matches)} orders at the far right.`}
   </p>
-  <Provenance isLive={measured?.limit === limit} />
+  <Provenance
+    isLive={measured?.limit === limit}
+    {isRunning}
+  />
 </div>
 
 <style>

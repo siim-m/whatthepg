@@ -4,6 +4,7 @@
   import { untrack } from 'svelte';
   import type { MapData } from '#lib/data/AtlasFiles.ts';
   import type { Run } from '#lib/run/Run.ts';
+  import * as CanvasRenderer from './CanvasRenderer.ts';
   import * as LineCounts from './LineCounts.ts';
   import * as MapLayout from './MapLayout.ts';
   import * as MapRenderer from './MapRenderer.ts';
@@ -52,20 +53,30 @@
   );
 
   const parseColor = (name: string): MapRenderer.Color => {
-    const hex = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const pen = document.createElement('canvas').getContext('2d');
+
+    if (pen === null) return [0, 0, 0];
+
+    // WARNING: the built stylesheet shortens colors such as #ffffff to #fff; a canvas spells them out.
+    pen.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const hex = String(pen.fillStyle);
     const channel = (at: number): number => Number.parseInt(hex.slice(at, at + 2), 16) / 255;
 
     return [channel(1), channel(3), channel(5)];
   };
 
   const paint = (canvas: HTMLCanvasElement) => {
-    const renderer = MapRenderer.make(canvas, data.shapes, {
+    const colors: MapRenderer.MapColors = {
       paper: parseColor('--color-paper'),
       quiet: parseColor('--color-quiet'),
       a: parseColor('--color-blue'),
       b: parseColor('--color-orange'),
       both: parseColor('--color-ink'),
-    });
+    };
+
+    const renderer =
+      MapRenderer.make(canvas, data.shapes, colors) ??
+      CanvasRenderer.make(canvas, data.shapes, colors);
 
     $effect(() => {
       if (layout === undefined || renderer === undefined) return;
@@ -234,6 +245,8 @@
 
   .area {
     position: absolute;
+    z-index: 1;
+    pointer-events: none;
     overflow: hidden;
     color: var(--color-muted);
     font-size: 0.8125rem;

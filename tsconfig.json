@@ -15,6 +15,12 @@
       }
     ]
   },
-  "include": ["packages/engine/**/*.ts", "packages/trace/**/*.ts", "*.mts"],
+  "include": [
+    "packages/engine/**/*.ts",
+    "packages/engine/**/*.mts",
+    "packages/trace/**/*.ts",
+    "*.mts",
+    "*.ts"
+  ],
   "exclude": ["**/node_modules/**", "**/.work/**", "**/dist/**"]
 }

@@ -33,7 +33,7 @@
     hasCounts = false,
   }: Props = $props();
 
-  const painted = $derived(Paint.paint(source.detail, source.lines, runs, range));
+  const painted = $derived(Paint.dedent(Paint.paint(source.detail, source.lines, runs, range)));
   const gutter = $derived(`${String(range.to).length + 1}ch`);
 
   const isFocused = (line: number): boolean =>
@@ -73,6 +73,7 @@
 
 <style>
   .code {
+    container-type: inline-size;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     font-family: var(--font-mono);
@@ -161,7 +162,10 @@
   }
 
   .note {
+    position: sticky;
+    left: 0;
     display: block;
+    width: 100cqw;
     padding: 0.25rem 1.25rem 0.375rem calc(var(--gutter) + 1.5rem + min(var(--indent), 12ch));
     white-space: normal;
   }

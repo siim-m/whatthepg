@@ -4,7 +4,6 @@
   import { getLab } from '#lib/data/Lab.svelte.ts';
   import * as Format from '#lib/figures/Format.ts';
   import Provenance from '#lib/figures/Provenance.svelte';
-  import { runWarm } from '#lib/run/Runner.ts';
   import * as AlreadyTrue from './AlreadyTrue.ts';
 
   const { facts }: { readonly facts: AlreadyTrue.Facts } = $props();
@@ -27,6 +26,8 @@
   const isSlow = $derived((shown?.passes ?? 0) > 2 && shown?.expected === 1);
   const mostCalls = $derived(Math.max(...facts.measured.map(({ calls }) => calls)));
 
+  let isRunning = $state(false);
+
   const change = async (wantedSignUps: number, wantsCondition: boolean): Promise<void> => {
     signUps = wantedSignUps;
     hasCondition = wantsCondition;
@@ -35,18 +36,24 @@
 
     latest += 1;
     const asked = latest;
+    const session = AlreadyTrue.sessionAfter(wantedSignUps);
+    const sql = AlreadyTrue.sqlFor(wantsCondition);
 
-    const run = await runWarm(
-      lab,
-      AlreadyTrue.sessionAfter(wantedSignUps),
-      AlreadyTrue.sqlFor(wantsCondition)
-    );
+    isRunning = true;
+    await lab.run(session, sql, { isRecorded: false });
 
-    if (asked === latest) measured = AlreadyTrue.measuredOf(run, wantedSignUps, wantsCondition);
+    if (asked !== latest) return;
+
+    const run = await lab.run(session, sql);
+
+    if (asked !== latest) return;
+
+    measured = AlreadyTrue.measuredOf(run, wantedSignUps, wantsCondition);
+    isRunning = false;
   };
 </script>
 
-<div class="rounded-sign border-ink border-2">
+<div class="rounded-sign border-ink overflow-hidden border-2">
   <div class="border-rule bg-ground border-b px-5 py-4 sm:px-7">
     <pre class="overflow-x-auto font-mono text-[0.9375rem] leading-relaxed"><code
         >SELECT a.email, b.email
@@ -117,7 +124,10 @@ WHERE a.city = 'Reykjavik'{#if hasCondition}{' '}<strong class="text-orange-deep
             <span class={['block h-4 w-6', isSlow ? 'bg-orange' : 'bg-blue']}></span>
           {/each}
         </div>
-        <Provenance {isLive} />
+        <Provenance
+          {isLive}
+          {isRunning}
+        />
       </div>
     </div>
   {/if}

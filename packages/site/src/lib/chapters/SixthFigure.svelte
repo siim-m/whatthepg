@@ -56,7 +56,7 @@
   };
 </script>
 
-<div class="rounded-sign border-ink border-2">
+<div class="rounded-sign border-ink overflow-hidden border-2">
   <div
     class="border-rule bg-ground border-b px-5 py-4 font-mono text-[0.9375rem] leading-relaxed sm:px-7"
   >
@@ -119,7 +119,10 @@
         </li>
       {/each}
     </ol>
-    <Provenance {isLive} />
+    <Provenance
+      {isLive}
+      isRunning={isBusy}
+    />
   </div>
 </div>
 

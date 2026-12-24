@@ -16,6 +16,8 @@
     readonly labels: readonly [a: string, b: string];
     readonly before?: number;
     readonly after?: number;
+    /** Which call of the function to show, from 0, where the runs don’t part in it. */
+    readonly call?: number;
     /** Which value to show when the line ran more than once. */
     readonly pick?: 'first' | 'last';
     /** Which value to show when a line has several, by the start of its text. */
@@ -32,6 +34,7 @@
     labels,
     before = 4,
     after = 6,
+    call,
     pick = 'last',
     only,
     reword = (text) => text,
@@ -40,7 +43,7 @@
   const lab = getLab();
 
   const found = $derived(
-    await Decide.decide(await lab.atlas(), pair, functionName, line, lab.functionSource)
+    await Decide.decide(await lab.atlas(), pair, functionName, line, call, lab.functionSource)
   );
 
   const outcomeOf = (decision: Decide.Decision, hits: Coverage.RegionHits): string | undefined => {

@@ -30,12 +30,13 @@ export interface Decision {
   readonly notes: readonly [ReadonlyArray<Values.Note>, ReadonlyArray<Values.Note>];
 }
 
-/** Finds the call of `name` in which two runs part at `line`, and what each saw there. */
+/** Finds the call of `name` in which two runs part at `line`, or the given one, and what each saw there. */
 export const decide = async (
   atlas: Atlas.Atlas,
   pair: Pair,
   name: string,
   line: number,
+  call: number | undefined,
   functionSource: (functionIndex: number) => Promise<FunctionSource>
 ): Promise<Decision | undefined> => {
   const [a, b] = pair;
@@ -44,12 +45,12 @@ export const decide = async (
     ({ functionIndex }) => Atlas.nameOf(atlas, functionIndex) === name
   );
 
-  const firstCalls = [a, b].map((run) => Look.framesOf(atlas, run.trace, name)[0]);
+  const [callOfA, callOfB] = [a, b].map((run) => Look.framesOf(atlas, run.trace, name)[call ?? 0]);
 
   const functionIndex =
     forks[0]?.functionIndex ??
-    a.trace.frames.functionIndex[firstCalls[0] ?? -1] ??
-    b.trace.frames.functionIndex[firstCalls[1] ?? -1];
+    a.trace.frames.functionIndex[callOfA ?? -1] ??
+    b.trace.frames.functionIndex[callOfB ?? -1];
 
   if (functionIndex === undefined) return undefined;
 
@@ -70,6 +71,8 @@ export const decide = async (
   const answerAt = (notes: ReadonlyArray<Values.Note>): string | undefined =>
     notes.findLast((note) => note.line === line)?.text.split(' is ')[1];
 
+  if (call !== undefined) return read([callOfA, callOfB]);
+
   // WARNING: runs can part in a function many times over, and only some of those are about this line.
   for (const { frames } of forks) {
     const decision = read(frames);
@@ -78,5 +81,5 @@ export const decide = async (
     if (one !== undefined && other !== undefined && one !== other) return decision;
   }
 
-  return read(forks[0]?.frames ?? [firstCalls[0], firstCalls[1]]);
+  return read(forks[0]?.frames ?? [callOfA, callOfB]);
 };

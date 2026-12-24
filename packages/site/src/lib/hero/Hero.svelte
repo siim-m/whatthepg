@@ -126,13 +126,13 @@
         Run
       </button>
     </form>
-    <div class="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-1">
+    <div class="presets mt-3 flex items-baseline gap-x-5 gap-y-1 overflow-x-auto sm:flex-wrap">
       {#if isReady}
         {#each presets as preset (preset)}
           <button
             type="button"
             class={[
-              'py-1 text-left font-mono text-[0.8125rem] underline decoration-quiet underline-offset-4 hover:text-ink hover:decoration-ink disabled:cursor-default',
+              'shrink-0 py-1 text-left font-mono text-[0.8125rem] underline decoration-quiet underline-offset-4 hover:text-ink hover:decoration-ink disabled:cursor-default',
               run?.sql === preset ? 'text-ink' : 'text-muted',
             ]}
             disabled={isRunning}
@@ -217,3 +217,9 @@
     onClose={() => (opened = undefined)}
   />
 {/if}
+
+<style>
+  .presets {
+    scrollbar-width: none;
+  }
+</style>

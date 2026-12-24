@@ -1,6 +1,5 @@
 <!-- @component A paged list of users to click through, and a field of everyoneByCountryAndId that fills as they are shown. -->
 <script lang="ts">
-  import { SvelteMap } from 'svelte/reactivity';
   import Button from '#lib/controls/Button.svelte';
   import { getLab } from '#lib/data/Lab.svelte.ts';
   import * as Format from '#lib/figures/Format.ts';
@@ -19,16 +18,22 @@
   let isLive = $state(false);
   let isTurning = $state(false);
 
-  const seenOn = new SvelteMap<number, ReadonlyArray<number>>();
+  // WARNING: ten thousand people change hands in a few seconds, so one counter stands for all of them being reactive.
+  const seenOn = new Map<number, Array<number>>();
+
+  let turns = $state(0);
 
   const walk = $derived(order === 'country' ? facts.country : facts.countryAndId);
 
   const note = (ids: ReadonlyArray<number>, at: number): void => {
     for (const id of ids) {
-      const known = seenOn.get(id) ?? [];
+      const known = seenOn.get(id);
 
-      if (!known.includes(at)) seenOn.set(id, [...known, at]);
+      if (known === undefined) seenOn.set(id, [at]);
+      else if (!known.includes(at)) known.push(at);
     }
+
+    turns += 1;
   };
 
   const turnTo = async (next: number): Promise<void> => {
@@ -57,32 +62,39 @@
     void turnTo(1);
   };
 
-  const pagesPerFrame = 4;
+  const secondsForAll = 5;
 
   const turnAll = async (): Promise<void> => {
+    const [firstPage, startedAt] = [page, performance.now()];
+
     isTurning = true;
 
     while (isTurning && page < pageCount) {
-      for (let turned = 0; turned < pagesPerFrame && page < pageCount; turned += 1) {
-        page += 1;
-        note(walk.pages[page - 1] ?? [], page);
-      }
+      const now = await new Promise<number>(requestAnimationFrame);
+      const turned = ((now - startedAt) / 1000 / secondsForAll) * pageCount;
+      const target = Math.min(pageCount, firstPage + Math.ceil(Math.max(0, turned)));
 
-      await new Promise(requestAnimationFrame);
-    }
-
-    if (page === pageCount) {
-      rows = [];
-      isLive = false;
+      for (; page < target; page += 1) note(walk.pages[page] ?? [], page + 1);
     }
 
     isTurning = false;
+
+    if (page === pageCount) {
+      rows = [];
+      await turnTo(pageCount);
+    }
   };
 
   note(facts.country.pages[0] ?? [], 1);
 
-  const earlierPages = (id: number): ReadonlyArray<number> =>
-    (seenOn.get(id) ?? []).filter((candidate) => candidate !== page);
+  const earlierPages = $derived.by(() => {
+    void turns;
+
+    return (id: number): ReadonlyArray<number> =>
+      (seenOn.get(id) ?? []).filter((candidate) => candidate !== page);
+  });
+
+  const people = $derived(turns === 0 ? 0 : seenOn.size);
 
   const columns = 125;
   const cell = 8;
@@ -99,7 +111,7 @@
     canvas.height = Math.ceil(everyoneByCountryAndId.length / columns) * cell;
 
     $effect(() => {
-      if (context === null) return;
+      if (context === null || turns === 0) return;
 
       context.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -118,7 +130,7 @@
   };
 </script>
 
-<div class="rounded-sign border-ink border-2">
+<div class="rounded-sign border-ink overflow-hidden border-2">
   <div class="border-rule bg-ground flex flex-wrap items-center gap-2.5 border-b px-5 py-4 sm:px-7">
     <span class="pt-0.5 font-mono text-[0.9375rem]">ORDER BY</span>
     {#each ['country', 'country, id'] as const as wanted (wanted)}
@@ -189,7 +201,7 @@
     <div>
       <p class="tabular text-[1.0625rem] font-semibold">
         {Format.plural(page, 'page', 'pages')}, {Format.count(page * NextPage.pageSize)} rows,
-        {Format.count(seenOn.size)} different people
+        {Format.count(people)} different people
       </p>
       <div
         class="mt-3"
