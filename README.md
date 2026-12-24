@@ -23,7 +23,8 @@ bun run preview     # serves packages/site/build
 | `bun run explore` | Compares two queries in the terminal: `bun run explore "SELECT 1" "SELECT 2" --in cost_index --paths`                                                                                          |
 
 `bun run dev` serves the site while you work on it, and `bun run check` runs the types, lint, format
-and tests.
+and tests. `bun run smoke` uses every figure of the built page in Chrome, or with `BROWSER=firefox`
+or `webkit` in those.
 
 ## How it fits together
 
