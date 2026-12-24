@@ -1,0 +1,8 @@
+node_modules/
+.scratch/
+.reference/
+.svelte-kit/
+build/
+dist/
+*.log
+.work/

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Stands in for the compiler: writes down the command and leaves an empty output file.
+command="$PWD"
+output=
+previous=
+for argument; do
+  command="$command	$argument"
+  if [ "$previous" = -o ]; then output="$argument"; fi
+  previous="$argument"
+done
+printf '%s\n' "$command" >> "$WYQ_COMMANDS"
+if [ -n "$output" ]; then : > "$output"; fi

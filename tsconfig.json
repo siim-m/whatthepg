@@ -1,0 +1,20 @@
+{
+  "extends": "@siim-m/config/tsconfig.json",
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "types": ["node"],
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnosticSeverity": { "unstableApiUsage": "off", "nodeBuiltinImport": "off" }
+      }
+    ]
+  },
+  "include": ["packages/engine/**/*.ts", "packages/trace/**/*.ts", "*.mts"],
+  "exclude": ["**/node_modules/**", "**/.work/**", "**/dist/**"]
+}

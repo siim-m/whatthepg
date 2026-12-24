@@ -1,0 +1,193 @@
+/** The instrumented server running in this thread, in a browser or in Node.js. */
+export interface Postgres {
+  /** Runs SQL as one simple-protocol message. */
+  readonly run: (sql: string, options?: RunOptions) => Result;
+  /** Frees nothing and stops nothing: drop the reference to end the server. */
+  readonly memoryBytes: () => number;
+}
+
+export interface RunOptions {
+  /** Record a trace, and count rows and pages for each plan node. */
+  readonly recorded: boolean;
+}
+
+export interface Result {
+  /** Messages of Postgres' wire protocol. */
+  readonly reply: Uint8Array;
+  /** EXPLAIN (ANALYZE, FORMAT JSON) output of each statement that ran a plan. */
+  readonly plans: ReadonlyArray<string>;
+  readonly words: Uint32Array;
+  readonly counts: Uint32Array;
+  readonly milliseconds: number;
+}
+
+interface Attributes {
+  readonly uid: number;
+  readonly gid: number;
+}
+
+interface FileNode {
+  readonly id: number;
+}
+
+interface NodeOperations {
+  getattr: (node: FileNode) => Attributes;
+}
+
+/** The parts of Emscripten's module object that this file uses. */
+export interface Module {
+  readonly FS: {
+    readonly mkdirTree: (path: string) => void;
+    readonly writeFile: (path: string, data: Uint8Array | string) => void;
+    readonly chmod: (path: string, mode: number) => void;
+    readonly unlink: (path: string) => void;
+    readonly lookupPath: (path: string) => { readonly node: { node_ops: NodeOperations } };
+  };
+  readonly ENV: Record<string, string>;
+  readonly HEAPU8: Uint8Array;
+  readonly callMain: (words: ReadonlyArray<string>) => number;
+  readonly stringToNewUTF8: (text: string) => number;
+  readonly _free: (address: number) => void;
+  readonly _wyq_run: (sql: number, flags: number) => void;
+  readonly _wyq_reply: () => number;
+  readonly _wyq_reply_length: () => number;
+  readonly _wyq_plans: () => number;
+  readonly _wyq_plans_length: () => number;
+  readonly _wyq_trace_events: () => number;
+  readonly _wyq_trace_event_count: () => number;
+  readonly _wyq_trace_counts: () => number;
+  readonly _wyq_trace_site_count: () => number;
+}
+
+export interface ModuleOptions {
+  readonly thisProgram: string;
+  readonly preRun: ReadonlyArray<(module: Module) => void>;
+  readonly print: (line: string) => void;
+  readonly printErr: (line: string) => void;
+  readonly instantiateWasm?: (
+    imports: WebAssembly.Imports,
+    receive: (instance: WebAssembly.Instance, module: WebAssembly.Module) => void
+  ) => object;
+}
+
+export type CreateModule = (options: ModuleOptions) => Promise<Module>;
+
+export interface File {
+  readonly path: string;
+  readonly mode: number;
+  /** Undefined for a directory. */
+  readonly data: Uint8Array | undefined;
+}
+
+/** SYNC: packages/engine/c/driver.c defines these flags. */
+const flag = { recorded: 1, countingRows: 2 } as const;
+
+/** SYNC: packages/engine/c/shims.c gives the server process this user. */
+const postgresUser = { uid: 1000, gid: 1000 };
+
+const planSeparator = '\u001E';
+
+const settings = {
+  shared_buffers: '16MB',
+  max_connections: '8',
+  fsync: 'off',
+  full_page_writes: 'off',
+  io_method: 'sync',
+  autovacuum: 'off',
+  max_parallel_workers_per_gather: '0',
+  jit: 'off',
+  statement_timeout: '20s',
+  log_min_messages: 'fatal',
+};
+
+const decoder = new TextDecoder();
+
+const makePostgresOwnFiles = (module: Module): void => {
+  module.FS.mkdirTree('/pg');
+  module.FS.writeFile('/pg/owner', '');
+
+  for (const path of ['/pg', '/pg/owner']) {
+    const operations = module.FS.lookupPath(path).node.node_ops;
+    const getattr = operations.getattr;
+
+    operations.getattr = (node) => ({ ...getattr(node), ...postgresUser });
+  }
+
+  module.FS.unlink('/pg/owner');
+};
+
+const start = (module: Module, files: Iterable<File>): void => {
+  makePostgresOwnFiles(module);
+
+  for (const { path, mode, data } of files) {
+    if (data === undefined) module.FS.mkdirTree(path);
+    else module.FS.writeFile(path, data);
+
+    module.FS.chmod(path, mode);
+  }
+
+  module.callMain([
+    '--single',
+    '-D',
+    '/pg/data',
+    ...Object.entries(settings).flatMap(([name, value]) => ['-c', `${name}=${value}`]),
+    'postgres',
+  ]);
+};
+
+/** Starts the server on `files`, which hold the data directory at /pg/data and the rest at /pg. */
+export const boot = async (
+  createModule: CreateModule,
+  files: Iterable<File>,
+  options: Pick<ModuleOptions, 'instantiateWasm'> & { readonly onLog?: (line: string) => void } = {}
+): Promise<Postgres> => {
+  const { onLog = () => undefined, ...passed } = options;
+
+  const module = await createModule({
+    ...passed,
+    thisProgram: '/pg/bin/postgres',
+    print: onLog,
+    printErr: onLog,
+    preRun: [
+      ({ ENV }) => {
+        ENV['WYQ_SERVE'] = '1';
+      },
+    ],
+  });
+
+  start(module, files);
+
+  const bytes = (address: number, length: number): Uint8Array =>
+    module.HEAPU8.slice(address, address + length);
+
+  const words = (address: number, count: number): Uint32Array =>
+    new Uint32Array(bytes(address, count * 4).buffer);
+
+  return {
+    memoryBytes: () => module.HEAPU8.byteLength,
+    run: (sql, { recorded } = { recorded: false }) => {
+      const address = module.stringToNewUTF8(sql);
+      const startedAt = performance.now();
+
+      module._wyq_run(address, recorded ? flag.recorded | flag.countingRows : 0);
+      const milliseconds = performance.now() - startedAt;
+
+      module._free(address);
+
+      return {
+        milliseconds,
+        reply: bytes(module._wyq_reply(), module._wyq_reply_length()),
+        plans: decoder
+          .decode(bytes(module._wyq_plans(), module._wyq_plans_length()))
+          .split(planSeparator)
+          .filter((plan) => plan !== ''),
+        words: recorded
+          ? words(module._wyq_trace_events(), module._wyq_trace_event_count())
+          : new Uint32Array(),
+        counts: recorded
+          ? words(module._wyq_trace_counts(), module._wyq_trace_site_count())
+          : new Uint32Array(),
+      };
+    },
+  };
+};

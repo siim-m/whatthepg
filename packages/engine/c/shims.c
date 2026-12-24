@@ -1,0 +1,233 @@
+/*
+ * The few operating system calls that Postgres needs and Emscripten lacks.
+ *
+ * A browser tab is one process with one user, so shared memory is ordinary
+ * memory and nobody is root. Where Emscripten has a version that misbehaves, the
+ * build renames Postgres' calls to the wyq_ functions here instead.
+ */
+#include <errno.h>
+#include <pwd.h>
+#include <semaphore.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ipc.h>
+#include <sys/shm.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+#define MAX_SEGMENTS 64
+#define POSTGRES_UID 1000
+
+typedef struct Segment
+{
+	key_t		key;
+	size_t		size;
+	void	   *memory;
+	int			attached;
+} Segment;
+
+static Segment segments[MAX_SEGMENTS];
+
+int
+shmget(key_t key, size_t size, int flags)
+{
+	for (int i = 0; i < MAX_SEGMENTS; i++)
+	{
+		if (segments[i].memory != NULL && segments[i].key == key && key != IPC_PRIVATE)
+		{
+			if ((flags & IPC_CREAT) && (flags & IPC_EXCL))
+			{
+				errno = EEXIST;
+				return -1;
+			}
+			return i;
+		}
+	}
+	if (!(flags & IPC_CREAT))
+	{
+		errno = ENOENT;
+		return -1;
+	}
+	for (int i = 0; i < MAX_SEGMENTS; i++)
+	{
+		if (segments[i].memory == NULL)
+		{
+			void	   *memory = calloc(1, size > 0 ? size : 1);
+
+			if (memory == NULL)
+			{
+				errno = ENOMEM;
+				return -1;
+			}
+			segments[i] = (Segment) {.key = key, .size = size, .memory = memory};
+			return i;
+		}
+	}
+	errno = ENOSPC;
+	return -1;
+}
+
+static Segment *
+segment_by_id(int id)
+{
+	if (id < 0 || id >= MAX_SEGMENTS || segments[id].memory == NULL)
+	{
+		errno = EINVAL;
+		return NULL;
+	}
+	return &segments[id];
+}
+
+void *
+shmat(int id, const void *address, int flags)
+{
+	Segment    *segment = segment_by_id(id);
+
+	if (segment == NULL)
+		return (void *) -1;
+	segment->attached++;
+	return segment->memory;
+}
+
+int
+shmdt(const void *address)
+{
+	for (int i = 0; i < MAX_SEGMENTS; i++)
+	{
+		if (segments[i].memory == address && address != NULL)
+		{
+			segments[i].attached--;
+			return 0;
+		}
+	}
+	errno = EINVAL;
+	return -1;
+}
+
+int
+shmctl(int id, int command, struct shmid_ds *status)
+{
+	Segment    *segment = segment_by_id(id);
+
+	if (segment == NULL)
+		return -1;
+	if (command == IPC_RMID)
+	{
+		free(segment->memory);
+		memset(segment, 0, sizeof(*segment));
+	}
+	else if (command == IPC_STAT)
+	{
+		memset(status, 0, sizeof(*status));
+		status->shm_segsz = segment->size;
+		status->shm_nattch = segment->attached;
+	}
+	return 0;
+}
+
+uid_t
+getuid(void)
+{
+	return POSTGRES_UID;
+}
+
+uid_t
+geteuid(void)
+{
+	return POSTGRES_UID;
+}
+
+/* Emscripten's version finds no users. */
+struct passwd *
+wyq_getpwuid(uid_t uid)
+{
+	static struct passwd user = {
+		.pw_name = "postgres",
+		.pw_uid = POSTGRES_UID,
+		.pw_dir = "/",
+		.pw_shell = "/bin/sh"
+	};
+
+	return &user;
+}
+
+/* driver.c delivers SIGALRM itself, from wyq_tick(). */
+int
+setitimer(int which, const struct itimerval *restrict value, struct itimerval *restrict previous)
+{
+	return 0;
+}
+
+/*
+ * Emscripten's munmap() copies a shared mapping back through the file descriptor
+ * it was made from, even once that number belongs to another file. Postgres falls
+ * back to shmget() when POSIX shared memory is missing.
+ */
+int
+wyq_shm_open(const char *name, int flags, mode_t mode)
+{
+	errno = ENOSYS;
+	return -1;
+}
+
+/*
+ * Emscripten's semaphores never run out. With one process nobody else can post,
+ * so waiting on zero is a bug.
+ */
+
+int
+wyq_sem_init(sem_t *semaphore, int shared, unsigned int value)
+{
+	*(int *) semaphore = (int) value;
+	return 0;
+}
+
+int
+wyq_sem_destroy(sem_t *semaphore)
+{
+	return 0;
+}
+
+int
+wyq_sem_trywait(sem_t *semaphore)
+{
+	int		   *value = (int *) semaphore;
+
+	if (*value == 0)
+	{
+		errno = EAGAIN;
+		return -1;
+	}
+	(*value)--;
+	return 0;
+}
+
+int
+wyq_sem_wait(sem_t *semaphore)
+{
+	if (wyq_sem_trywait(semaphore) != 0)
+		abort();
+	return 0;
+}
+
+int
+wyq_sem_post(sem_t *semaphore)
+{
+	(*(int *) semaphore)++;
+	return 0;
+}
+
+/* There are no other programs to run: every command prints nothing and succeeds. */
+
+FILE *
+wyq_popen(const char *command, const char *mode)
+{
+	return fopen("/dev/null", mode);
+}
+
+int
+wyq_pclose(FILE *stream)
+{
+	return fclose(stream);
+}

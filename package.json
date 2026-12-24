@@ -1,0 +1,39 @@
+{
+  "name": "watch-your-query",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": {
+    "packages": [
+      "packages/*"
+    ],
+    "catalog": {
+      "@effect/platform-browser": "4.2.2",
+      "@effect/platform-node": "4.2.2",
+      "@effect/vitest": "4.2.2",
+      "@types/node": "^26.6.12",
+      "effect": "4.2.2",
+      "vitest": "^5.1.2"
+    }
+  },
+  "type": "module",
+  "scripts": {
+    "prepare": "husky",
+    "lint": "oxlint --type-aware",
+    "lint:staged": "lint-staged --concurrent false",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "^0.79.0",
+    "@siim-m/config": "^0.6.1",
+    "@types/node": "catalog:",
+    "husky": "9.1.7",
+    "lint-staged": "17.7.0",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "tsrs": "^7.1.0",
+    "typescript": "^7.1.2",
+    "vitest": "catalog:"
+  },
+  "packageManager": "bun@1.4.5"
+}

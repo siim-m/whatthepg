@@ -1,0 +1,11 @@
+{
+  "name": "@wyq/engine",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "@wyq/trace": "workspace:*",
+    "effect": "catalog:"
+  }
+}
