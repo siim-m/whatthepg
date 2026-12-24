@@ -15,4 +15,17 @@ export default defineConfig({
     }),
   ],
   worker: { format: 'es' },
+  // WARNING: the dev server reloads the page the first time it meets a dependency it has not optimized.
+  optimizeDeps: {
+    include: [
+      '@effect/platform-browser/BrowserRuntime',
+      '@effect/platform-browser/BrowserWorker',
+      '@effect/platform-browser/BrowserWorkerRunner',
+      'effect/Cache',
+      'effect/ManagedRuntime',
+      'effect/SubscriptionRef',
+      'effect/rpc',
+      'effect/workers/Transferable',
+    ],
+  },
 });

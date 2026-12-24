@@ -10,12 +10,12 @@ const under =
     folders.some((folder) => path.startsWith(`src/backend/${folder}`));
 
 export const territories: ReadonlyArray<Territory> = [
-  { name: 'Traffic cop', holds: under('tcop/', 'libpq/', 'main/') },
+  { name: 'Entry', holds: under('tcop/', 'libpq/', 'main/') },
   { name: 'Parser', holds: under('parser/', 'rewrite/') },
   { name: 'Planner', holds: under('optimizer/', 'partitioning/', 'statistics/') },
   { name: 'Executor', holds: under('executor/', 'jit/') },
   {
-    name: 'Tables and B-trees',
+    name: 'Tables',
     holds: under(
       'access/heap/',
       'access/nbtree/',
@@ -27,19 +27,19 @@ export const territories: ReadonlyArray<Territory> = [
     ),
   },
   { name: 'Storage', holds: under('storage/') },
-  { name: 'Transactions', holds: under('access/transam/', 'access/rmgrdesc/') },
+  { name: 'WAL', holds: under('access/transam/', 'access/rmgrdesc/') },
   {
-    name: 'Caches and memory',
+    name: 'Caches',
     holds: (path) => under('utils/')(path) && !under('utils/adt/')(path),
   },
   { name: 'Catalog', holds: under('catalog/') },
   { name: 'Types and functions', holds: under('utils/adt/', 'tsearch/') },
   {
-    name: 'Node trees',
+    name: 'Nodes',
     holds: (path) => under('nodes/', 'lib/')(path) || path.startsWith('src/include/'),
   },
   { name: 'Commands', holds: under('commands/', 'foreign/') },
-  { name: 'Other indexes', holds: under('access/') },
-  { name: 'Replication and server', holds: under('') },
-  { name: 'PL/pgSQL', holds: () => true },
+  { name: 'GIN etc.', holds: under('access/') },
+  { name: 'Replication', holds: under('') },
+  { name: 'PL', holds: () => true },
 ];

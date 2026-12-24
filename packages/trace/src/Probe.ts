@@ -217,6 +217,8 @@ export const paths = (
 
             if (!kept.has(earlier) && loser !== undefined) loser.replacedBy = newest;
           }
+
+          if (offered.rejected) offerAt.delete(result.path);
         }
 
         previouslyKept.set(result.rel, kept);

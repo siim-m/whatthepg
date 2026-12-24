@@ -1,0 +1,6 @@
+{
+  // WARNING: apart from tsconfig.json because oxlint refuses a config that runs outside code.
+  "extends": "./tsconfig.json",
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
+  "include": ["src", "scripts", "vite.config.ts"]
+}

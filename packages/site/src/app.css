@@ -2,29 +2,97 @@
 @import '@fontsource-variable/overpass';
 @import '@fontsource-variable/overpass-mono';
 
+/*
+  A road atlas of the source. Two inks stand for two queries, as if printed one over the other:
+  blue for the direct road, orange for the detour, and dark `ink` where both went. The lettering is
+  Overpass, which descends from the letters on US highway signs.
+*/
 @theme {
   --font-sans: 'Overpass Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Overpass Mono Variable', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 
   --color-paper: #ffffff;
-  --color-ground: #f1f4f8;
-  --color-rule: #d9e0e9;
-  --color-faint: #a7b3c2;
-  --color-muted: #566579;
+  --color-ground: #f2f5f9;
+  --color-rule: #d8dfe8;
+  --color-quiet: #c3cedb;
+  --color-faint: #a3b0c0;
+  --color-muted: #55647a;
   --color-ink: #121d2b;
 
-  /* The two inks. Where both print, the overprint is `ink`. */
   --color-blue: #0b57ff;
-  --color-blue-wash: #dde8ff;
-  --color-blue-deep: #0a3fb8;
-  --color-orange: #ff5a00;
-  --color-orange-wash: #ffe5d6;
-  --color-orange-deep: #b83f00;
+  --color-blue-deep: #0740c4;
+  --color-blue-wash: #dfe9ff;
+  --color-orange: #ff6a13;
+  --color-orange-deep: #b34100;
+  --color-orange-wash: #ffe6d5;
+
+  --text-body: 1.1875rem;
+  --text-body--line-height: 1.6;
+  --text-label: 0.9375rem;
+  --text-label--line-height: 1.35;
+  --text-code: 0.8125rem;
+  --text-code--line-height: 1.55;
+
+  --radius-sign: 0.625rem;
+  --radius-control: 0.375rem;
 }
 
-html {
-  background: var(--color-paper);
-  color: var(--color-ink);
-  font-family: var(--font-sans);
-  -webkit-text-size-adjust: 100%;
+@layer base {
+  html {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 100%;
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-blue);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-blue-wash);
+  }
+
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+}
+
+/* The column that text sits in, and the wider one for figures. */
+@utility column {
+  margin-inline: auto;
+  width: min(100% - 2.5rem, 42rem);
+}
+
+@utility column-wide {
+  margin-inline: auto;
+  width: min(100% - 2.5rem, 72rem);
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
 }

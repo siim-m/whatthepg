@@ -7,6 +7,7 @@ export interface PlanNode extends Schema.Struct.Type<typeof fields> {
 
 const fields = {
   'Node Type': Schema.String,
+  Operation: Schema.optional(Schema.String),
   'Join Type': Schema.optional(Schema.String),
   Strategy: Schema.optional(Schema.String),
   'Subplan Name': Schema.optional(Schema.String),
@@ -63,7 +64,7 @@ export const title = (node: PlanNode): string => {
   const relation = node['Relation Name'];
 
   return [
-    node['Node Type'],
+    node['Node Type'] === 'ModifyTable' ? node.Operation : node['Node Type'],
     ...(index === undefined ? [] : [`using ${index}`]),
     ...(relation === undefined ? [] : [`on ${relation}`]),
   ].join(' ');

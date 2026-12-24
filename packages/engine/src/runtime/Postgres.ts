@@ -7,7 +7,7 @@ export interface Postgres {
 }
 
 export interface RunOptions {
-  /** Record a trace, and count rows and pages for each plan node. */
+  /** Whether to record a trace. Rows and pages are counted for each plan node either way. */
   readonly recorded: boolean;
 }
 
@@ -174,7 +174,7 @@ export const boot = async (
       const address = module.stringToNewUTF8(sql);
       const startedAt = performance.now();
 
-      module._wyq_run(address, recorded ? flag.recorded | flag.countingRows : 0);
+      module._wyq_run(address, flag.countingRows | (recorded ? flag.recorded : 0));
       const milliseconds = performance.now() - startedAt;
 
       module._free(address);

@@ -1,9 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import * as Coverage from '@wyq/trace/Coverage';
 import * as Schema from 'effect/Schema';
 import { outputRoot } from '../build/Paths.ts';
 import * as NodeServer from '../runtime/NodeServer.ts';
-import { LineCounts } from './LineCounts.ts';
+import { Check, LineCounts } from './LineCounts.ts';
 import { warmUps } from './Queries.ts';
 
 const maxExamples = 15;
@@ -37,6 +37,8 @@ const hitsByFileAndLine = (
 
   return files;
 };
+
+const checks: Array<Check[number]> = [];
 
 for (const { sql, files } of expected) {
   const server = await NodeServer.boot();
@@ -74,6 +76,7 @@ for (const { sql, files } of expected) {
     }
   }
 
+  checks.push({ sql, lines: compared, agreed: same, ran, sameCount: sameRan });
   console.log(`\n${sql}`);
   console.log(
     `${compared} lines compared: ${same} agree on whether the line ran (${((100 * same) / compared).toFixed(3)}%).`
@@ -88,3 +91,5 @@ for (const { sql, files } of expected) {
     }
   }
 }
+
+writeFileSync(`${outputRoot}/check.json`, Schema.encodeSync(Schema.fromJsonString(Check))(checks));

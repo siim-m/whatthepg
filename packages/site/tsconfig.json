@@ -1,10 +1,10 @@
 {
   "extends": ["../../tsconfig.json", "$app/tsconfig"],
   "compilerOptions": {
-    "lib": ["es2024", "dom", "dom.iterable"],
-    "types": [],
+    "lib": ["es2024", "esnext.collection", "dom", "dom.iterable"],
+    "types": ["$app/types", "node"],
     "paths": { "#lib/*": ["./src/lib/*"] }
   },
-  "include": ["src", "vite.config.ts"],
+  "include": ["src", "scripts", "vite.config.ts"],
   "exclude": []
 }

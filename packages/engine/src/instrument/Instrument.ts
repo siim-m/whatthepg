@@ -182,7 +182,7 @@ const assignmentTarget = (line: string | undefined, column: number): string | un
     : target;
 };
 
-const isTemporary = (name: string): boolean => /^%(?:\d|tmp|agg\.|ref\.|cleanup\.)/u.test(name);
+const isTemporary = (name: string): boolean => /^%(?:tmp|agg\.|ref\.|cleanup\.)/u.test(name);
 
 /** Rewrites one unit's IR so that it reports what it does to c/trace.c. */
 export const instrument = (ir: string, options: Options): Unit => {

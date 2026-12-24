@@ -1,0 +1,120 @@
+<!-- @component Drags through a run from its first event to its last, with its stages marked. -->
+<script lang="ts">
+  import type { Phase } from '#lib/run/Phases.ts';
+
+  interface Props {
+    readonly phases: ReadonlyArray<Phase>;
+    readonly events: number;
+    readonly clock: number;
+    readonly onSeek: (clock: number) => void;
+  }
+
+  const { phases, events, clock, onSeek }: Props = $props();
+
+  const steps = 1000;
+</script>
+
+<div
+  class="scrubber"
+  style:--clock={clock}
+>
+  <div
+    class="track"
+    aria-hidden="true"
+  >
+    {#each phases as phase (phase.name)}
+      <div
+        class="phase"
+        style:flex-grow={phase.to - phase.from}
+      >
+        <span>{phase.name}</span>
+      </div>
+    {/each}
+    <div class="fill"></div>
+  </div>
+  <input
+    type="range"
+    min="0"
+    max={steps}
+    value={Math.round(clock * steps)}
+    aria-label="Position in the run"
+    aria-valuetext="Event {Math.round(clock * events)} of {events}"
+    oninput={(event) => onSeek(Number(event.currentTarget.value) / steps)}
+  />
+</div>
+
+<style>
+  .scrubber {
+    position: relative;
+    height: 3rem;
+  }
+
+  .track {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    gap: 2px;
+  }
+
+  .phase {
+    display: flex;
+    flex-basis: 0;
+    align-items: flex-end;
+    min-width: 0;
+    overflow: hidden;
+    border-top: 6px solid var(--color-quiet);
+    color: var(--color-muted);
+    font-size: 0.9375rem;
+    white-space: nowrap;
+  }
+
+  .phase span {
+    padding-top: 0.5rem;
+    padding-bottom: 0.625rem;
+  }
+
+  .fill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: calc(var(--clock) * 100%);
+    height: 6px;
+    background: var(--color-blue);
+  }
+
+  input {
+    position: absolute;
+    top: -0.8125rem;
+    left: -0.6875rem;
+    width: calc(100% + 1.375rem);
+    height: 2rem;
+    margin: 0;
+    appearance: none;
+    background: none;
+    cursor: ew-resize;
+  }
+
+  input::-webkit-slider-runnable-track {
+    height: 2rem;
+  }
+
+  input::-webkit-slider-thumb {
+    width: 1.375rem;
+    height: 1.375rem;
+    margin-top: 0.3125rem;
+    appearance: none;
+    border: 4px solid var(--color-paper);
+    border-radius: 50%;
+    background: var(--color-blue);
+    box-shadow: 0 0 0 2px var(--color-blue);
+  }
+
+  input::-moz-range-thumb {
+    width: 0.875rem;
+    height: 0.875rem;
+    border: 4px solid var(--color-paper);
+    border-radius: 50%;
+    background: var(--color-blue);
+    box-shadow: 0 0 0 2px var(--color-blue);
+  }
+</style>

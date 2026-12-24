@@ -79,6 +79,8 @@ export type FunctionDetail = typeof FunctionDetail.Type;
 /** What the browser fetches when it opens one source file. */
 export const FileDetail = Schema.Struct({
   path: Schema.String,
+  /** Whether Postgres' build makes the file, so that its repository doesn't have it. */
+  isGenerated: Schema.Boolean,
   functions: Schema.Array(FunctionDetail),
 });
 

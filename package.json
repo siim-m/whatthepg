@@ -18,13 +18,25 @@
   "type": "module",
   "scripts": {
     "prepare": "husky",
+    "reproduce": "bun run engine && bun run verify && bun run record && bun run build",
+    "engine": "bun packages/engine/src/build/InContainer.ts build/Build.ts",
+    "verify": "bun packages/engine/src/build/InContainer.ts verify/Gcov.ts && node packages/engine/src/verify/Compare.ts",
+    "record": "cd packages/site && node scripts/Assets.ts && node scripts/Record.ts",
+    "explore": "node packages/engine/src/explore.ts",
+    "dev": "bun run --filter ./packages/site dev",
+    "build": "bun run --filter ./packages/site build",
+    "preview": "bun run --filter ./packages/site preview",
+    "typecheck": "effect-tsgo tsc --noEmit && bun run --filter ./packages/site typecheck",
     "lint": "oxlint --type-aware",
     "lint:staged": "lint-staged --concurrent false",
     "format": "oxfmt",
-    "format:check": "oxfmt --check"
+    "format:check": "oxfmt --check",
+    "test": "vitest run",
+    "check": "bun run typecheck && bun run lint && bun run format:check && bun run test"
   },
   "devDependencies": {
     "@effect/tsgo": "^0.79.0",
+    "@effect/vitest": "catalog:",
     "@siim-m/config": "^0.6.1",
     "@types/node": "catalog:",
     "husky": "9.1.7",
