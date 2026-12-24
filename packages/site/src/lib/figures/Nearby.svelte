@@ -5,10 +5,12 @@
   interface Props {
     /** Room to hold, in rem, so that the page doesn't jump. */
     readonly height: number;
+    /** Whether to build it now, wherever the reader is. */
+    readonly isWanted?: boolean;
     readonly children: Snippet;
   }
 
-  const { height, children }: Props = $props();
+  const { height, isWanted = false, children }: Props = $props();
 
   let isNear = $state(false);
 
@@ -30,7 +32,7 @@
 </script>
 
 <div {@attach watch}>
-  {#if isNear}
+  {#if isNear || isWanted}
     <svelte:boundary>
       {@render children()}
       {#snippet pending()}

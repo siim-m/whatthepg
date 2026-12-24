@@ -69,7 +69,7 @@ const runs = queries.map((sql) => {
   for (const plan of result.plans) console.log(describePlan(Plan.parse(plan)));
 
   if (flags.paths) {
-    for (const [index, path] of Probe.paths(trace, atlas.index.enums).entries()) {
+    for (const [index, path] of Probe.paths(atlas, trace).entries()) {
       console.log(
         `  #${index} ${path.target}: ${path.node.slice(2)} ${path.index ?? ''} ${path.startup.toFixed(2)}..${path.total.toFixed(2)} rows=${path.rows}${path.isParameterized ? ' param' : ''}${path.isSorted ? ' sorted' : ''}${path.disabled > 0 ? ' disabled' : ''} ${path.rejected ? 'REJECTED' : path.replacedBy === undefined ? 'kept' : `replaced by #${path.replacedBy}`}${path.isCheapest ? ' CHEAPEST' : ''}`
       );
