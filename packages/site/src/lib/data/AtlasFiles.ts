@@ -7,7 +7,7 @@ import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import * as LineCounts from '#lib/map/LineCounts.ts';
-import { download, type DownloadFailed } from './Download.ts';
+import { download, type DownloadFailed, type OnBytes } from './Download.ts';
 
 /** One function's place in the source, with the text around it. */
 export interface FunctionSource {
@@ -52,9 +52,9 @@ const cached = Effect.fnUntraced(function* <A, E>(load: Effect.Effect<A, E>) {
   return Cache.get(cache, 'only');
 });
 
-const make = Effect.gen(function* () {
+const make = Effect.fnUntraced(function* (onMapBytes: OnBytes) {
   const atlas = yield* cached(
-    download('atlas/index.json.gz').pipe(
+    download('atlas/index.json.gz', onMapBytes).pipe(
       Effect.map((bytes) =>
         Atlas.make(Schema.decodeSync(Schema.fromJsonString(Atlas.Index))(utf8.decode(bytes)))
       )
@@ -64,8 +64,8 @@ const make = Effect.gen(function* () {
   const map = yield* cached(
     Effect.all(
       {
-        shapes: download('atlas/shapes.bin.gz'),
-        lines: download('atlas/lines.bin.gz'),
+        shapes: download('atlas/shapes.bin.gz', onMapBytes),
+        lines: download('atlas/lines.bin.gz', onMapBytes),
         atlas,
       },
       { concurrency: 'unbounded' }
@@ -119,4 +119,5 @@ const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(AtlasFiles, make);
+/** Reports the bytes of the map's files as they arrive. */
+export const layer = (onMapBytes: OnBytes) => Layer.effect(AtlasFiles, make(onMapBytes));

@@ -1,14 +1,15 @@
-<!-- @component Every line of the backend's source, lit where a query went; two queries print over each other. -->
+<!-- @component Every line of the server's source, lit where a query went; two queries print over each other. -->
 <script lang="ts">
   import type * as Atlas from '@wyq/trace/Atlas';
-  import { untrack } from 'svelte';
   import type { MapData } from '#lib/data/AtlasFiles.ts';
+  import * as Format from '#lib/figures/Format.ts';
   import type { Run } from '#lib/run/Run.ts';
-  import * as CanvasRenderer from './CanvasRenderer.ts';
+  import * as Functions from './Functions.ts';
   import * as LineCounts from './LineCounts.ts';
   import * as MapLayout from './MapLayout.ts';
-  import * as MapRenderer from './MapRenderer.ts';
-  import * as Sparks from './Sparks.ts';
+  import MapSurface from './MapSurface.svelte';
+  import MapTip from './MapTip.svelte';
+  import SparkLayer from './SparkLayer.svelte';
 
   interface Props {
     readonly atlas: Atlas.Atlas;
@@ -25,252 +26,229 @@
   let width = $state(0);
   let height = $state(0);
   let pointer = $state.raw<MapLayout.Place>();
+  let measureText = $state.raw<(text: string) => number>();
 
   const narrow = 640;
-  const labelHeight = 22;
+  const laneHeight = 19;
+  const labelGap = 8;
+  const overhang = 4;
 
   const layout = $derived(
-    width === 0 || height === 0
+    width === 0 || height === 0 || measureText === undefined
       ? undefined
       : MapLayout.make(atlas.index, {
           width,
-          height: height - labelHeight,
-          rows: width < narrow ? 4 : 1,
+          height,
           columnWidth: width < narrow ? 3.5 : 4.5,
           areaGap: width < narrow ? 6 : 10,
-          rowGap: labelHeight,
           fileGapLines: 8,
+          labelWidth: (name) => (measureText?.(name) ?? 0) + labelGap,
+          laneHeight,
+          overhang: overhang + labelGap,
         })
   );
 
+  const lineOffsets = $derived(MapLayout.lineOffsetsOf(atlas.index.files));
+
   const lit = $derived(
-    layout === undefined
-      ? []
-      : runs.map((run) => ({
-          lit: LineCounts.litLines(atlas, data.lineCounts, layout.lineOffsets, run.trace),
-          events: run.trace.eventCount,
-        }))
+    runs.map((run) => ({
+      lit: LineCounts.litLines(atlas, data.lineCounts, lineOffsets, run.trace),
+      events: run.trace.eventCount,
+    }))
   );
 
-  const parseColor = (name: string): MapRenderer.Color => {
+  const reachedAt = $derived(
+    lit.map(
+      ({ lit: { lines, firstEvent }, events }) =>
+        new Map(Array.from(lines, (line, index) => [line, (firstEvent[index] ?? 0) / events]))
+    )
+  );
+
+  const isLit = (at: number): boolean =>
+    reachedAt.some((reached) => (reached.get(at) ?? Number.POSITIVE_INFINITY) <= clock);
+
+  const usualLetter = 7;
+
+  const measure = (map: HTMLElement) => {
     const pen = document.createElement('canvas').getContext('2d');
+    const { fontSize, fontFamily } = getComputedStyle(map);
+    const font = `${fontSize} ${fontFamily}`;
 
-    if (pen === null) return [0, 0, 0];
+    const useFont = (): void => {
+      if (pen !== null) pen.font = font;
 
-    // WARNING: the built stylesheet shortens colors such as #ffffff to #fff; a canvas spells them out.
-    pen.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    const hex = String(pen.fillStyle);
-    const channel = (at: number): number => Number.parseInt(hex.slice(at, at + 2), 16) / 255;
-
-    return [channel(1), channel(3), channel(5)];
-  };
-
-  const paint = (canvas: HTMLCanvasElement) => {
-    const colors: MapRenderer.MapColors = {
-      paper: parseColor('--color-paper'),
-      quiet: parseColor('--color-quiet'),
-      a: parseColor('--color-blue'),
-      b: parseColor('--color-orange'),
-      both: parseColor('--color-ink'),
+      measureText = (text) => pen?.measureText(text).width ?? text.length * usualLetter;
     };
 
-    const renderer =
-      MapRenderer.make(canvas, data.shapes, colors) ??
-      CanvasRenderer.make(canvas, data.shapes, colors);
-
-    $effect(() => {
-      if (layout === undefined || renderer === undefined) return;
-
-      const scale = devicePixelRatio;
-
-      canvas.width = Math.round(layout.width * scale);
-      canvas.height = Math.round(layout.height * scale);
-      renderer.setLayout(layout);
-      renderer.setRuns(lit);
-      renderer.draw(
-        { x: 0, y: 0, scale },
-        untrack(() => [clock, clock])
-      );
-    });
-
-    $effect(() => {
-      if (layout !== undefined) {
-        renderer?.draw({ x: 0, y: 0, scale: devicePixelRatio }, [clock, clock]);
-      }
-    });
-
-    return () => renderer?.dispose();
+    document.fonts.load(font).then(useFont, useFont);
   };
 
-  const spark = (canvas: HTMLCanvasElement) => {
-    const context = canvas.getContext('2d');
-
-    $effect(() => {
-      const run = runs[0];
-
-      if (layout === undefined || context === null || run === undefined || !isPlaying) return;
-
-      const scale = devicePixelRatio;
-
-      canvas.width = Math.round(layout.width * scale);
-      canvas.height = Math.round(layout.height * scale);
-      const color = getComputedStyle(canvas).color;
-      const sparks = Sparks.make(context, atlas, layout, run, color, scale);
-      let request = 0;
-
-      sparks.restart(untrack(() => clock) * run.trace.eventCount);
-
-      const step = (now: number): void => {
-        sparks.draw(untrack(() => clock) * run.trace.eventCount, now);
-        request = requestAnimationFrame(step);
-      };
-
-      request = requestAnimationFrame(step);
-
-      return () => {
-        cancelAnimationFrame(request);
-        context.clearRect(0, 0, canvas.width, canvas.height);
-      };
-    });
-  };
+  // WARNING: one pixel stands for several lines, so the one right under the pointer may be a pale one.
+  const mouseReach = 1.5;
+  const fingerReach = 22;
 
   const functionAt = (
-    place: MapLayout.Place
+    place: MapLayout.Place,
+    reach: number
   ): { readonly functionIndex: number; readonly line: number } | undefined => {
-    const found = layout === undefined ? undefined : MapLayout.lineAt(layout, place);
+    if (layout === undefined) return undefined;
+
+    const found =
+      MapLayout.nearestLine(layout, place, reach, isLit) ?? MapLayout.lineAt(layout, place);
 
     if (found === undefined) return undefined;
 
-    const functionIndex = atlas.index.names.findIndex(
-      (_, index) =>
-        atlas.index.fileOf[index] === found.file &&
-        (atlas.index.lines[index] ?? 0) <= found.line &&
-        (atlas.index.ends[index] ?? 0) >= found.line
-    );
+    const [mostCalled] = Functions.of(atlas)
+      .at(found.file, found.line)
+      .map((functionIndex) => ({
+        functionIndex,
+        calls: runs.reduce(
+          (total, { trace }) => total + Functions.callsOf(atlas, trace, functionIndex),
+          0
+        ),
+      }))
+      .toSorted((one, other) => other.calls - one.calls);
 
-    return functionIndex === -1 ? undefined : { functionIndex, line: found.line };
+    return mostCalled === undefined
+      ? undefined
+      : { functionIndex: mostCalled.functionIndex, line: found.line };
   };
 
-  const pointed = $derived(pointer === undefined ? undefined : functionAt(pointer));
+  const pointed = $derived(pointer === undefined ? undefined : functionAt(pointer, mouseReach));
 
-  const pointedCalls = $derived(
-    pointed === undefined
-      ? 0
-      : (runs[0]?.trace.counts[atlas.baseOfFunction[pointed.functionIndex] ?? 0] ?? 0)
-  );
-
-  const placeOfEvent = (event: PointerEvent | MouseEvent): MapLayout.Place => ({
+  const placeOfEvent = (event: MouseEvent): MapLayout.Place => ({
     x: event.offsetX,
     y: event.offsetY,
   });
 
-  const numbers = new Intl.NumberFormat('en-US');
+  const wentThrough = ({ totals }: Run): string =>
+    `${Format.count(totals.functions)} functions in ${Format.plural(totals.files, 'file', 'files')}`;
+
+  const description = $derived.by(() => {
+    const [a, b] = runs;
+
+    if (a === undefined) return 'Map of the server’s source code.';
+
+    return b === undefined
+      ? `Map of the server’s source code. The query went through ${wentThrough(a)}.`
+      : `Map of the server’s source code. In blue, one query went through ${wentThrough(a)}. In orange, the other went through ${wentThrough(b)}. Lines that both ran are dark.`;
+  });
 </script>
 
 <div
+  {@attach measure}
   class="map"
-  bind:clientWidth={width}
-  bind:clientHeight={height}
 >
-  {#if layout !== undefined}
-    {#each layout.areas as area (area.name)}
-      <span
-        class={['area', area.name.length * 7.2 > area.width + 4 && 'is-tight']}
-        style:left="{area.x}px"
-        style:top="{area.y}px"
-        style:width="{area.width}px"
-      >
-        {area.name}
-      </span>
-    {/each}
-  {/if}
   <div
     class="sheet"
-    style:top="{labelHeight}px"
+    bind:clientWidth={width}
+    bind:clientHeight={height}
   >
-    <canvas
-      {@attach paint}
-      class="absolute inset-0 h-full w-full"
-    ></canvas>
-    <canvas
-      {@attach spark}
-      class="text-blue absolute inset-0 h-full w-full"
-    ></canvas>
+    {#if layout !== undefined}
+      <MapSurface
+        shapes={data.shapes}
+        {layout}
+        {lit}
+        {clock}
+        {description}
+      />
+      {#if isPlaying && runs[0] !== undefined}
+        <SparkLayer
+          {atlas}
+          {layout}
+          run={runs[0]}
+          {clock}
+        />
+      {/if}
+      <div aria-hidden="true">
+        {#each layout.areas as { name, y, label } (name)}
+          {const top = $derived(y - (label.lane + 1) * laneHeight)}
+          <span
+            class="name"
+            style:left="{label.textX}px"
+            style:top="{top}px"
+          >
+            {name}
+          </span>
+          {#if label.lane > 0}
+            <span
+              class="stem"
+              style:left="{label.x}px"
+              style:top="{top + laneHeight}px"
+              style:height="{label.lane * laneHeight}px"
+            ></span>
+          {/if}
+        {/each}
+      </div>
+    {/if}
     <button
       type="button"
       class={['absolute inset-0', pointed === undefined && 'cursor-default']}
-      aria-label="Open the function under the pointer"
+      aria-hidden="true"
       tabindex="-1"
       onpointermove={(event) => {
-        pointer = event.pointerType === 'mouse' ? placeOfEvent(event) : undefined;
+        pointer = event.pointerType === 'touch' ? undefined : placeOfEvent(event);
       }}
-      onpointerleave={() => {
-        pointer = undefined;
-      }}
+      onpointerleave={() => (pointer = undefined)}
       onclick={(event) => {
-        const found = functionAt(placeOfEvent(event));
+        const found = pointed ?? functionAt(placeOfEvent(event), fingerReach);
 
         if (found !== undefined) onOpen?.(found.functionIndex, found.line);
       }}
     ></button>
     {#if pointed !== undefined && pointer !== undefined}
-      <div
-        class="tip"
-        style:left="{Math.min(pointer.x, width - 280)}px"
-        style:top="{pointer.y + 18}px"
-      >
-        <span class="font-mono text-[0.8125rem] font-bold">
-          {atlas.index.names[pointed.functionIndex]}()
-        </span>
-        <span class="text-[0.8125rem]">
-          {pointedCalls === 0
-            ? 'Not called'
-            : `Called ${numbers.format(pointedCalls)} ${pointedCalls === 1 ? 'time' : 'times'}`}
-        </span>
-      </div>
+      <MapTip
+        {atlas}
+        {runs}
+        functionIndex={pointed.functionIndex}
+        line={pointed.line}
+        {pointer}
+        {width}
+        {height}
+      />
     {/if}
   </div>
+  <p class="hint">Tap a {runs.length > 1 ? 'colored' : 'blue'} mark to read its function.</p>
 </div>
 
 <style>
   .map {
     position: absolute;
     inset: 0;
+    display: flex;
+    flex-direction: column;
+    font-size: 0.8125rem;
   }
 
   .sheet {
-    position: absolute;
-    inset: 0;
+    position: relative;
+    min-height: 0;
+    flex-grow: 1;
   }
 
-  .area {
+  .name {
     position: absolute;
-    z-index: 1;
-    pointer-events: none;
-    overflow: hidden;
     color: var(--color-muted);
-    font-size: 0.8125rem;
-    line-height: 1.25rem;
-    text-shadow:
-      0 0 2px var(--color-paper),
-      0 0 3px var(--color-paper),
-      0 0 4px var(--color-paper);
+    line-height: 1.1875rem;
     white-space: nowrap;
   }
 
-  .is-tight {
-    visibility: hidden;
-  }
-
-  .tip {
+  .stem {
     position: absolute;
-    z-index: 10;
-    display: grid;
-    padding: 0.5rem 0.75rem 0.375rem;
-    border-radius: var(--radius-control);
-    background: var(--color-ink);
-    color: var(--color-paper);
-    pointer-events: none;
-    white-space: nowrap;
+    width: 1px;
+    background: var(--color-quiet);
+  }
+
+  .hint {
+    display: none;
+    padding-top: 0.5rem;
+    color: var(--color-muted);
+    font-size: var(--text-label);
+  }
+
+  @media (hover: none) {
+    .hint {
+      display: block;
+    }
   }
 </style>

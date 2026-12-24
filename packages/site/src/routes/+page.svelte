@@ -12,8 +12,11 @@
   import TrashChapter from '#lib/chapters/TrashChapter.svelte';
   import { Lab, setLab } from '#lib/data/Lab.svelte.ts';
   import Nearby from '#lib/figures/Nearby.svelte';
+  import { chaptersOf } from '#lib/hero/Chapters.ts';
+  import DirectionBoard from '#lib/hero/DirectionBoard.svelte';
   import Hero from '#lib/hero/Hero.svelte';
   import JourneySection from '#lib/journey/JourneySection.svelte';
+  import { holdAtTop } from '#lib/playground/HoldAtTop.ts';
   import PlaygroundSection from '#lib/playground/PlaygroundSection.svelte';
 
   const { data } = $props();
@@ -21,14 +24,29 @@
   const title = 'Watch your query run through Postgres';
 
   const description =
-    'PostgreSQL 19 running in your browser, with every line of C that your query runs lighting up. Eight places where one tiny change sends it somewhere else.';
+    'PostgreSQL 19 runs in your browser and shows which lines of its C code your query goes through. In eight places, something small sends a query down a different road.';
 
   const lab = new Lab();
 
   setLab(lab);
 
   if (browser) onDestroy(lab.dispose);
+
+  const goToHash = (): void => {
+    const target = document.getElementById(location.hash.slice(1));
+
+    if (target !== null) holdAtTop(target);
+  };
+
+  // WARNING: the browser gives a reader who reloads or comes back their old place on the page.
+  const arrive = () => {
+    const [visit] = performance.getEntriesByType('navigation');
+
+    if (visit instanceof PerformanceNavigationTiming && visit.type === 'navigate') goToHash();
+  };
 </script>
+
+<svelte:window onhashchange={goToHash} />
 
 <svelte:head>
   <title>{title}</title>
@@ -50,8 +68,22 @@
   />
   <meta
     property="og:image"
-    content="share.png"
+    content="{data.address ?? ''}share.png"
   />
+  <meta
+    property="og:image:alt"
+    content="The source code of PostgreSQL as columns of gray marks, with the lines one query ran in blue"
+  />
+  {#if data.address !== undefined}
+    <meta
+      property="og:url"
+      content={data.address}
+    />
+    <link
+      rel="canonical"
+      href={data.address}
+    />
+  {/if}
   <meta
     name="twitter:card"
     content="summary_large_image"
@@ -63,10 +95,27 @@
   />
 </svelte:head>
 
-<main>
-  <Hero sourceLines={data.summary.sourceLines} />
+<main {@attach arrive}>
+  <Hero
+    sourceLines={data.summary.sourceLines}
+    mapFileBytes={data.mapFileBytes}
+  />
 
-  <section class="pt-20 sm:pt-28">
+  <section class="column pt-16 sm:pt-24">
+    <p class="text-body mb-8">
+      Postgres often has more than one way to answer a query, and something small can decide which
+      one it takes. Below are eight such places, each followed to the line of C where the roads
+      part.
+    </p>
+    <DirectionBoard chapters={chaptersOf(data.summary.limit.lastSlow)} />
+  </section>
+
+  <DecimalChapter facts={data.summary.lookup} />
+
+  <section
+    id="lookup"
+    class="scroll-mt-8 pt-28 sm:pt-40"
+  >
     <div class="column text-body space-y-5">
       <h2 class="text-[clamp(2.25rem,5vw,3.25rem)] leading-none font-extrabold tracking-[-0.02em]">
         One lookup, eight stops
@@ -81,7 +130,6 @@
     <Nearby height={200}><JourneySection /></Nearby>
   </section>
 
-  <DecimalChapter facts={data.summary.lookup} />
   <LimitChapter facts={data.summary.limit} />
   <PagesChapter facts={data.summary.pages} />
   <SixthChapter facts={data.summary.sixth} />

@@ -122,7 +122,7 @@ export interface MapRenderer {
   readonly dispose: () => void;
 }
 
-const compile = (gl: WebGL2RenderingContext): WebGLProgram => {
+const compile = (gl: WebGL2RenderingContext): WebGLProgram | undefined => {
   const program = gl.createProgram();
 
   for (const [type, source] of [
@@ -131,34 +131,37 @@ const compile = (gl: WebGL2RenderingContext): WebGLProgram => {
   ] as const) {
     const shader = gl.createShader(type);
 
-    if (shader === null) throw new Error('The browser lost its graphics context');
+    if (shader === null) return undefined;
 
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
 
-    if (gl.getShaderParameter(shader, gl.COMPILE_STATUS) !== true) {
-      throw new Error(gl.getShaderInfoLog(shader) ?? 'The map shader did not compile');
-    }
+    if (gl.getShaderParameter(shader, gl.COMPILE_STATUS) !== true) return undefined;
 
     gl.attachShader(program, shader);
   }
 
   gl.linkProgram(program);
 
-  return program;
+  return gl.getProgramParameter(program, gl.LINK_STATUS) === true ? program : undefined;
 };
 
-/** Draws the map with WebGL; undefined where the browser has none. */
+/** Draws the map with WebGL; undefined where the browser can't, which leaves the canvas of no use to others. */
 export const make = (
   canvas: HTMLCanvasElement,
   shapes: Uint8Array,
-  colors: MapColors
+  colors: MapColors,
+  onLost: () => void
 ): MapRenderer | undefined => {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
 
   if (gl === null) return undefined;
 
   const program = compile(gl);
+
+  if (program === undefined) return undefined;
+
+  canvas.addEventListener('webglcontextlost', onLost);
   const height = Math.ceil(shapes.length / textureWidth);
 
   const uniform = (name: string): WebGLUniformLocation | null =>
@@ -299,6 +302,7 @@ export const make = (
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, stripCount);
     },
     dispose: () => {
+      canvas.removeEventListener('webglcontextlost', onLost);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     },
   };

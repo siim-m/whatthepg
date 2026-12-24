@@ -31,7 +31,14 @@ const wordsOf = (bytes: Uint8Array): Uint32Array =>
 export class Lab implements Runner {
   engine: EngineState = $state.raw({ _tag: 'Asleep' });
 
-  readonly #atlasRuntime = ManagedRuntime.make(atlasLayer);
+  /** How much of the map's files has arrived. */
+  mapBytes = $state(0);
+
+  readonly #atlasRuntime = ManagedRuntime.make(
+    atlasLayer((count) => {
+      this.mapBytes += count;
+    })
+  );
 
   readonly #recordings = new Map<string, Promise<ReadonlyArray<Run.Run>>>();
 

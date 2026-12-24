@@ -1,18 +1,23 @@
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-
-const [url = 'http://127.0.0.1:5199/'] = process.argv.slice(2);
+import { preview } from 'vite';
 
 const size = { width: 1200, height: 630 };
 
 const titleAndMapOnly = `
-  header p, header form, header form + div, header > div:last-child { display: none !important; }
-  header { min-height: ${size.height}px !important; }
+  header p, header form, header form ~ *, header > div:last-child { display: none !important; }
+  header { min-height: ${size.height}px !important; padding-bottom: 1rem; }
   header > div:first-child { width: calc(100% - 4rem) !important; padding-block: 2rem 1rem !important; }
   h1 { font-size: 3.9rem !important; white-space: nowrap; }
 `;
 
 const playedShare = 0.86;
+
+const server = await preview({ root: fileURLToPath(new URL('..', import.meta.url)) });
+
+const [url] = server.resolvedUrls?.local ?? [];
+
+if (url === undefined) throw new Error('The built site has no address');
 
 const browser = await chromium.launch({
   channel: 'chrome',
@@ -25,13 +30,9 @@ await page.goto(url);
 
 await page.addStyleTag({ content: titleAndMapOnly });
 
-const position = page.getByLabel('Position in the run').first();
-
-await position.waitFor({ state: 'attached' });
-
 await page.waitForFunction(
   (share) => {
-    const input = document.querySelector('input[type="range"]');
+    const input = document.querySelector('header input[type="range"]');
 
     return input instanceof HTMLInputElement && Number(input.value) / Number(input.max) >= share;
   },
@@ -44,3 +45,5 @@ await page.screenshot({
 });
 
 await browser.close();
+
+await server.close();

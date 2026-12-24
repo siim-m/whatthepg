@@ -2,8 +2,8 @@
 
 An interactive article. PostgreSQL 19.0 runs in the browser tab, compiled from the unmodified
 release to WebAssembly, and reports every function, branch, assignment and comparison as it goes.
-The page draws from that log: which of the 1.2 million lines of C a query runs, and the exact line
-where two nearly identical queries part ways.
+The page draws from that log: which of the server's 1.3 million lines of C a query runs, and the
+exact line where two nearly identical queries part ways.
 
 ```sh
 bun install
@@ -18,7 +18,8 @@ bun run preview     # serves packages/site/build
 | `bun run engine`  | Fetches the release, checks its checksum, instruments and compiles it, creates the demo database                                                                                               |
 | `bun run record`  | Runs every chapter's experiment under Node.js and keeps the results for the page to start from                                                                                                 |
 | `bun run verify`  | Builds the same source natively with GCC. Compares gcov's line counts with the recorder's, then repeats every recorded statement on the same database files and compares the replies and plans |
-| `bun run build`   | Builds the static site. It works from any folder of any web server                                                                                                                             |
+| `bun run build`   | Builds the static site. It works from any folder of any web server. Link previews need the page's public address: `SITE_URL=https://example.com/folder/ bun run build`                         |
+| `bun run share`   | Takes the picture for link previews, `static/share.png`, from the built site. Build again to include it                                                                                        |
 | `bun run explore` | Compares two queries in the terminal: `bun run explore "SELECT 1" "SELECT 2" --in cost_index --paths`                                                                                          |
 
 `bun run dev` serves the site while you work on it, and `bun run check` runs the types, lint, format
