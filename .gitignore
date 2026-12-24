@@ -2,7 +2,7 @@ node_modules/
 .scratch/
 .reference/
 .svelte-kit/
-build/
+packages/site/build/
 dist/
 *.log
 .work/
