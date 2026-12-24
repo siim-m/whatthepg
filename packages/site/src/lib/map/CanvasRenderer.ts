@@ -116,7 +116,7 @@ export const make = (
       runs = wanted;
       background = undefined;
     },
-    draw: ({ scale }, clocks) => {
+    draw: (scale, clock) => {
       if (background === undefined) prepare(scale);
 
       if (background === undefined) return;
@@ -126,9 +126,7 @@ export const make = (
       context.setTransform(scale, 0, 0, scale, 0, 0);
 
       for (const { x, y, width, height, firstReached } of marks) {
-        const [a, b] = firstReached.map(
-          (when, index) => when !== undefined && when <= (clocks[index] ?? 0)
-        );
+        const [a, b] = firstReached.map((when) => when !== undefined && when <= clock);
 
         if (a !== true && b !== true) continue;
 

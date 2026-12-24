@@ -26,7 +26,7 @@
       {Format.count(facts.before.pages)} pages of 8 kB. Make every note one letter longer.
     </p>
   </Prose>
-  <Nearby height={44}>
+  <Nearby height={{ phone: 39, tablet: 26, desktop: 29 }}>
     <div class="column-wide"><LettersFigure /></div>
   </Nearby>
   <Prose>
@@ -38,7 +38,7 @@
   </Prose>
   <Recorded
     name="letters"
-    height={24}
+    height={{ phone: 39, tablet: 26, desktop: 26 }}
   >
     {#snippet children(pair)}
       <div class="column-wide">

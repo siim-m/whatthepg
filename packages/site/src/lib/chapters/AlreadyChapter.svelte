@@ -53,7 +53,7 @@
   </Prose>
   <Recorded
     name="already"
-    height={24}
+    height={{ phone: 31, tablet: 25, desktop: 25 }}
   >
     {#snippet children(pair)}
       <div class="column-wide">
@@ -78,7 +78,7 @@
   </Prose>
   <Recorded
     name="already"
-    height={24}
+    height={{ phone: 32, tablet: 26, desktop: 26 }}
   >
     {#snippet children(pair)}
       <div class="column-wide">

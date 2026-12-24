@@ -4,14 +4,23 @@
   import * as Format from '#lib/figures/Format.ts';
   import type { Outcome } from './Shop.svelte.ts';
 
-  const { outcome }: { readonly outcome: Outcome } = $props();
+  interface Props {
+    readonly outcome: Outcome;
+    /** Shows the whole reply. */
+    readonly onOpen: () => void;
+  }
+
+  const { outcome, onOpen }: Props = $props();
 
   const shownRows = 20;
+  const shownNotices = 2;
+  const shownLetters = 60;
 
   const reply = $derived(outcome.run.reply);
   const result = $derived(reply.results.at(-1));
+  const hasMoreNotices = $derived(reply.notices.length > shownNotices);
 
-  const rowsOf = ({ rows, copied }: ResultSet): string =>
+  const textOf = ({ rows, copied }: ResultSet): string =>
     [
       ...rows.slice(0, shownRows).map((row) => row.map((cell) => cell ?? 'NULL').join(', ')),
       ...copied.slice(0, shownRows),
@@ -20,16 +29,39 @@
   const isTable = ({ columns, copied }: ResultSet): boolean =>
     columns.length > 0 || copied.length > 0;
 
+  const fitsInLine = (shown: ResultSet): boolean =>
+    shown.rowCount === 0 ||
+    (shown.rowCount === 1 && shown.columns.length <= 1 && textOf(shown).length <= shownLetters);
+
   const wordsOf = ({ message, detail, hint }: Notice): string =>
     [detail, hint].reduce<string>(
       (text, more) =>
         more === undefined ? text : `${text}${/[.?!:]$/u.test(text) ? '' : '.'} ${more}`,
       message
     );
+
+  const whyUnrecorded = $derived.by(() => {
+    if (outcome.stoppedAt !== undefined)
+      return 'Only the last statement is recorded, so there is nothing on the map.';
+
+    return outcome.run.trace.eventCount === 0
+      ? 'It failed while warming the caches, so it was never recorded.'
+      : undefined;
+  });
 </script>
 
-{#each reply.notices as notice, index (index)}
-  <p class="text-label">{notice.severity}: {wordsOf(notice)}</p>
+{#snippet opener(words: string)}
+  <button
+    type="button"
+    class="decoration-quiet hover:decoration-ink shrink-0 underline underline-offset-4 pointer-coarse:min-h-11"
+    onclick={onOpen}
+  >
+    {words}
+  </button>
+{/snippet}
+
+{#each reply.notices.slice(0, shownNotices) as notice, index (index)}
+  <p class="text-label line-clamp-2 wrap-anywhere">{notice.severity}: {wordsOf(notice)}</p>
 {/each}
 {#if reply.error !== undefined}
   <p class="text-label text-orange-deep font-semibold wrap-anywhere">
@@ -38,13 +70,26 @@
     {/if}
     {reply.error.severity}: {wordsOf(reply.error)}
   </p>
-{:else if result !== undefined && isTable(result)}
-  <p class="text-label truncate">
-    {Format.plural(result.rowCount, 'row', 'rows')}{#if result.rowCount > 0}
-      :
-      <span class="font-mono text-[0.8125rem]">{rowsOf(result)}</span>
-    {/if}
-  </p>
+  {#if whyUnrecorded !== undefined}
+    <p class="text-label text-muted">{whyUnrecorded}</p>
+  {/if}
 {:else if result !== undefined}
-  <p class="text-label font-mono">{result.tag}</p>
+  <div class="text-label flex items-baseline gap-x-4">
+    {#if isTable(result)}
+      <p class="truncate">
+        {Format.plural(result.rowCount, 'row', 'rows')}{#if result.rowCount > 0}
+          :
+          <span class="font-mono text-[0.8125rem]">{textOf(result)}</span>
+        {/if}
+      </p>
+      {#if hasMoreNotices || !fitsInLine(result)}
+        {@render opener(result.columns.length > 0 ? 'See as a table' : 'See the lines')}
+      {/if}
+    {:else}
+      <p class="font-mono">{result.tag}</p>
+      {#if hasMoreNotices}
+        {@render opener(`See all ${Format.count(reply.notices.length)} notices`)}
+      {/if}
+    {/if}
+  </div>
 {/if}

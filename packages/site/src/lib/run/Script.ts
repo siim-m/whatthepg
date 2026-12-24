@@ -10,6 +10,13 @@ export interface Outcome {
   readonly stoppedAt: number | undefined;
 }
 
+/** A script with nothing in it but comments and semicolons. */
+export class NothingToRun extends Error {
+  constructor(message = 'There is nothing to run.') {
+    super(message);
+  }
+}
+
 const scriptWarmUps = 2;
 
 /** Runs a script in one session and records its last statement, warmed up if the caller allows it. */

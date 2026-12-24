@@ -1,6 +1,7 @@
 import type * as Atlas from '@wyq/trace/Atlas';
 import type * as Coverage from '@wyq/trace/Coverage';
 import type * as Trace from '@wyq/trace/Trace';
+import * as Format from '#lib/figures/Format.ts';
 
 /** Finds functions by their place in the source. */
 export interface Functions {
@@ -70,3 +71,43 @@ export const hitsOf = (
 /** How often a run called a function, in all its copies together. */
 export const callsOf = (atlas: Atlas.Atlas, trace: Trace.Trace, functionIndex: number): number =>
   hitsOf(atlas, trace, functionIndex)(0);
+
+/** Such as `3 times`, or for two runs `2 and 30 times`. */
+export const timesOf = ([a = 0, b]: ReadonlyArray<number>): string =>
+  b === undefined
+    ? Format.plural(a, 'time', 'times')
+    : `${Format.count(a)} and ${Format.plural(b, 'time', 'times')}`;
+
+/** A function that ran, and how often each run called it. */
+export interface Called {
+  readonly functionIndex: number;
+  readonly calls: ReadonlyArray<number>;
+}
+
+/** Every function that the runs called, in the order in which they first got to them. */
+export const calledBy = (
+  atlas: Atlas.Atlas,
+  traces: ReadonlyArray<Trace.Trace>
+): ReadonlyArray<Called> => {
+  const found = new Set<number>();
+
+  for (const { frames, counts } of traces) {
+    for (const functionIndex of frames.functionIndex.subarray(0, frames.count)) {
+      found.add(functionIndex);
+    }
+
+    // WARNING: the log leaves calls out when it runs out of room, but they are always counted.
+    for (const [functionIndex, base] of atlas.baseOfFunction.entries()) {
+      if ((counts[base] ?? 0) > 0) found.add(functionIndex);
+    }
+  }
+
+  const originals = new Set(
+    Array.from(found, (functionIndex) => of(atlas).copiesOf(functionIndex)[0] ?? functionIndex)
+  );
+
+  return Array.from(originals, (functionIndex) => ({
+    functionIndex,
+    calls: traces.map((trace) => callsOf(atlas, trace, functionIndex)),
+  }));
+};

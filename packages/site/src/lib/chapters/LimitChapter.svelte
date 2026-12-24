@@ -62,7 +62,7 @@
   </Prose>
   <Recorded
     name="limit"
-    height={26}
+    height={{ phone: 37, tablet: 29, desktop: 29 }}
   >
     {#snippet children(pair)}
       <div class="column-wide">
@@ -91,7 +91,7 @@
   </Prose>
   <Recorded
     name="limit"
-    height={24}
+    height={{ phone: 33, tablet: 27, desktop: 27 }}
   >
     {#snippet children(pair)}
       <div class="column-wide">

@@ -2,11 +2,12 @@
   import * as Atlas from '@wyq/trace/Atlas';
   import * as Lookup from '#lib/chapters/Lookup.ts';
   import SourceDialog from '#lib/code/SourceDialog.svelte';
+  import Dialog from '#lib/controls/Dialog.svelte';
   import type { MapData } from '#lib/data/AtlasFiles.ts';
   import { getLab } from '#lib/data/Lab.svelte.ts';
   import * as Format from '#lib/figures/Format.ts';
   import SourceMap from '#lib/map/SourceMap.svelte';
-  import { holdAtTop } from '#lib/playground/HoldAtTop.ts';
+  import Rows from '#lib/playground/Rows.svelte';
   import * as Phases from '#lib/run/Phases.ts';
   import { Player } from './Player.svelte.ts';
   import QueryBox from './QueryBox.svelte';
@@ -37,9 +38,11 @@
   ];
 
   let sql = $state(Lookup.sql);
+  let asked: string | undefined;
   let outcome = $state.raw<Outcome>();
   let loaded = $state.raw<{ readonly atlas: Atlas.Atlas; readonly map: MapData }>();
   let hasFailed = $state(false);
+  let isReplyOpen = $state(false);
 
   let opened = $state.raw<{
     readonly functionIndex: number;
@@ -55,9 +58,7 @@
 
   const shop = new Shop(lab, show);
 
-  const canRun = $derived(
-    lab.engine._tag === 'Ready' && loaded !== undefined && !shop.task.isRunning
-  );
+  const canRun = $derived(lab.engine._tag !== 'Failed' || lab.engine.canRetry);
 
   const load = async (): Promise<void> => {
     hasFailed = false;
@@ -71,12 +72,34 @@
 
       loaded = { atlas, map };
 
-      if (run !== undefined) show({ run, stoppedAt: undefined, statements: 1 });
+      const hasAnswered = outcome !== undefined || shop.task.failure !== undefined;
+
+      if (run !== undefined && !hasAnswered) show({ run, stoppedAt: undefined, statements: 1 });
 
       lab.wake();
     } catch {
       hasFailed = true;
     }
+  };
+
+  const ask = (script: string, options?: { readonly isFresh: boolean }): void => {
+    // WARNING: pressed twice, an INSERT would run twice.
+    if (shop.task.isRunning && script === asked) return;
+
+    asked = script;
+
+    if (hasFailed) void load();
+
+    if (lab.engine._tag === 'Failed') lab.tryAgain();
+    else lab.wake();
+
+    shop.run(script, options);
+  };
+
+  const restart = (): void => {
+    lab.tryAgain();
+
+    if (shop.waiting !== undefined) shop.run(shop.waiting);
   };
 
   const start = () => {
@@ -90,19 +113,10 @@
     opened = { functionIndex, line };
   };
 
-  // SYNC: the playground, #try, describes the tables in its only <details>.
-  const describeTables = (click: MouseEvent): void => {
-    const details = document.querySelector<HTMLDetailsElement>('#try details');
-
-    if (details === null) return;
-
-    click.preventDefault();
-    details.open = true;
-    details.style.scrollMarginTop = '2rem';
-    holdAtTop(details);
-  };
-
-  const run = $derived(outcome?.run);
+  // WARNING: of a script that fails early there is no recording, and an empty one looks like a query that did nothing.
+  const run = $derived(
+    outcome === undefined || outcome.run.trace.eventCount === 0 ? undefined : outcome.run
+  );
 
   const phases = $derived(
     loaded === undefined || run === undefined ? [] : Phases.phasesOf(loaded.atlas, run)
@@ -126,9 +140,7 @@
   class="flex min-h-svh flex-col"
 >
   <div class="column-wide pt-8 pb-4 sm:pt-11">
-    <h1
-      class="text-[clamp(2.75rem,3.95vw,4.25rem)] leading-[0.95] font-extrabold tracking-[-0.025em]"
-    >
+    <h1 class="text-[clamp(2.75rem,3.95vw,3.9rem)] leading-none font-extrabold tracking-[-0.025em]">
       Watch your query run through Postgres
     </h1>
     <p class="text-body mt-4 mb-5 max-w-[45rem]">
@@ -138,8 +150,8 @@
     <QueryBox
       bind:sql
       {canRun}
-      isRunning={shop.task.isRunning}
-      onRun={() => shop.run(sql)}
+      isRunning={shop.task.isRunning && lab.engine._tag === 'Ready'}
+      onRun={() => ask(sql)}
       onStop={lab.stop}
     />
     <div
@@ -152,7 +164,7 @@
           disabled={!canRun}
           onclick={() => {
             sql = preset.sql;
-            shop.run(sql, { isFresh: true });
+            ask(sql, { isFresh: true });
           }}
         >
           {preset.name}
@@ -162,8 +174,7 @@
         There are two tables,
         <a
           class="decoration-quiet hover:text-ink hover:decoration-ink underline underline-offset-4"
-          href="#try"
-          onclick={describeTables}
+          href="#shop"
         >
           users and orders
         </a>.
@@ -182,11 +193,14 @@
     <Status
       map={hasFailed ? 'Failed' : loaded === undefined ? 'Loading' : 'Ready'}
       {mapFileBytes}
+      {shop}
       {outcome}
-      isRunning={shop.task.isRunning}
-      hasStartedOver={shop.hasStartedOver}
-      failure={shop.task.failure}
-      onRetry={() => void load()}
+      onReloadMap={() => void load()}
+      onRestart={restart}
+      onOpenReply={() => {
+        player.pause();
+        isReplyOpen = true;
+      }}
     />
   </div>
 
@@ -256,3 +270,25 @@
     onClose={() => (opened = undefined)}
   />
 {/if}
+
+<Dialog
+  isOpen={isReplyOpen && outcome !== undefined}
+  isSnug
+  onClose={() => (isReplyOpen = false)}
+>
+  {#snippet title()}What Postgres sent back{/snippet}
+  {#if outcome !== undefined}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div
+      class="min-h-0 overflow-auto overscroll-contain px-5 pt-3 pb-5 -outline-offset-3"
+      role="region"
+      aria-label="The reply"
+      tabindex="0"
+    >
+      <Rows
+        run={outcome.run}
+        isWhole
+      />
+    </div>
+  {/if}
+</Dialog>

@@ -25,8 +25,6 @@ export interface Trial {
   readonly stops: readonly [a: Stop | undefined, b: Stop | undefined];
 }
 
-class NothingToRun extends Error {}
-
 const sessions = {
   a: { name: 'playground-a', setup: [] },
   b: { name: 'playground-b', setup: [] },
@@ -46,7 +44,7 @@ export const run = async (
   const a = await lab.split(sessions.a, queries.a);
   const b = await lab.split(sessions.b, queries.b);
 
-  if (a.length === 0 && b.length === 0) throw new NothingToRun('There is nothing to run.');
+  if (a.length === 0 && b.length === 0) throw new Script.NothingToRun();
 
   if (isStale()) return undefined;
 
@@ -54,13 +52,13 @@ export const run = async (
   const isWarm = [a, b].every((statements) => statements.at(-1)?.isRepeatable === true);
   const first = await Script.perform(lab, sessions.a, a, isWarm);
 
-  if (first === undefined) throw new NothingToRun('A has nothing to run.');
+  if (first === undefined) throw new Script.NothingToRun('A has nothing to run.');
 
   if (isStale()) return undefined;
 
   const second = await Script.perform(lab, sessions.b, b, isWarm);
 
-  if (second === undefined) throw new NothingToRun('B has nothing to run.');
+  if (second === undefined) throw new Script.NothingToRun('B has nothing to run.');
 
   const stopOf = ({ stoppedAt }: Script.Outcome, statements: ReadonlyArray<unknown>) =>
     stoppedAt === undefined ? undefined : { statement: stoppedAt + 1, of: statements.length };

@@ -64,13 +64,16 @@
       </p>
     </Prose>
     <Nearby
-      height={40}
+      height={{ phone: 56, tablet: 32, desktop: 30 }}
       isWanted={link !== undefined}
     >
       <Playground {link} />
     </Nearby>
     <Prose>
-      <details>
+      <details
+        id="shop"
+        class="scroll-mt-8"
+      >
         <summary class="font-bold">What is in the shop</summary>
         {#each tables as { name, rows, columns } (name)}
           <h3><code>{name}</code></h3>

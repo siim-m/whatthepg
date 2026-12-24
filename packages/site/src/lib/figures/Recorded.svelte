@@ -3,13 +3,12 @@
   import type * as Atlas from '@wyq/trace/Atlas';
   import type { Snippet } from 'svelte';
   import type { Pair } from '#lib/run/Decide.ts';
-  import Nearby from './Nearby.svelte';
+  import Nearby, { type Height } from './Nearby.svelte';
   import RecordedPair from './RecordedPair.svelte';
 
   interface Props {
     readonly name: string;
-    /** Room to hold for the figure, in rem. */
-    readonly height: number;
+    readonly height: Height;
     readonly children: Snippet<[pair: Pair, atlas: Atlas.Atlas]>;
   }
 

@@ -28,7 +28,7 @@
       Keep pressing <code>UPDATE</code>, and <code>SELECT</code> the user whenever you like.
     </p>
   </Prose>
-  <Nearby height={62}>
+  <Nearby height={{ phone: 86, tablet: 49, desktop: 66 }}>
     <div class="column-wide"><TrashFigure /></div>
   </Nearby>
   <Prose>
@@ -42,7 +42,7 @@
   </Prose>
   <Recorded
     name="trash"
-    height={26}
+    height={{ phone: 53, tablet: 32, desktop: 32 }}
   >
     {#snippet children(pair)}
       <div class="column-wide">

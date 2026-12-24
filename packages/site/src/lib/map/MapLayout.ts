@@ -16,10 +16,7 @@ export interface Strip {
 
 export interface Area {
   readonly name: string;
-  readonly x: number;
   readonly y: number;
-  readonly width: number;
-  readonly height: number;
   readonly label: Labels.Label;
 }
 
@@ -197,19 +194,12 @@ export const make = (index: Atlas.Index, options: LayoutOptions): MapLayout => {
     top += Labels.lanesOf(labels) * laneHeight;
 
     for (const [at, group] of groups.entries()) {
-      const [{ x, columns } = { x: 0, columns: 0 }, label] = [spans[at], labels[at]];
+      const [{ x } = { x: 0 }, label] = [spans[at], labels[at]];
       let column = 0;
       let filled = 0;
 
       if (label !== undefined) {
-        areas.push({
-          name: group.name,
-          x,
-          y: top,
-          width: columns * columnWidth,
-          height: rowHeight,
-          label,
-        });
+        areas.push({ name: group.name, y: top, label });
       }
 
       for (const file of group.files) {

@@ -8,7 +8,7 @@ in vec2 corner;
 in vec4 place;
 in vec2 span;
 uniform vec2 viewport;
-uniform vec3 view;
+uniform float scale;
 out vec2 at;
 flat out vec2 lines;
 flat out vec2 pixels;
@@ -16,8 +16,8 @@ flat out vec2 pixels;
 void main() {
   at = corner;
   lines = span;
-  pixels = place.zw * view.z;
-  vec2 position = (place.xy + corner * place.zw) * view.z + view.xy;
+  pixels = place.zw * scale;
+  vec2 position = (place.xy + corner * place.zw) * scale;
   gl_Position = vec4(position / viewport * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
 }`;
 
@@ -31,7 +31,7 @@ flat in vec2 pixels;
 uniform usampler2D shapes;
 uniform usampler2D litA;
 uniform usampler2D litB;
-uniform vec2 time;
+uniform float time;
 uniform vec3 paper;
 uniform vec3 quiet;
 uniform vec3 inkA;
@@ -56,8 +56,6 @@ void main() {
   float shade = 0.0;
   float a = 0.0;
   float b = 0.0;
-  float freshA = 0.0;
-  float freshB = 0.0;
 
   for (int i = 0; i < samples; i++) {
     float line = first + (float(i) + 0.5) * perPixel / float(samples);
@@ -77,14 +75,8 @@ void main() {
     float whenB = float(texelFetch(litB, where, 0).r) / 65535.0;
     float fill = perPixel < 1.0 ? cover * gap : 1.0;
 
-    if (whenA > 0.0 && whenA <= time.x) {
-      a = max(a, fill);
-      freshA = max(freshA, exp(-(time.x - whenA) * 90.0));
-    }
-    if (whenB > 0.0 && whenB <= time.y) {
-      b = max(b, fill);
-      freshB = max(freshB, exp(-(time.y - whenB) * 90.0));
-    }
+    if (whenA > 0.0 && whenA <= time) a = max(a, fill);
+    if (whenB > 0.0 && whenB <= time) b = max(b, fill);
   }
 
   vec3 base = mix(paper, quiet, shade);
@@ -104,21 +96,14 @@ export interface MapColors {
 
 export type Color = readonly [red: number, green: number, blue: number];
 
-/** Where the map sits on the canvas, in device pixels, and how much it is enlarged. */
-export interface View {
-  readonly x: number;
-  readonly y: number;
-  readonly scale: number;
-}
-
 export interface MapRenderer {
   readonly setLayout: (layout: MapLayout) => void;
   /** Lights up to two runs; `events` is how many events each one's clock covers. */
   readonly setRuns: (
     runs: ReadonlyArray<{ readonly lit: LitLines; readonly events: number }>
   ) => void;
-  /** Draws lines first reached up to each clock, from 0 to 1. */
-  readonly draw: (view: View, clocks: readonly [a: number, b: number]) => void;
+  /** Draws the lines reached up to a time, from 0 to 1. `scale` is how many pixels of the screen one of the layout's is. */
+  readonly draw: (scale: number, clock: number) => void;
   readonly dispose: () => void;
 }
 
@@ -169,7 +154,7 @@ export const make = (
 
   const uniforms = {
     viewport: uniform('viewport'),
-    view: uniform('view'),
+    scale: uniform('scale'),
     time: uniform('time'),
     hasBoth: uniform('hasBoth'),
   };
@@ -291,13 +276,13 @@ export const make = (
         uploadLit(unit, times);
       }
     },
-    draw: (view, clocks) => {
+    draw: (scale, clock) => {
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clearColor(...colors.paper, 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform2f(uniforms.viewport, canvas.width, canvas.height);
-      gl.uniform3f(uniforms.view, view.x, view.y, view.scale);
-      gl.uniform2f(uniforms.time, ...clocks);
+      gl.uniform1f(uniforms.scale, scale);
+      gl.uniform1f(uniforms.time, clock);
       gl.uniform1f(uniforms.hasBoth, hasBoth ? 1 : 0);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, stripCount);
     },
