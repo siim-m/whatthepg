@@ -98,8 +98,8 @@
         </p>
         <p>
           There are no other extensions, no ICU, no libxml, no JIT compiler and no parallel workers.
-          There is one connection and one database. A statement is stopped after 20 seconds, or when
-          its result gets too large for a browser tab.
+          There is one connection and one database. A statement is stopped after about 20 seconds,
+          or when its result gets too large for a browser tab.
         </p>
       </details>
     </Prose>

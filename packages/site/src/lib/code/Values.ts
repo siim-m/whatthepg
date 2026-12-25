@@ -30,7 +30,8 @@ export const formatNumber = (value: number): string => {
 const identifierTypes = new Set(['Oid', 'TransactionId', 'BlockNumber', 'RelFileNumber', 'Buffer']);
 
 // WARNING: the recorder doesn't know what type two compared numbers have, but code that compares OIDs says so in its names.
-const comparesIdentifiers = /oid|typeid|typid|relid|_types?\b/iu;
+const comparesIdentifiers =
+  /\b(?!avoid\b|void\b)\w*(?:oid|relid|types?|(?:type|relation|index|namespace)id)\b/iu;
 
 const meaninglessTypes = new Set([
   'unknown',
@@ -156,8 +157,7 @@ export const notesOf = (
   return notes;
 };
 
-const returnsDatum = ({ lines, detail }: FunctionSource): boolean =>
-  /\bDatum\b/u.test(lines[detail.line - 2] ?? '');
+const returnTypeOf = ({ lines, detail }: FunctionSource): string => lines[detail.line - 2] ?? '';
 
 /** What a call gave back, such as `returns 43`; undefined if it gave nothing back, or an address. */
 export const returnNote = (
@@ -174,9 +174,9 @@ export const returnNote = (
 
   const value = Explain.valueAt(atlas, trace, end);
 
-  if (value === undefined || returnsDatum(source)) return undefined;
+  if (value === undefined || /\bDatum\b/u.test(returnTypeOf(source))) return undefined;
 
   return value._tag === 'Pointer' && value.value !== 0
     ? undefined
-    : `returns ${formatValue(value)}`;
+    : `returns ${/\bOid\b/u.test(returnTypeOf(source)) ? String(value.value) : formatValue(value)}`;
 };

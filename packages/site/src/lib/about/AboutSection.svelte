@@ -31,8 +31,9 @@
         source archive on postgresql.org
       </a>
       to WebAssembly. None of its files were changed, so the line numbers here are those of the
-      official repository, except in files that Postgres’ build generates. In place of a network
-      connection, a C file of this page hands it one query at a time and collects the reply.
+      official repository, except in the few files that Postgres’ build generates, such as
+      <code>scan.c</code> and <code>gram.c</code>. In place of a network connection, a C file of
+      this page hands it one query at a time and collects the reply.
     </p>
 
     <h3>The recorder</h3>
@@ -78,6 +79,7 @@
       {@render row('Processes', processes)}
       {@render row('Settings', settings)}
       {@render row('Build', build)}
+      {@render row('Stack', stack)}
       {@render row('Random numbers', randomNumbers)}
       {@render row('Speed', speed)}
     </dl>
@@ -194,8 +196,8 @@
 
 {#snippet settings()}
   <code>shared_buffers</code> is 16&nbsp;MB and <code>io_method</code> is <code>sync</code>.
-  <code>fsync</code> and <code>full_page_writes</code> are off. A statement is stopped after 20
-  seconds.
+  <code>fsync</code> and <code>full_page_writes</code> are off. A statement is stopped after about
+  20 seconds.
 {/snippet}
 
 {#snippet build()}
@@ -203,6 +205,11 @@
   browser doesn’t have or does differently, come from a C file of this page. ICU, LLVM, lz4 and the
   other optional libraries are left out. Text sorts by its bytes, as in the C locale, and long
   values are compressed with pglz. Since version 19, a server built with lz4 uses that by default.
+{/snippet}
+
+{#snippet stack()}
+  A browser gives Postgres less of it than a server does. Deeply nested expressions and recursive
+  functions fail sooner, and raising <code>max_stack_depth</code> doesn’t help.
 {/snippet}
 
 {#snippet randomNumbers()}

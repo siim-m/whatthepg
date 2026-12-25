@@ -57,9 +57,14 @@ const copyBytes = (words: Uint32Array): Uint8Array<ArrayBuffer> =>
 const reasonOf = (cause: unknown): string =>
   (cause instanceof Error ? cause.message : String(cause)).replace(/\.$/u, '');
 
+/** SYNC: Emscripten throws an object with this name when the program exits, as Postgres does after a FATAL error. */
+const isExit = Schema.is(Schema.Struct({ name: Schema.Literal('ExitStatus') }));
+
 const crashed = (cause: unknown): EngineFailed =>
   EngineFailed.make({
-    message: `Postgres crashed in this tab (${reasonOf(cause)}). The next query starts a new one.`,
+    message: isExit(cause)
+      ? 'Postgres ended this session. The next query starts a new one.'
+      : `Postgres crashed in this tab (${reasonOf(cause)}). The next query starts a new one.`,
   });
 
 const isDownloadFailure = Schema.is(DownloadFailed);

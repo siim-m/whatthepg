@@ -77,7 +77,7 @@ output_append(Output *output, const void *data, size_t length)
 			ereport(ERROR,
 					(errcode(ERRCODE_PROGRAM_LIMIT_EXCEEDED),
 					 errmsg("this query returns more than fits in a browser tab"),
-					 errhint("Add a LIMIT, or count the rows.")));
+					 errhint("The page takes 16 MB at most. Add a LIMIT, or ask for less.")));
 		}
 		output->data = grown;
 		output->capacity = capacity;
@@ -376,9 +376,11 @@ wyq_run(const char *sql, int flags)
 	ReadyForQuery(whereToSendOutput);
 }
 
-/* Functions that change something without a transaction id to show for it. */
+/* How the names start of functions that change something without a transaction id to show for it. */
 static const char *const telling_functions[] = {
-	"nextval", "setval", "set_config", "pg_advisory_lock", "pg_try_advisory_lock"
+	"nextval", "setval", "setseed", "set_config", "pg_advisory_", "pg_try_advisory_",
+	"pg_create_", "pg_copy_", "pg_drop_", "pg_replication_slot_advance", "pg_backup_",
+	"pg_switch_wal", "pg_stat_reset"
 };
 
 /* Finds what writes or locks; what other functions do only shows in wyq_wrote(). */
@@ -402,7 +404,7 @@ has_side_effects(Node *node, void *context)
 
 				for (int i = 0; i < lengthof(telling_functions); i++)
 				{
-					if (strcmp(name, telling_functions[i]) == 0)
+					if (strncmp(name, telling_functions[i], strlen(telling_functions[i])) == 0)
 						return true;
 				}
 			}

@@ -13,7 +13,19 @@
 
   const { run, isWhole = false }: Props = $props();
 
-  const maxRows = $derived(isWhole ? Number.POSITIVE_INFINITY : 50);
+  // WARNING: a browser takes seconds to lay out more cells than this.
+  const mostCells = 20_000;
+
+  const maxRows = $derived(
+    Math.min(
+      isWhole ? Number.POSITIVE_INFINITY : 50,
+      Math.max(
+        1,
+        Math.floor(mostCells / Math.max(1, run.reply.results.at(-1)?.columns.length ?? 1))
+      )
+    )
+  );
+
   const maxNotices = $derived(isWhole ? Number.POSITIVE_INFINITY : 20);
   const reply = $derived(run.reply);
   const result = $derived(reply.results.at(-1));

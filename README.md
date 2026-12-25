@@ -5,13 +5,19 @@ release to WebAssembly, and reports as it goes which functions and branches it r
 numbers it assigns and compares. The page draws from that log: which of the server's 1.3 million
 lines of C a query runs, and the exact line where two nearly identical queries part ways.
 
+You need Docker, Bun 1.4 and Node.js 22.18 or newer. On Windows, use WSL.
+
 ```sh
 bun install
 bun run reproduce   # everything from the source archive to the built site; needs Docker
-bun run preview     # serves packages/site/build
+bun run preview     # shows the built site at http://localhost:4173
 ```
 
-`reproduce` runs the first four in order, and the tests before the build. Each can be run alone:
+The first run downloads close to 1 GB, most of it the compiler's image, and takes up about 4.5 GB of
+disk.
+
+`reproduce` runs the first four of these in order, with the tests before the build. Each can be
+repeated alone once the ones above it have run. `share` and `explore` are extras:
 
 | Command           | What it does                                                                                                                                                                                   |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -24,7 +30,8 @@ bun run preview     # serves packages/site/build
 
 `bun run dev` serves the site while you work on it, and `bun run check` runs the types, lint, format
 and tests. `bun run smoke` uses every figure of the built page in Chrome, or with `BROWSER=firefox`
-or `webkit` in those.
+or `webkit` in those. `smoke` and `share` use the Chrome that is installed on your machine. For the
+other two browsers, run `bunx playwright install firefox webkit` in `packages/site` first.
 
 ## How it fits together
 
@@ -53,6 +60,18 @@ or `webkit` in those.
   flex leave in generated files.
 - Emscripten's `munmap` writes shared mappings back through a file descriptor that may since belong
   to another file. `c/shims.c` turns POSIX shared memory off for that reason.
+
+## Similar work
+
+- [SELECT 1 Touches 5,583 Lines of Postgres Source Code](https://narekg.me/blog/2025/11/pg-select-1-lines/)
+  asks the same question of one query, with a debugger, and does the same to SQLite.
+- [PGSimCity](https://github.com/NikolayS/PGSimCity) shows far more of a running server than this
+  page does, as a model of it.
+- [Following a Select Statement Through Postgres Internals](https://patshaughnessy.net/2014/10/13/following-a-select-statement-through-postgres-internals)
+  tells the story of one query, function by function.
+- [The Internals of PostgreSQL](https://www.interdb.jp/pg/) goes much deeper than any of these.
+- [PGlite](https://pglite.dev/) is the Postgres to use in a browser. The one here is built to be
+  recorded, from files that are exactly those of the release.
 
 ## Licenses
 

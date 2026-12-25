@@ -15,6 +15,8 @@
   const shownRows = 20;
   const shownNotices = 2;
   const shownLetters = 60;
+  const longError = 240;
+  const pagesPatience = 19_000;
 
   const reply = $derived(outcome.run.reply);
   const result = $derived(reply.results.at(-1));
@@ -40,6 +42,18 @@
       message
     );
 
+  const advice = $derived.by(() => {
+    if (reply.error === undefined) return undefined;
+
+    if (/^\s*\\/u.test(outcome.run.sql))
+      return 'Commands with a backslash belong to psql, which isn’t here. The tables are users and orders.';
+
+    // SYNC: this is the code for a query that ran into `statement_timeout`, which Postgres.ts sets to 20 seconds.
+    return reply.error.code === '57014' && outcome.run.milliseconds > pagesPatience
+      ? 'This page stops a statement after about 20 seconds. SET statement_timeout = 0 lifts that.'
+      : undefined;
+  });
+
   const whyUnrecorded = $derived.by(() => {
     if (outcome.stoppedAt !== undefined)
       return 'Only the last statement is recorded, so there is nothing on the map.';
@@ -64,15 +78,18 @@
   <p class="text-label line-clamp-2 wrap-anywhere">{notice.severity}: {wordsOf(notice)}</p>
 {/each}
 {#if reply.error !== undefined}
-  <p class="text-label text-orange-deep font-semibold wrap-anywhere">
+  <p class="text-label text-orange-deep line-clamp-4 font-semibold wrap-anywhere">
     {#if outcome.stoppedAt !== undefined}
       Statement {outcome.stoppedAt + 1} of {outcome.statements} failed.
     {/if}
     {reply.error.severity}: {wordsOf(reply.error)}
   </p>
-  {#if whyUnrecorded !== undefined}
-    <p class="text-label text-muted">{whyUnrecorded}</p>
+  {#if wordsOf(reply.error).length > longError}
+    <p class="text-label">{@render opener('See all of it')}</p>
   {/if}
+  {#each [advice, whyUnrecorded].filter((line) => line !== undefined) as line (line)}
+    <p class="text-label text-muted">{line}</p>
+  {/each}
 {:else if result !== undefined}
   <div class="text-label flex items-baseline gap-x-4">
     {#if isTable(result)}

@@ -35,8 +35,8 @@
       Up to the country, Postgres considers {Format.count(before?.pairs ?? 0)} joins. Add the
       continent and it is {Format.count(after?.pairs ?? 0)}, and planning takes
       {Format.count(Math.round((after?.milliseconds ?? 0) / (before?.milliseconds ?? 1)))} times as
-      long. The same search would have taken {Format.count(searched?.pairs ?? 0)} joins, but with
-      twelve tables Postgres doesn’t do a full search any more:
+      long. The same full search would have taken {Format.count(searched?.pairs ?? 0)} joins, but
+      with twelve tables Postgres doesn’t do one any more:
     </p>
   </Prose>
   <Recorded
@@ -59,15 +59,16 @@
   <Prose>
     <p>
       <code>geqo</code> is short for genetic query optimization. Postgres puts the tables into 250
-      random orders and prices a complete plan for each. Every plan is priced from scratch, so most
-      of those {Format.count(after?.pairs ?? 0)} joins are the same ones again. It picks two as
-      parents, the cheaper the likelier, and splices them into a child. A child that is no worse
-      than the worst plan in the pool takes its place. After 250 generations the best one is your
-      plan. Postgres has done this since the 1990s, and it is on by default.
+      random orders and prices a complete plan for each. It picks two as parents, the cheaper the
+      likelier, and splices them into a child. A child that is at least as good as the worst plan in
+      the pool takes its place. After 250 generations the best one is your plan. Every plan is
+      priced from scratch, so the same joins come up again and again,
+      {Format.count(after?.pairs ?? 0)} in all. Postgres has done this since the 1990s, and it is on
+      by default.
     </p>
     <p>
       The random numbers start from a fixed seed, so planning the same query again gives the same
-      plan, lucky or not, until the statistics of the tables change. This one came out at a cost of
+      plan, lucky or not, as long as the statistics stay the same. This one came out at a cost of
       {after?.cost.toFixed(2)}, where a full search finds {searched?.cost.toFixed(2)}. For a chain
       of tables like this, breeding is slower and usually worse. For other shapes it is a rescue.
       When twelve tables all meet on the same key, planning takes
@@ -77,8 +78,8 @@
     <p>
       The limit is a setting, <code>geqo_threshold</code>, and it only counts tables that Postgres
       is free to reorder. With explicit <code>JOIN</code>s that is at most eight at a time, the
-      default of <code>join_collapse_limit</code>. So those are searched, but only in groups that
-      follow the order you wrote.
+      default of <code>join_collapse_limit</code>, so those are searched. But past eight tables, the
+      order you write them in matters.
     </p>
   </Prose>
 </Chapter>
