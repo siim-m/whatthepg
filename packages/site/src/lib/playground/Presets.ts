@@ -45,7 +45,7 @@ export const presets: readonly [Preset, ...ReadonlyArray<Preset>] = [
   {
     name: 'The ninth value',
     story:
-      'A repeats the last value of the list, which makes nine. No index helps here, so each row is checked against the list. From nine values on, Postgres does that with a hash table. With eight it goes through them one by one.',
+      'A repeats the last value of the list, which makes nine. No index covers total, so each row is checked against the list. From nine values on, Postgres does that with a hash table. With eight it goes through the list one by one.',
     a: 'SELECT count(*) FROM orders\nWHERE total IN (7.23, 19.99, 42.50, 99.95, 12.34, 55.55, 63.21, 150.01, 150.01)',
     b: 'SELECT count(*) FROM orders\nWHERE total IN (7.23, 19.99, 42.50, 99.95, 12.34, 55.55, 63.21, 150.01)',
     fork: { functionName: 'convert_saop_to_hashed_saop_walker', line: 2674 },

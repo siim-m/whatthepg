@@ -169,6 +169,21 @@ const endedInError = (atlas: Atlas.Atlas, trace: Trace.Trace, frame: number): bo
   return !hasReturned && end < trace.eventCount - 1;
 };
 
+const followsError = (atlas: Atlas.Atlas, trace: Trace.Trace, event: number): boolean => {
+  const siteAt = (at: number): number => trace.words[trace.offsets[at] ?? 0] ?? 0;
+  let at = siteAt(event) === Trace.unwound ? event : event - 1;
+
+  while (at > 0 && siteAt(at) >= atlas.index.firstSite) {
+    const role = atlas.roleOfSite[siteAt(at)];
+
+    if (role !== Atlas.roles.Value && role !== Atlas.roles.Comparison) return false;
+
+    at -= 1;
+  }
+
+  return siteAt(at) === Trace.unwound;
+};
+
 const placeBefore = (
   atlas: Atlas.Atlas,
   trace: Trace.Trace,
@@ -210,7 +225,9 @@ export const explain = (
     return frame === undefined
       ? undefined
       : {
-          hasFailed: endedInError(atlas, runs[side], frame),
+          hasFailed:
+            endedInError(atlas, runs[side], frame) ||
+            followsError(atlas, runs[side], fork.events[side]),
           branches: Coverage.branches(detail, frameHits(atlas, runs[side], frame)),
         };
   });

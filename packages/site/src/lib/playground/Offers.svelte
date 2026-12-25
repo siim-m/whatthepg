@@ -75,7 +75,7 @@
               {/if}
               {#if offer.disabled > 0}
                 <span class="text-muted">
-                  ({Format.plural(offer.disabled, 'disabled step', 'disabled steps')})
+                  ({Format.plural(offer.disabled, 'step', 'steps')} disabled)
                 </span>
               {/if}
             </td>

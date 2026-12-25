@@ -4,8 +4,8 @@
   import Nearby from '#lib/figures/Nearby.svelte';
   import Prose from '#lib/figures/Prose.svelte';
   import { holdAtTop } from '#lib/reading/HoldAtTop.ts';
+  import * as AddressBar from './AddressBar.ts';
   import Playground from './Playground.svelte';
-  import * as Shared from './Shared.ts';
   import { tables } from './Shop.ts';
   import type { Queries } from './Trial.ts';
 
@@ -14,13 +14,9 @@
   let letGo: (() => void) | undefined;
 
   const readLink = (): boolean => {
-    const found = Shared.fromHash(location.hash);
+    link = AddressBar.readNew() ?? link;
 
-    if (found === undefined) return false;
-
-    link = found;
-
-    return true;
+    return AddressBar.holdsQueries();
   };
 
   const goThere = (): void => {

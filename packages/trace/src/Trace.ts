@@ -11,6 +11,9 @@ const event = {
   gap: 7,
 } as const;
 
+/** The event that follows when an error or a jump ends calls without their return. */
+export const unwound = event.unwound;
+
 /** One function call that the log holds, stored as columns to keep millions of them cheap. */
 export interface Frames {
   readonly count: number;

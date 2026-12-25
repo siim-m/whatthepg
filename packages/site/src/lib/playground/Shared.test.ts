@@ -12,6 +12,10 @@ describe('a shared link', () => {
     expect(Shared.fromHash(Shared.toHash(queries) + mark)).toEqual(queries);
   });
 
+  it('survives an = that a program wrote as %3D', () => {
+    expect(Shared.fromHash(Shared.toHash(queries).replace('=', '%3D'))).toEqual(queries);
+  });
+
   it.each(['#try=', '#try=e30', `${Shared.toHash(queries).slice(0, 40)}`, '#try=%%%'])(
     'knows that %s is damaged',
     (hash) => {

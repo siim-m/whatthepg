@@ -50,7 +50,7 @@
 
   const partOnlyIn = $derived.by(() => {
     if (seen.asides.has('Expression')) {
-      return 'The two part where Postgres works out an expression, in ExecInterpExpr(). It jumps from step to step there, so no single line of C decides.';
+      return 'The two part where Postgres works out an expression, in ExecInterpExpr(). That function jumps through a list of steps, which this view can’t follow.';
     }
 
     const isAboutText = seen.asides.has('Text');
@@ -157,11 +157,8 @@
   </div>
   <p class="text-label text-muted mt-3 max-w-[46rem]">
     {#if seen.total > places.length}
-      The runs part {Format.plural(seen.total, 'time', 'times')}.
-      {places.length === 1
-        ? 'This is the place that says'
-        : `These are the ${Format.count(places.length)} places that say`}
-      most. The scanner, the grammar, memory and caches are left out.
+      The runs part {Format.count(seen.total)} times in all. This shows the places that say most,
+      and leaves out the scanner, the grammar, memory and caches.
     {/if}
     {#if !comparison.isWhole}
       The runs were too long to log in full, so there can be more.

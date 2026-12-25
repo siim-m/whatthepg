@@ -201,6 +201,9 @@ const verdictOn = (
 
 const maxPlaces = 14;
 
+// WARNING: a macro called like this can hold a condition, which the reader then doesn't see.
+const hidesCondition = /^\s*(?:\w+\s*=\s*)?[A-Z][A-Z0-9_]*\(.*\);\s*$/u;
+
 const loopPattern = /^\s*(?:for|foreach\w*|for\w+|while|\} while)\s*\(/u;
 
 // WARNING: that one list is longer than another says less than its numbers make it look.
@@ -228,7 +231,7 @@ export const overview = async (
       const source = await functionSource(entry.fork.functionIndex);
       const verdict = verdictOn(atlas, pair, entry.fork, source);
 
-      return verdict === undefined
+      return verdict === undefined || hidesCondition.test(source.lines[verdict.line - 1] ?? '')
         ? []
         : [{ ...entry, ...verdict, source, weight: weightOf(entry, verdict, source) }];
     })
