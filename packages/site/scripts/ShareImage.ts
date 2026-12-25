@@ -41,7 +41,9 @@ await page.waitForFunction(
 );
 
 await page.screenshot({
-  path: fileURLToPath(new URL('../static/share.png', import.meta.url)),
+  path: fileURLToPath(new URL('../static/share.jpg', import.meta.url)),
+  type: 'jpeg',
+  quality: 88,
 });
 
 await browser.close();

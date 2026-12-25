@@ -63,7 +63,19 @@
   />
   <meta
     property="og:image"
-    content="{data.address ?? ''}share.png"
+    content="{data.address ?? ''}share.jpg"
+  />
+  <meta
+    property="og:image:type"
+    content="image/jpeg"
+  />
+  <meta
+    property="og:image:width"
+    content="1200"
+  />
+  <meta
+    property="og:image:height"
+    content="630"
   />
   <meta
     property="og:image:alt"
@@ -87,6 +99,10 @@
     rel="icon"
     href="favicon.svg"
     type="image/svg+xml"
+  />
+  <link
+    rel="apple-touch-icon"
+    href="apple-touch-icon.png"
   />
 </svelte:head>
 

@@ -25,7 +25,7 @@ repeated alone once the ones above it have run. `share` and `explore` are extras
 | `bun run record`  | Runs every chapter's experiment under Node.js and keeps the results for the page to start from                                                                                                 |
 | `bun run verify`  | Builds the same source natively with GCC. Compares gcov's line counts with the recorder's, then repeats every recorded statement on the same database files and compares the replies and plans |
 | `bun run build`   | Builds the static site. It works from any folder of any web server. Link previews need the page's public address: `SITE_URL=https://example.com/folder/ bun run build`                         |
-| `bun run share`   | Takes the picture for link previews, `static/share.png`, from the built site. Build again to include it                                                                                        |
+| `bun run share`   | Takes the picture for link previews, `static/share.jpg`, from the built site. Build again to include it                                                                                        |
 | `bun run explore` | Compares two queries in the terminal: `bun run explore "SELECT 1" "SELECT 2" --in cost_index --paths`                                                                                          |
 
 `bun run dev` serves the site while you work on it, and `bun run check` runs the types, lint, format
