@@ -9,6 +9,12 @@ import type { InstrumentedFunction, Unit } from './Unit.ts';
 
 const atlasRoot = `${outputRoot}/atlas`;
 
+// SYNC: Postgres' configure links these files of the release into the build under other names.
+const releaseNames = new Map([
+  ['src/backend/port/pg_sema.c', 'src/backend/port/posix_sema.c'],
+  ['src/backend/port/pg_shmem.c', 'src/backend/port/sysv_shmem.c'],
+]);
+
 const isGenerated = (file: string): boolean => !existsSync(`${sourceRoot}/${file}`);
 
 const readSource = (file: string): string =>
@@ -161,7 +167,8 @@ for (const [name] of Object.entries(bases).toSorted(([, one], [, other]) => one 
     enums[enumName] = labels;
   }
 
-  for (const entry of unit.functions) {
+  for (const compiled of unit.functions) {
+    const entry = { ...compiled, file: releaseNames.get(compiled.file) ?? compiled.file };
     const detail = detailOf(entry, linesOf(entry.file));
     let functions = details.get(entry.file);
 
