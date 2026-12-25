@@ -29,6 +29,9 @@ export const formatNumber = (value: number): string => {
 
 const identifierTypes = new Set(['Oid', 'TransactionId', 'BlockNumber', 'RelFileNumber', 'Buffer']);
 
+// WARNING: the recorder doesn't know what type two compared numbers have, but code that compares OIDs says so in its names.
+const comparesIdentifiers = /oid|typeid|typid|relid|_types?\b/iu;
+
 const meaninglessTypes = new Set([
   'unknown',
   'Datum',
@@ -138,10 +141,14 @@ export const notesOf = (
 
     if (one === undefined || other === undefined) continue;
 
+    const show = comparesIdentifiers.test(source.lines[compared.line - 1] ?? '')
+      ? (value: Explain.Value) => String(value.value)
+      : (value: Explain.Value) => formatValue(value);
+
     notes.push({
       line: compared.line,
       event,
-      text: `${formatValue(left)} ${operator} ${formatValue(right)} is ${holds(one, operator, other)}`,
+      text: `${show(left)} ${operator} ${show(right)} is ${holds(one, operator, other)}`,
       subject: `comparison ${site}`,
     });
   }

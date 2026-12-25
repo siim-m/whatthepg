@@ -69,7 +69,7 @@
     sql={run.sql}
   />
   <p class="text-label text-muted mt-2 wrap-anywhere">
-    Raised in {reply.error.routine}(), {reply.error.file} line {reply.error.line}
+    Raised in {reply.error.routine}(), {reply.error.file}
   </p>
 {:else if result !== undefined && result.copied.length > 0}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

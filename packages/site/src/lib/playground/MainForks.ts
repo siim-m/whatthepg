@@ -94,10 +94,12 @@ const weigh = (
 };
 
 /** Where runs part that the reader isn't shown, because it says nothing about the query. */
-export type Aside = 'Text' | 'Housekeeping';
+export type Aside = 'Text' | 'Expression' | 'Housekeeping';
 
 export const asideOf = (atlas: Atlas.Atlas, functionIndex: number): Aside | undefined => {
   const path = Atlas.pathOf(atlas, functionIndex);
+
+  if (jumpingFunctions.has(Atlas.nameOf(atlas, functionIndex))) return 'Expression';
 
   if (readingText.some((pattern) => pattern.test(path))) return 'Text';
 
@@ -121,9 +123,7 @@ export const mainForks = (
   const places = new Map<string, MainFork>();
 
   for (const fork of forks) {
-    const isJump = jumpingFunctions.has(Atlas.nameOf(atlas, fork.functionIndex));
-
-    if (isJump || asideOf(atlas, fork.functionIndex) !== undefined) continue;
+    if (asideOf(atlas, fork.functionIndex) !== undefined) continue;
 
     const place = [fork.functionIndex, ...fork.next].join();
     const known = places.get(place);

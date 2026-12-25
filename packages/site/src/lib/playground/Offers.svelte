@@ -73,7 +73,11 @@
               {#if offer.needs.length > 0}
                 <span class="text-muted">for each row of {offer.needs.join(' and ')}</span>
               {/if}
-              {#if offer.disabled > 0}<span class="text-muted">(disabled)</span>{/if}
+              {#if offer.disabled > 0}
+                <span class="text-muted">
+                  ({Format.plural(offer.disabled, 'disabled step', 'disabled steps')})
+                </span>
+              {/if}
             </td>
             <td class="py-1 pl-3 text-right">{offer.total.toFixed(2)}</td>
             <td class="py-1 pl-3 sm:pl-4">{fateOf(offer)}</td>

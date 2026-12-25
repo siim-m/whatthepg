@@ -89,7 +89,10 @@ const planningTime = async (runner: Runner, sql: string, tries: number): Promise
   const times: Array<number> = [];
 
   while (times.length < tries) {
-    times.push((await runner.run(session, sql, { isRecorded: false })).milliseconds);
+    const run = await runner.run(session, sql, { isRecorded: false });
+    const [, time] = /Planning Time: ([\d.]+) ms/u.exec(Run.rows(run).flat().join('\n')) ?? [];
+
+    times.push(Number(time));
   }
 
   return Math.min(...times);
@@ -101,7 +104,7 @@ export const measureAt = async (
   tables: number
 ): Promise<{ readonly point: Point; readonly run: Run.Run }> => {
   const sql = sqlFor(tables);
-  const milliseconds = await planningTime(runner, `EXPLAIN ${sql}`, 4);
+  const milliseconds = await planningTime(runner, `EXPLAIN (SUMMARY) ${sql}`, 4);
   const run = await runner.run(session, sql);
 
   return {
@@ -153,7 +156,7 @@ const breed = async (atlas: Atlas.Atlas, runner: Runner, tables: number): Promis
 const starOf = (tables: number): string => {
   const [first, ...others] = places.slice(0, tables).map(({ name }) => name);
 
-  return `EXPLAIN SELECT count(*) FROM ${[first, ...others].join(', ')} WHERE ${others
+  return `EXPLAIN (SUMMARY) SELECT count(*) FROM ${[first, ...others].join(', ')} WHERE ${others
     .map((name) => `${first}.id = ${name}.id`)
     .join(' AND ')}`;
 };
@@ -197,8 +200,8 @@ export const measure = async (
       threshold,
       litters,
       star: {
-        searched: await planningTime(runner, withSetting('geqo', 'off', star), 1),
-        bred: await planningTime(runner, star, 1),
+        searched: await planningTime(runner, withSetting('geqo', 'off', star), 3),
+        bred: await planningTime(runner, star, 3),
       },
     },
     runs: measured

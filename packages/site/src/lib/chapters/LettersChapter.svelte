@@ -58,13 +58,15 @@
       The limit is the largest row of which four fit on a page. A row up to that size is stored as
       it is, however wasteful the text. A larger one goes to a routine that tries to shrink it,
       first by compressing its longest value. {Format.count(facts.lastWhole + 1)} times the letter x
-      compresses to {Format.count(facts.after.storedBytes)}&nbsp;bytes.
+      compresses to {Format.count(facts.after.storedBytes)}&nbsp;bytes with pglz, Postgres’ own
+      compressor.
     </p>
     <p>
-      Real text isn’t all x’s, so try random letters. The compressor finds too little to save in
-      those and gives up. Then Postgres cuts the text into pieces, moves them to a side table, the
-      TOAST table, and leaves a pointer in the row. In total that takes more room, but the table
-      itself drops to {Format.count(facts.randomAfter.pages)} pages.
+      Real text isn’t all x’s. How far it shrinks depends on how much it repeats itself, so take the
+      worst case, random letters. The compressor finds too little to save in those and gives up.
+      Then Postgres cuts the text into pieces, moves them to a side table, the TOAST table, and
+      leaves a pointer in the row. In total that takes more room, but the table itself drops to
+      {Format.count(facts.randomAfter.pages)} pages.
     </p>
     <p>
       Counting the notes gets cheaper, and searching their text gets dearer. Every note now takes

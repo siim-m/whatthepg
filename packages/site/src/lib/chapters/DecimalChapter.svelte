@@ -40,8 +40,8 @@
       b={{ title: 'WHERE id = 42.0', isCode: true, facts: factsOf(facts.decimal) }}
     />
     <p class="text-label text-muted mt-3 max-w-[42rem]">
-      Each time is the middle of {Lookup.timings} runs with nothing recorded. The run at the top of
-      the page was recorded line by line, and that one took
+      Each time is the middle of {Lookup.timings} runs with nothing recorded. The run that this page
+      opens with was recorded line by line, and that one took
       {Format.duration(facts.whole.recordedMilliseconds)}.
     </p>
   </div>
@@ -82,7 +82,7 @@
       dot in <code>42.0</code>, so the number becomes a <code>numeric</code>, Postgres’ type for
       decimals. The <code>id</code> column holds integers. Postgres has no operator that compares an
       integer with a decimal, so it takes the one for two decimals and checks which side has to be
-      converted. In <code>make_fn_arguments</code>, 23 stands for <code>integer</code> and 1,700 for
+      converted. In <code>make_fn_arguments</code>, 23 stands for <code>integer</code> and 1700 for
       <code>numeric</code>.
     </p>
     <p>

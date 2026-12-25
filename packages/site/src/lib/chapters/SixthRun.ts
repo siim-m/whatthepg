@@ -2,20 +2,18 @@ import type * as Atlas from '@wyq/trace/Atlas';
 import * as Schema from 'effect/Schema';
 import * as Look from '#lib/run/Look.ts';
 import * as Run from '#lib/run/Run.ts';
-import type { Runner } from '#lib/run/Runner.ts';
+import { type Runner, usualWarmUps } from '#lib/run/Runner.ts';
 
 export const prepareSql =
   'PREPARE recent(text) AS SELECT * FROM orders WHERE status = $1 ORDER BY placed_at DESC LIMIT 10';
 
 export const sql = "EXECUTE recent('cancelled')";
 
-/** Runs the same query once without PREPARE, so that the first bar isn't about cold caches. */
+const plainSql = "SELECT * FROM orders WHERE status = 'cancelled' ORDER BY placed_at DESC LIMIT 10";
+
 export const session = {
   name: 'sixth',
-  setup: [
-    "SELECT * FROM orders WHERE status = 'cancelled' ORDER BY placed_at DESC LIMIT 10",
-    prepareSql,
-  ],
+  setup: [prepareSql],
   // WARNING: every EXECUTE counts, so a server that has to start over must repeat them.
   remembersReads: true,
 };
@@ -34,7 +32,7 @@ export type Execution = typeof Execution.Type;
 
 export const Facts = Schema.Struct({
   executions: Schema.Array(Execution),
-  /** The same statement once more, after ANALYZE made Postgres plan it again. */
+  /** The same statement once more, after ANALYZE and with a new general plan. */
   afterAnalyze: Execution,
   /** How many different statuses Postgres believes there are. */
   statuses: Schema.Int,
@@ -64,6 +62,11 @@ export const executionOf = (atlas: Atlas.Atlas, run: Run.Run): Execution => {
   };
 };
 
+/** Runs the query without PREPARE, so that the first bar isn't about cold caches and code that the browser has yet to compile. */
+export const warmUp = async (runner: Runner): Promise<void> => {
+  for (let count = 0; count < usualWarmUps; count += 1) await runner.run(session, plainSql);
+};
+
 const recordedExecutions = 8;
 
 /** Runs the prepared statement again and again; the traces of the fifth and sixth run are kept. */
@@ -73,11 +76,14 @@ export const measure = async (
 ): Promise<{ readonly facts: Facts; readonly runs: ReadonlyArray<Run.Run> }> => {
   const executions: Array<Run.Run> = [];
 
+  await warmUp(runner);
+
   for (let count = 0; count < recordedExecutions; count += 1) {
     executions.push(await runner.run(session, sql));
   }
 
-  await runner.run(session, 'ANALYZE orders', { isRecorded: false });
+  // WARNING: ANALYZE throws plans out only if it changes the table's row in pg_class, and here it doesn't.
+  await runner.run(session, 'ANALYZE orders; DISCARD PLANS', { isRecorded: false });
 
   const afterAnalyze = await runner.run(session, sql);
 

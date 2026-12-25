@@ -42,7 +42,7 @@
   </Prose>
   <Recorded
     name="trash"
-    height={{ phone: 53, tablet: 32, desktop: 32 }}
+    height={{ phone: 61, tablet: 37, desktop: 37 }}
   >
     {#snippet children(pair)}
       <div class="column-wide">
@@ -50,7 +50,7 @@
           {pair}
           functionName="heap_page_prune_opt"
           line={323}
-          before={12}
+          before={16}
           after={6}
           {labels}
         />
@@ -59,16 +59,19 @@
   </Recorded>
   <Prose>
     <p>
-      When a page holds rows that may be dead to everyone, and less than a tenth of it is free,
-      somebody has to clean up, and it may as well be whoever is there. After
-      {facts.updates - 1} updates there were {Format.count(facts.freeBefore)} bytes left, one more
-      than the limit of {Format.count(facts.limit)}. After {facts.updates} there were
-      {Format.count(facts.freeAfter)}.
+      When a page holds rows that may be dead to everyone, and it is nearly full, somebody has to
+      clean up, and it may as well be whoever is there. Nearly full means that less than a tenth of
+      it is free. A lower <code>fillfactor</code> raises that limit, and a page where an
+      <code>UPDATE</code> found no room counts as full too. After {facts.updates - 1} updates there
+      were {Format.count(facts.freeBefore)} bytes left, one more than the limit of
+      {Format.count(facts.limit)}. After {facts.updates} there were {Format.count(facts.freeAfter)}.
     </p>
     <p>
       So if a plain <code>SELECT</code> shows up in your monitoring as a write, this may be what it
-      was doing. Vacuum does the same job more thoroughly, but whoever passes through, reader or
-      writer, cleans up between its visits.
+      was doing. Vacuum does the same job more thoroughly, but between its visits whoever reads a
+      crowded page cleans it up, be it for a <code>SELECT</code>, an <code>UPDATE</code> or a
+      <code>DELETE</code>. A plain <code>INSERT</code> doesn’t, and neither does a query on a
+      standby, which gets the cleaning from the primary.
     </p>
   </Prose>
 </Chapter>

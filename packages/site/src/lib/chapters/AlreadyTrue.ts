@@ -1,7 +1,8 @@
 import * as Schema from 'effect/Schema';
 import * as Look from '#lib/run/Look.ts';
 import * as Run from '#lib/run/Run.ts';
-import { type Runner, runWarm } from '#lib/run/Runner.ts';
+import { middle, type Runner, runWarm } from '#lib/run/Runner.ts';
+import type { Session } from '#lib/run/Session.ts';
 
 const namesakesInReykjavik = `SELECT a.email, b.email
 FROM users a JOIN users b ON a.name = b.name AND a.city = b.city AND a.id < b.id
@@ -24,7 +25,7 @@ export const session = { name: 'iceland', setup: [] };
 
 const sessionWithStatistics = {
   name: 'iceland-statistics',
-  setup: ['CREATE STATISTICS ON city, country FROM users', analyze],
+  setup: ['CREATE STATISTICS users_place ON city, country FROM users', analyze],
 };
 
 export const Measured = Schema.Struct({
@@ -91,6 +92,21 @@ export const measuredOf = (run: Run.Run, signUps: number, hasCondition: boolean)
   };
 };
 
+const timingsWhenBuilt = 5;
+
+const timeWarm = async (
+  runner: Runner,
+  session: Session,
+  sql: string
+): Promise<{ readonly run: Run.Run; readonly milliseconds: number }> => {
+  const run = await runWarm(runner, session, sql);
+  const times = [run.milliseconds];
+
+  while (times.length < timingsWhenBuilt) times.push((await runner.run(session, sql)).milliseconds);
+
+  return { run, milliseconds: middle(times) };
+};
+
 export const measure = async (
   runner: Runner
 ): Promise<{ readonly facts: Facts; readonly runs: ReadonlyArray<Run.Run> }> => {
@@ -103,21 +119,21 @@ export const measure = async (
     if (signUps > 0) await runner.run(session, signUp(signUps), { isRecorded: false });
 
     for (const hasCondition of [false, true]) {
-      const run = await runWarm(runner, session, sqlFor(hasCondition));
+      const { run, milliseconds } = await timeWarm(runner, session, sqlFor(hasCondition));
 
-      measured.push(measuredOf(run, signUps, hasCondition));
+      measured.push({ ...measuredOf(run, signUps, hasCondition), milliseconds });
 
       if (signUps === 0) runs.push(run);
     }
   }
 
-  const helped = await runWarm(runner, sessionWithStatistics, sqlFor(true));
+  const helped = await timeWarm(runner, sessionWithStatistics, sqlFor(true));
 
   return {
     facts: {
       users: Number(Run.rows(counted)[0]?.[0]),
       measured,
-      withStatistics: measuredOf(helped, 0, true),
+      withStatistics: { ...measuredOf(helped.run, 0, true), milliseconds: helped.milliseconds },
     },
     runs,
   };

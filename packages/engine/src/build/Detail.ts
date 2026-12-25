@@ -11,7 +11,7 @@ const quiet = [
   /^src\/backend\/storage\/(?:aio|file|ipc|lmgr)\//u,
   /^src\/backend\/access\/transam\/(?:xlog|slru)/u,
   /^src\/backend\/utils\/adt\/(?:numeric|varlena|formatting|datetime|json|xml|geo)/u,
-  /(?:gram|scan|scanner)\.c$/u,
+  /\/(?:\w*gram|\w*scanner|scan|jsonpath_scan)\.c$/u,
 ];
 
 /** Functions in quiet files whose values are worth the room. */

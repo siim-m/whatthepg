@@ -144,8 +144,9 @@
       Watch your query run through Postgres
     </h1>
     <p class="text-body mt-4 mb-5 max-w-[45rem]">
-      These columns are the source code of the PostgreSQL 19 server, {Format.count(sourceLines)}
-      lines of&nbsp;C. The parts this query ran turn blue, in the order it reached them.
+      These columns are the source code of the PostgreSQL 19 server,
+      {Format.roughly(sourceLines)} lines of&nbsp;C and comments. The lines this query ran turn
+      blue, function by function, in the order it called them.
     </p>
     <QueryBox
       bind:sql
@@ -238,7 +239,7 @@
             {Format.plural(run.totals.calls, 'call', 'calls')} to
             {Format.plural(run.totals.functions, 'function', 'functions')} in
             {Format.plural(run.totals.files, 'file', 'files')}. It took
-            {Format.duration(run.milliseconds)}.
+            {Format.duration(run.milliseconds)}{run.isLive ? '' : ' when this page was built'}.
           </p>
         {:else}
           <button

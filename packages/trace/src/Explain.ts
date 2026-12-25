@@ -1,5 +1,5 @@
-import type * as Atlas from './Atlas.ts';
-import type * as Coverage from './Coverage.ts';
+import * as Atlas from './Atlas.ts';
+import * as Coverage from './Coverage.ts';
 import type { Fork } from './Fork.ts';
 import * as Site from './Site.ts';
 import * as Trace from './Trace.ts';
@@ -116,9 +116,12 @@ export const frameHits = (
   return (region) => hits.get(region) ?? 0;
 };
 
+/** What a condition came to in one run. */
+export type Outcome = boolean | 'NotReached' | 'Failed';
+
 export interface Side {
-  /** What the condition came to; undefined where the run never got to it. */
-  readonly outcome: boolean | undefined;
+  /** What the condition came to, unless the run never got to it or an error ended its call. */
+  readonly outcome: Outcome;
   /** The last pair of numbers it compared before the runs parted. */
   readonly compared: readonly [Value, Value] | undefined;
 }
@@ -154,6 +157,40 @@ const outcomeIfNextIs = (
   return isOnly(whenFalse, region) ? false : undefined;
 };
 
+const endedInError = (atlas: Atlas.Atlas, trace: Trace.Trace, frame: number): boolean => {
+  const end = trace.frames.end[frame] ?? 0;
+  const site = trace.words[trace.offsets[end] ?? 0] ?? 0;
+
+  const hasReturned =
+    atlas.roleOfSite[site] === Atlas.roles.Exit &&
+    atlas.functionOfSite[site] === trace.frames.functionIndex[frame];
+
+  // WARNING: a log that is full ends in the middle of calls too.
+  return !hasReturned && end < trace.eventCount - 1;
+};
+
+const placeBefore = (
+  atlas: Atlas.Atlas,
+  trace: Trace.Trace,
+  frame: number,
+  until: number,
+  detail: Atlas.FunctionDetail
+): { readonly line: number; readonly column: number } => {
+  let place = { line: 0, column: 0 };
+
+  for (const { event, site } of ownEvents(atlas, trace, frame)) {
+    if (event >= until) break;
+
+    const region = detail.regions.find(
+      ([kind, , , , , count]) => kind === 'Code' && isOnly(count, site)
+    );
+
+    if (region !== undefined) place = { line: region[1], column: region[2] };
+  }
+
+  return place;
+};
+
 /** Finds the condition in the source that sent two runs different ways, from where each went next. */
 export const explain = (
   atlas: Atlas.Atlas,
@@ -167,21 +204,68 @@ export const explain = (
     token === undefined || token < 0 ? undefined : token - base
   );
 
-  const judged = detail.branches.map((branch) => {
-    const [one, other] = [outcomeIfNextIs(branch, left), outcomeIfNextIs(branch, right)];
+  const calls = ([0, 1] as const).map((side) => {
+    const frame = fork.frames[side];
 
-    return {
-      branch,
-      outcomes: [
-        one ?? (other === undefined ? undefined : !other),
-        other ?? (one === undefined ? undefined : !one),
-      ] as const,
-    };
+    return frame === undefined
+      ? undefined
+      : {
+          hasFailed: endedInError(atlas, runs[side], frame),
+          branches: Coverage.branches(detail, frameHits(atlas, runs[side], frame)),
+        };
   });
 
-  const chosen = judged.find(
-    ({ outcomes: [one, other] }) => one !== undefined && other !== undefined && one !== other
-  );
+  // WARNING: that one run turned off doesn't mean that the other came to the same condition.
+  const outcomeBeside = (
+    side: 0 | 1,
+    branch: number,
+    others: boolean | undefined
+  ): Outcome | undefined => {
+    const call = calls[side];
+    const counted = call?.branches[branch];
+
+    if (others === undefined || call === undefined || counted === undefined) return undefined;
+
+    // WARNING: after an error, code that was never reached counts as skipped.
+    if (call.hasFailed) return 'Failed';
+
+    if (counted.whenTrue + counted.whenFalse === 0) return 'NotReached';
+
+    return (others ? counted.whenFalse : counted.whenTrue) > 0 ? !others : undefined;
+  };
+
+  const judged = detail.branches.flatMap((branch, index) => {
+    const [one, other] = [outcomeIfNextIs(branch, left), outcomeIfNextIs(branch, right)];
+
+    const [first, second] = [
+      one ?? outcomeBeside(0, index, other),
+      other ?? outcomeBeside(1, index, one),
+    ];
+
+    return first === undefined || second === undefined || first === second
+      ? []
+      : [{ branch, outcomes: [first, second] as const }];
+  });
+
+  const [frame] = fork.frames;
+
+  const since =
+    frame === undefined || judged.length < 2
+      ? { line: 0, column: 0 }
+      : placeBefore(atlas, runs[0], frame, fork.events[0], detail);
+
+  // WARNING: in a loop, the next round's conditions fit too, and they come earlier in the source.
+  const isAhead = ({ branch: [line, column] }: (typeof judged)[number]): boolean =>
+    line > since.line || (line === since.line && column >= since.column);
+
+  const isSure = ({ outcomes }: (typeof judged)[number]): boolean =>
+    outcomes.every((outcome) => outcome === true || outcome === false);
+
+  const chosen =
+    judged.find((entry) => isSure(entry) && isAhead(entry)) ??
+    judged.find(isSure) ??
+    judged.find(isAhead) ??
+    judged[0];
 
   if (chosen === undefined) return undefined;
 
@@ -199,6 +283,9 @@ export const explain = (
       const comparison = detail.comparisons.find((candidate) => candidate.site === site);
 
       if (comparison === undefined || !isWithin(comparison, branch)) continue;
+
+      // WARNING: of a comparison that repeats, the log has only the first ones, and not the one that decided.
+      if (runs[side].repeats.get(frame)?.has(base + site) === true) continue;
 
       const [one, other] = [
         valueAt(atlas, runs[side], event, 0),

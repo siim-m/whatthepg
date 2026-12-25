@@ -39,6 +39,7 @@
       // WARNING: the counter is the server's, so it has to run what the figure already shows too.
       const repeat = async (): Promise<void> => {
         measured = [];
+        await SixthRun.warmUp(postgres);
 
         while (measured.length < executions.length) measured = [...measured, await runOnce()];
       };

@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema';
 import * as Run from '#lib/run/Run.ts';
-import { type Runner, runWarm } from '#lib/run/Runner.ts';
+import { middle, type Runner, runWarm } from '#lib/run/Runner.ts';
 import { rowsRead } from './RowsRead.ts';
 
 export const session = { name: 'shop', setup: [] };
@@ -28,9 +28,6 @@ export type Facts = typeof Facts.Type;
 
 /** How often each lookup is timed, to take the middle. */
 export const timings = 9;
-
-const middle = (values: ReadonlyArray<number>): number =>
-  values.toSorted((one, other) => one - other)[Math.floor(values.length / 2)] ?? 0;
 
 const travel = async (
   runner: Runner,

@@ -1,7 +1,7 @@
 import type * as Atlas from '@wyq/trace/Atlas';
 import * as Schema from 'effect/Schema';
 import * as Run from '#lib/run/Run.ts';
-import { type Runner, runWarm } from '#lib/run/Runner.ts';
+import { middle, type Runner, runWarm } from '#lib/run/Runner.ts';
 import { rowsRead } from './RowsRead.ts';
 
 export const session = { name: 'limit', setup: [] };
@@ -38,24 +38,31 @@ export const Facts = Schema.Struct({
 
 export type Facts = typeof Facts.Type;
 
+const timingsWhenBuilt = 9;
+
 /** Asks the planner about one LIMIT, then runs the query. */
 export const measureAt = async (
   atlas: Atlas.Atlas,
   runner: Runner,
-  limit: number
+  limit: number,
+  tries = 1
 ): Promise<Point> => {
   const run = await runner.run(session, `EXPLAIN ${sqlFor(limit)}`);
   const offers = Run.paths(atlas, run).filter(({ target }) => target === 'UPPERREL_FINAL');
   const totals = offers.toSorted((one, other) => one.startup - other.startup);
 
-  const ran = await runner.run(session, sqlFor(limit), { isRecorded: false });
+  const runs: Array<Run.Run> = [];
+
+  while (runs.length < tries) {
+    runs.push(await runner.run(session, sqlFor(limit), { isRecorded: false }));
+  }
 
   return {
     limit,
     walk: totals[0]?.total ?? 0,
     sort: totals.at(-1)?.total ?? 0,
-    milliseconds: ran.milliseconds,
-    rowsRead: rowsRead(ran),
+    milliseconds: middle(runs.map(({ milliseconds }) => milliseconds)),
+    rowsRead: Math.max(...runs.map(rowsRead)),
   };
 };
 
@@ -69,7 +76,7 @@ export const measure = async (atlas: Atlas.Atlas, runner: Runner): Promise<Facts
   const points: Array<Point> = [];
 
   for (let limit = 1; limit <= maxLimit; limit += 1) {
-    points.push(await measureAt(atlas, runner, limit));
+    points.push(await measureAt(atlas, runner, limit, timingsWhenBuilt));
   }
 
   const counted = await runner.run(

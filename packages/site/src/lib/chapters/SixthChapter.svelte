@@ -58,25 +58,26 @@
     </p>
     <p>
       For <code>'cancelled'</code> the tailored plan was the right one. Postgres keeps a list of the
-      most common statuses, didn’t find this one on it, and so expected next to no rows. It went to
-      the index on <code>status</code>, which has no entry for it. The general plan is made without
-      knowing the value. It assumes that all {Format.count(facts.statuses)} statuses are equally
-      common, and that walking back from the newest order will turn up ten matches almost at once.
-      Postgres prices that at {sixth?.estimate.toFixed(2)}, against {fifth?.estimate.toFixed(2)} for
-      the tailored plan plus a fee for planning. So it walks, never finds ten, and ends up reading
-      the whole table and the whole index on <code>placed_at</code>,
-      {Format.count(sixth?.pages ?? 0)} pages.
+      most common statuses. Those on it already account for all orders, and this one isn’t there, so
+      it expected next to no rows. It went to the index on <code>status</code>, which has no entry
+      for it. The general plan is made without knowing the value. It assumes that all
+      {Format.count(facts.statuses)} statuses are equally common, and that walking back from the
+      newest order will turn up ten matches almost at once. Postgres prices that at
+      {sixth?.estimate.toFixed(2)}, against {fifth?.estimate.toFixed(2)} for the tailored plan plus
+      a fee for planning. So it walks, never finds ten, and ends up reading the whole table and the
+      whole index on <code>placed_at</code>, {Format.count(sixth?.pages ?? 0)} pages.
     </p>
     <p>
       Postgres doesn’t learn from this. It compares what the two plans were expected to cost, and
       how long they took doesn’t come into it. Left alone, the slow plan stays for as long as the
       connection keeps the statement, and connections in a pool can live for days.
-      <code>ANALYZE</code> makes Postgres plan it again, but it still doesn’t know the value, and in
-      this shop it comes back with the same slow plan.
+      <code>ANALYZE</code> can make Postgres plan it again, but it still doesn’t know the value, and
+      in this shop it comes back with the same slow plan.
     </p>
     <p>
       If a query is fast in your console and slow in your app, try
-      <code>SET plan_cache_mode = force_custom_plan</code>. Then every run gets a plan of its own.
+      <code>SET plan_cache_mode = force_custom_plan</code> on the app’s connections. Then every run
+      gets a plan of its own.
     </p>
   </Prose>
 </Chapter>

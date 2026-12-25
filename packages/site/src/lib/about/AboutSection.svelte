@@ -31,8 +31,8 @@
         source archive on postgresql.org
       </a>
       to WebAssembly. None of its files were changed, so the line numbers here are those of the
-      official repository. In place of a network connection, a C file of this page hands it one
-      query at a time and collects the reply.
+      official repository, except in files that Postgres’ build generates. In place of a network
+      connection, a C file of this page hands it one query at a time and collects the reply.
     </p>
 
     <h3>The recorder</h3>
@@ -40,10 +40,12 @@
       For coverage reports, clang marks every stretch of code that runs as a unit. Between two steps
       of the compiler, a script finds those marks and adds a call to the recorder at each. It adds
       more where a function returns, where a number is assigned and where two numbers are compared.
-      That makes {Format.count(sites)} places that report as they run. The map is made of the files
-      they are in: the C files of the <code>postgres</code> program, with generated ones such as the
-      parser, headers that have code in them, and PL/pgSQL. Headers that only declare things and
-      files that only hold data are left out. How much is recorded depends on the code:
+      If an error ends a call, the lines after it count as run too, up to the next branch, and the
+      code that catches the error may not count. That makes {Format.count(sites)} places that report
+      as they run. The map is made of the files they are in: the C files of the
+      <code>postgres</code> program, with generated ones such as the parser, headers that have code
+      in them, and PL/pgSQL. Headers that only declare things and files that only hold data are left
+      out. How much is recorded depends on the code:
     </p>
     <dl class="my-5">
       {@render row('Most of the server', everything)}
@@ -59,16 +61,16 @@
 
     <h3>Where the numbers come from</h3>
     <p>
-      The maps, the code with its values, the steps and the call counts are drawn from the log. So
-      are the prices of plans that lost, which the recorder reads from the planner’s structs. The
-      plan that won, its rows and its pages come from Postgres’ own <code>EXPLAIN</code>. Sizes and
-      raw pages come from SQL. Times come from the browser’s clock, or from that of Node.js for what
-      was measured when this page was built.
+      The maps, the code with its values, the steps and the call counts are drawn from the
+      recorder’s log and its counts. The prices of plans that lost are in the log too: the recorder
+      reads them from the planner’s structs. The plan that won, its rows and its pages come from
+      Postgres’ own <code>EXPLAIN</code>. Sizes and raw pages come from SQL. Times come from the
+      browser’s clock, or from that of Node.js for what was measured when this page was built.
     </p>
     <p>
-      Each query runs as it would under <code>EXPLAIN (ANALYZE, BUFFERS, TIMING OFF)</code>, so
-      Postgres counts rows and pages for every step of the plan. The calls that do this are in the
-      log too.
+      Each query runs with the counters of
+      <code>EXPLAIN (ANALYZE, BUFFERS, TIMING OFF)</code> switched on, so Postgres counts rows and
+      pages for every step of the plan. The calls that do this are in the log too.
     </p>
 
     <h3>What is different from your server</h3>
@@ -84,8 +86,8 @@
     <p>
       The same source is also built with another compiler, GCC, as an ordinary 64-bit program, and
       measured with gcov, GCC’s own coverage tool. Both builds ran the queries below, and what they
-      counted was compared for each of the {Format.count(check[0]?.lines ?? 0)} lines of C that both
-      can count.
+      counted was compared for each of the {Format.count(check[0]?.lines ?? 0)} lines that both can
+      count, headers aside.
     </p>
   </Prose>
   <div class="column-wide">
@@ -115,7 +117,7 @@
     <ul class="mt-3 mb-5 list-disc space-y-1.5 pl-5">
       <li>
         Pointers have another size, so lists, hash tables and blocks of memory fill up differently.
-        The 32-bit build also has to lock a buffer to read the page’s log position.
+        The 32-bit build also has to lock a buffer’s header to read the page’s log position.
       </li>
       <li>
         For the checksums in the write-ahead log, the GCC build uses an instruction of the processor
@@ -175,8 +177,9 @@
 {/snippet}
 
 {#snippet linesOnly()}
-  Functions, branches and what is returned. This goes for memory, hashing, locks, the write-ahead
-  log, numeric arithmetic, dates, JSON, encodings, regular expressions, the lexer and the grammar.
+  Functions, branches and what is returned. This goes, among others, for memory, lists, hashing,
+  locks, files, the write-ahead log, text, numeric arithmetic, dates, JSON, encodings, regular
+  expressions, the lexer and the grammar.
 {/snippet}
 
 {#snippet nothing()}
@@ -196,8 +199,10 @@
 {/snippet}
 
 {#snippet build()}
-  Pointers have 32 bits. ICU, LLVM, lz4 and the other optional libraries are left out. Text sorts by
-  its bytes, as in the C locale, and long values are compressed with pglz.
+  Pointers have 32 bits. Shared memory, semaphores, timers and the loading of libraries, which a
+  browser doesn’t have or does differently, come from a C file of this page. ICU, LLVM, lz4 and the
+  other optional libraries are left out. Text sorts by its bytes, as in the C locale, and long
+  values are compressed with pglz. Since version 19, a server built with lz4 uses that by default.
 {/snippet}
 
 {#snippet randomNumbers()}
@@ -227,6 +232,17 @@
       href="postgresql-license.txt"
     >
       PostgreSQL License
-    </a>. This page isn’t affiliated with the project.
+    </a>. The other software in this page and its typefaces have
+    <a
+      class="underline underline-offset-4"
+      href="third-party-licenses.txt"
+    >
+      their own licenses
+    </a>.
+  </p>
+  <p class="mt-4">
+    Postgres, PostgreSQL and the Slonik Logo are trademarks or registered trademarks of the
+    PostgreSQL Community Association of Canada, and used with their permission. This page isn’t
+    affiliated with the project.
   </p>
 </footer>

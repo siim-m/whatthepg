@@ -46,8 +46,11 @@ const targets = new Map([
 ]);
 
 /** Names a path after the plan node it becomes, as EXPLAIN would. */
-export const titleOf = ({ node, tag, join, strategy }: PathOffer): string => {
+export const titleOf = ({ node, tag, join, strategy, total }: PathOffer): string => {
   if (tag === 'T_ProjectionPath') return 'Projection';
+
+  // SYNC: create_append_plan() in Postgres' createplan.c makes a Result of an Append without children, the only one that costs nothing.
+  if (node === 'T_Append' && total === 0) return 'Result';
 
   if (node === 'T_Agg') return Plan.aggregateTitle(strategies.get(strategy ?? ''));
 

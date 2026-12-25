@@ -103,12 +103,12 @@ describe.each([
   it('opens the code behind each fork of the decimal point', async () => {
     const section = await chapter('decimal');
 
-    await shows(section, /B: 23 != 1,700 is true/u);
+    await shows(section, /B: 23 != 1700 is true/u);
 
     if (width > 1024) await press(section, /ExecInitNode/u);
     else await press(section, 'Next');
 
-    await expect.poll(() => section.getByText('B: 23 != 1,700 is true').count()).toBe(0);
+    await expect.poll(() => section.getByText('B: 23 != 1700 is true').count()).toBe(0);
     await shows(section, /B: (?:true|false)/u);
   });
 
@@ -199,7 +199,7 @@ describe.each([
     await section.getByLabel(/Query\s*B/u).fill("SELECT * FROM users WHERE id::text = '7'");
     await press(section, 'Run both');
     await press(section, 'Where they part');
-    await shows(section, /times they part/u);
+    await shows(section, /The runs part [\d,]+ times/u);
     await press(section, 'Rows');
     await shows(section, /1 row/u);
   });

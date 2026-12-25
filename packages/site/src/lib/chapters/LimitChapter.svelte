@@ -125,9 +125,10 @@
     </p>
     <p>
       If you have a slow one, see whether it gets faster when you ask for more rows. To avoid the
-      walk, write <code class="whitespace-nowrap">ORDER BY id + 0</code>. The index is on
-      <code>id</code> and can’t give the order of <code class="whitespace-nowrap">id + 0</code>, so
-      Postgres has to sort.
+      walk, write <code class="whitespace-nowrap">ORDER BY id + 0</code>. Adding 0 changes nothing,
+      but Postgres doesn’t work that out. The index is on <code>id</code>, you ask for the order of
+      <code class="whitespace-nowrap">id + 0</code>, and those don’t match, so it has to sort. For a
+      timestamp, add <code class="whitespace-nowrap">interval '0'</code> instead of <code>0</code>.
     </p>
   </Prose>
 </Chapter>

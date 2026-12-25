@@ -11,7 +11,7 @@ bun run reproduce   # everything from the source archive to the built site; need
 bun run preview     # serves packages/site/build
 ```
 
-`reproduce` runs these in order, and each can be run alone:
+`reproduce` runs the first four in order, and the tests before the build. Each can be run alone:
 
 | Command           | What it does                                                                                                                                                                                   |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -56,5 +56,9 @@ or `webkit` in those.
 
 ## Licenses
 
-PostgreSQL is distributed under the
-[PostgreSQL License](packages/site/static/postgresql-license.txt).
+The code written for this page has no license yet, so please ask before reusing it.
+
+PostgreSQL, which the build downloads and the page contains, is distributed under the
+[PostgreSQL License](packages/site/static/postgresql-license.txt). The licenses of the other
+software in the built page, and of its typefaces, are in
+[third-party-licenses.txt](packages/site/static/third-party-licenses.txt).

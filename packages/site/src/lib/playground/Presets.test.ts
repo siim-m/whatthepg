@@ -10,6 +10,7 @@ import * as Decide from '#lib/run/Decide.ts';
 import * as Look from '#lib/run/Look.ts';
 import * as Run from '#lib/run/Run.ts';
 import { overview, startAt } from './Places.ts';
+import type { Place } from './Places.ts';
 import { type Preset, presets } from './Presets.ts';
 import { tables } from './Shop.ts';
 
@@ -122,6 +123,63 @@ describe.skipIf(!existsSync(`${outputRoot}/postgres.wasm`))('the playground', ()
       expect(asides).toContain('Text');
     }
   );
+
+  const verdicts = (places: ReadonlyArray<Place>): ReadonlyArray<string> =>
+    places.flatMap(({ source, line, saw }) =>
+      saw.map((seen) => `${source.detail.name}:${line} ${seen}`)
+    );
+
+  it('says so when only one of the runs got to a condition', async () => {
+    const { places } = await see(pairOf('Four indexes or none'));
+
+    expect(verdicts(places).some((verdict) => verdict.endsWith(' never got here'))).toBe(true);
+  });
+
+  it('claims nothing about conditions that come after an error', async () => {
+    const insert = (id: number) =>
+      `INSERT INTO users VALUES (${id}, 'A', 'a@example.com', 'X', 'Y', now())`;
+
+    const { places } = await see([
+      await perform(insert(10_001), false),
+      await perform(insert(42), false),
+    ]);
+
+    const afterTheError = places.filter(
+      ({ source }) =>
+        source.detail.name === 'PortalRunMulti' || source.detail.name === '_bt_doinsert'
+    );
+
+    expect(places.some(({ saw }) => saw[1] === 'ended in an error')).toBe(true);
+    expect(afterTheError.every(({ saw }) => saw[1] === 'ended in an error')).toBe(true);
+  });
+
+  it('names the part of a condition that a verdict is about', async () => {
+    const { places } = await see([
+      await perform("SELECT count(*) FROM orders WHERE status LIKE 'lost%'", true),
+      await perform("SELECT count(*) FROM orders WHERE status LIKE '%lost'", true),
+    ]);
+
+    const inPart = places.filter(({ source, line }) =>
+      /&& rel &&/u.test(source.lines[line - 1] ?? '')
+    );
+
+    expect(inPart.flatMap(({ saw }) => saw).every((seen) => !/^(?:true|false)$/u.test(seen))).toBe(
+      true
+    );
+  });
+
+  it('knows that an expression came out differently', async () => {
+    const pick = (id: number) =>
+      `SELECT CASE WHEN id = ${id} THEN 10 ELSE 20 END FROM orders WHERE id = 42`;
+
+    const { places, asides } = await see([
+      await perform(pick(42), true),
+      await perform(pick(43), true),
+    ]);
+
+    expect(places).toEqual([]);
+    expect(asides).toContain('Expression');
+  });
 
   it('One too big: only the second reads the whole table, and neither finds an order', () => {
     const pair = pairOf('One too big');

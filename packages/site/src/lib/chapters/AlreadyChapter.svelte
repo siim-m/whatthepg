@@ -23,6 +23,10 @@
 
   const share = $derived((without?.actual ?? 0) / facts.users);
 
+  const timesSlower = $derived(
+    Math.round((withCondition?.milliseconds ?? 0) / (without?.milliseconds ?? 1) / 10) * 10
+  );
+
   const looks = $derived((withCondition?.scans ?? 0) - 1);
   const readInEachLook = $derived(((withCondition?.usersRead ?? 0) - facts.users) / looks);
 
@@ -37,9 +41,8 @@
     <p>
       This finds people in Reykjavik who share a name. Someone adds
       <code>AND a.country = 'Iceland'</code> to be on the safe side. Every user in Reykjavik is in
-      Iceland, so the answer stays the same. The query becomes
-      {Format.count(Math.round((withCondition?.milliseconds ?? 0) / (without?.milliseconds ?? 1)))}
-      times slower.
+      Iceland, so the answer stays the same. The query becomes about
+      {Format.count(timesSlower)} times slower.
     </p>
   </Prose>
   <div class="column-wide"><AlreadyFigure {facts} /></div>
@@ -97,8 +100,8 @@
     <p>
       Then {Format.count(withCondition?.actual ?? 0)} people turn up instead of one. Postgres looks
       for a namesake {Format.count(looks)} times, and reads {Format.count(readInEachLook)} users
-      each time on average. With the scan that found the people, it goes through the table
-      {Format.count(withCondition?.scans ?? 0)} times.
+      each time on average. With the scan that found the people, that makes
+      {Format.count(withCondition?.scans ?? 0)} scans of the table.
     </p>
     <p>
       Now add people to Reykjavik above. Postgres wouldn’t take notice of so few by itself, so the
@@ -108,7 +111,7 @@
     </p>
     <p>
       The proper fix is to tell Postgres that the columns belong together, with
-      <code>CREATE STATISTICS ON city, country FROM users</code>, and to run
+      <code>CREATE STATISTICS users_place ON city, country FROM users</code>, and to run
       <code>ANALYZE users</code> so that it collects them. It then expects
       {Format.count(facts.withStatistics.expected)} people, and the query takes
       {Format.duration(facts.withStatistics.milliseconds)} here in place of

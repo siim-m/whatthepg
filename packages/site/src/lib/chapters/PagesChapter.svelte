@@ -65,8 +65,8 @@
     </p>
     <p>
       From page {facts.firstSteady} on, twice the number of rows is the whole table or more, so the
-      switch never happens. Postgres sorts everything the ordinary way, and the pages fit together
-      again. None of this is a bug. <code>ORDER BY country</code> says nothing about the order
+      switch never happens. Postgres sorts everything the ordinary way, and nobody is on two of
+      those pages. None of this is a bug. <code>ORDER BY country</code> says nothing about the order
       within a country. Sort by <code>country, id</code> above, and every user appears exactly once.
     </p>
   </Prose>

@@ -83,6 +83,50 @@ const onlyOneWentOn = (
   return { line: a.startLine, lastLine: a.endLine, hits, saw: [describe(a), describe(b)] };
 };
 
+const wordsFor = { NotReached: 'never got here', Failed: 'ended in an error' } as const;
+
+const longestPart = 60;
+
+const partOf = (
+  { lines, detail }: FunctionSource,
+  { startLine, startColumn, endLine, endColumn }: Explain.Decision
+): string | undefined => {
+  const tidy = (text: string): string => text.trim().replaceAll(/\s+/gu, ' ');
+
+  const before = tidy(
+    `${lines[startLine - 2] ?? ''} ${(lines[startLine - 1] ?? '').slice(0, startColumn - 1)}`
+  );
+
+  const after = tidy(`${(lines[endLine - 1] ?? '').slice(endColumn - 1)} ${lines[endLine] ?? ''}`);
+  const isPart = /(?:&&|\|\|)[\s(!]*$/u.test(before) || /^[\s)]*(?:&&|\|\|)/u.test(after);
+
+  // WARNING: every condition inside a macro has the place where the macro is used.
+  const isInsideMacro =
+    detail.branches.filter(
+      ([line, column, lastLine, lastColumn]) =>
+        line === startLine &&
+        column === startColumn &&
+        lastLine === endLine &&
+        lastColumn === endColumn
+    ).length > 1;
+
+  if (!isPart && !isInsideMacro) return undefined;
+
+  const text = tidy(
+    startLine === endLine
+      ? (lines[startLine - 1] ?? '').slice(startColumn - 1, endColumn - 1)
+      : [
+          (lines[startLine - 1] ?? '').slice(startColumn - 1),
+          ...lines.slice(startLine, endLine - 1),
+          (lines[endLine - 1] ?? '').slice(0, endColumn - 1),
+        ].join(' ')
+  );
+
+  const name = text.length > longestPart ? `${text.slice(0, longestPart)}…` : text;
+
+  return isInsideMacro ? `part of ${name}` : name;
+};
+
 const turnAt = (
   atlas: Atlas.Atlas,
   pair: Pair,
@@ -96,18 +140,36 @@ const turnAt = (
 
   const { startLine: line, endLine: lastLine, sides } = decision;
 
+  const base = atlas.baseOfFunction[fork.functionIndex] ?? 0;
+
   const seenBy = (side: 0 | 1, frame: number): string => {
+    // WARNING: of a comparison that repeats, the log has only the first ones, and not the one that decided.
+    const repeated = new Set(
+      [...(pair[side].trace.repeats.get(frame)?.keys() ?? [])].map(
+        (site) => `comparison ${site - base}`
+      )
+    );
+
     const note = Values.notesOf(
       atlas,
       pair[side].trace,
       source,
       frame,
       fork.events[side] - 1
-    ).findLast((candidate) => candidate.line >= line && candidate.line <= lastLine);
+    ).findLast(
+      (candidate) =>
+        candidate.line >= line && candidate.line <= lastLine && !repeated.has(candidate.subject)
+    );
 
-    const outcome = String(sides[side].outcome);
+    const { outcome } = sides[side];
 
-    return note?.text.endsWith(` is ${outcome}`) === true ? note.text : outcome;
+    if (outcome === 'NotReached' || outcome === 'Failed') return wordsFor[outcome];
+
+    if (note?.text.endsWith(` is ${outcome}`) === true) return note.text;
+
+    const part = partOf(source, decision);
+
+    return part === undefined ? String(outcome) : `${part} is ${outcome}`;
   };
 
   return {

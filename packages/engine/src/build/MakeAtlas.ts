@@ -205,7 +205,7 @@ for (const [file, index] of files) {
     (one, other) => one.line - other.line
   );
 
-  lineCounts.set(file, source.split('\n').length);
+  lineCounts.set(file, source.replace(/\n$/u, '').split('\n').length);
   write(`source/${index}.txt`, Buffer.from(source, 'latin1'));
   write(
     `files/${index}.json`,

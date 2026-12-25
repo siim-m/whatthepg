@@ -1,4 +1,4 @@
-# Emscripten's own image: its clang builds both the WebAssembly and the native Postgres.
+# Emscripten's own image builds the WebAssembly Postgres, and the GCC added here the native one.
 FROM emscripten/emsdk:7.0.5@sha256:b65cf3fb6a6737d45401458342164e1e5a1f20b5917bc4dc6c445bae6a0f10c1
 RUN apt-get update \
   && apt-get install -y --no-install-recommends bison flex perl gcc libc6-dev tzdata \

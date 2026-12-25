@@ -18,3 +18,7 @@ export const usualWarmUps = 5;
 
 export const runWarm = (runner: Runner, session: Session, sql: string): Promise<Run> =>
   runner.run(session, sql, { warmUps: usualWarmUps });
+
+/** The middle one of several timings, which one slow run doesn't move. */
+export const middle = (times: ReadonlyArray<number>): number =>
+  times.toSorted((one, other) => one - other)[Math.floor(times.length / 2)] ?? 0;
