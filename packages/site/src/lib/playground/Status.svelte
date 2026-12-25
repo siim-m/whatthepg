@@ -18,7 +18,9 @@
 
   const lab = getLab();
   const { engine } = $derived(lab);
-  const link = 'text-ink font-bold underline underline-offset-4';
+
+  const link =
+    'relative text-ink font-bold underline underline-offset-4 pointer-coarse:after:absolute pointer-coarse:after:-inset-3';
 
   const failure = $derived(engine._tag === 'Failed' ? engine.reason : task.failure);
 </script>

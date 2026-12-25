@@ -75,8 +75,6 @@
       const hasAnswered = outcome !== undefined || shop.task.failure !== undefined;
 
       if (run !== undefined && !hasAnswered) show({ run, stoppedAt: undefined, statements: 1 });
-
-      lab.wake();
     } catch {
       hasFailed = true;
     }
@@ -100,6 +98,24 @@
     lab.tryAgain();
 
     if (shop.waiting !== undefined) shop.run(shop.waiting);
+  };
+
+  // WARNING: Postgres is most of what this page downloads, and many readers never ask it anything.
+  const wakeWhenReached = (controls: HTMLElement) => {
+    const reached = new AbortController();
+
+    for (const sign of ['pointerover', 'focusin']) {
+      controls.addEventListener(
+        sign,
+        () => {
+          reached.abort();
+          lab.wake();
+        },
+        { signal: reached.signal }
+      );
+    }
+
+    return () => reached.abort();
   };
 
   const start = () => {
@@ -139,7 +155,10 @@
   {@attach start}
   class="flex min-h-svh flex-col"
 >
-  <div class="column-wide pt-8 pb-4 sm:pt-11">
+  <div
+    {@attach wakeWhenReached}
+    class="column-wide pt-8 pb-4 sm:pt-11"
+  >
     <h1 class="text-[clamp(2.75rem,3.95vw,3.9rem)] leading-none font-extrabold tracking-[-0.025em]">
       Watch your query run through Postgres
     </h1>

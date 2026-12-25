@@ -19,6 +19,10 @@ export class NothingToRun extends Error {
 
 const scriptWarmUps = 2;
 
+/** Whether running it a few times first changes nothing but the caches. */
+export const canWarmUp = ({ sql, isRepeatable }: Statement): boolean =>
+  isRepeatable && !/\bpg_sleep/iu.test(sql);
+
 /** Runs a script in one session and records its last statement, warmed up if the caller allows it. */
 export const perform = async (
   lab: Lab,
@@ -36,7 +40,7 @@ export const perform = async (
     if (run.reply.error !== undefined) return { run, stoppedAt: index };
   }
 
-  const warmUps = isWarm && last.isRepeatable ? scriptWarmUps : 0;
+  const warmUps = isWarm && canWarmUp(last) ? scriptWarmUps : 0;
 
   return { run: await lab.run(session, last.sql, { warmUps }), stoppedAt: undefined };
 };

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
@@ -15,7 +17,25 @@ const leaveOutUnpackedWasm = (): Plugin => ({
   },
 });
 
+/** SYNC: Download.ts puts this behind the address of every file in these folders, whose names stay the same. */
+const dataVersion = (): string => {
+  const hash = createHash('sha256');
+
+  for (const folder of ['atlas', 'engine', 'recordings']) {
+    const root = new URL(`static/${folder}/`, import.meta.url);
+
+    if (!existsSync(root)) continue;
+
+    for (const file of readdirSync(root, { recursive: true, encoding: 'utf8' }).toSorted()) {
+      if (/\.(?:gz|json)$/u.test(file)) hash.update(file).update(readFileSync(new URL(file, root)));
+    }
+  }
+
+  return hash.digest('hex').slice(0, 12);
+};
+
 export default defineConfig({
+  define: { DATA_VERSION: JSON.stringify(dataVersion()) },
   plugins: [
     tailwindcss(),
     sveltekit({

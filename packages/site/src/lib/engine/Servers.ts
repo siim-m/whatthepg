@@ -5,7 +5,6 @@ import * as Wire from '@wyq/trace/Wire';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import type * as Stream from 'effect/Stream';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
@@ -84,8 +83,6 @@ const loadFailure = (error: { readonly cause?: unknown }): string =>
     ? 'Postgres could not be downloaded.'
     : `This browser could not start Postgres (${reasonOf(error.cause ?? error)}).`;
 
-const patiently = { times: 3, schedule: Schedule.exponential('1 second') };
-
 const make = Effect.gen(function* () {
   const status = yield* SubscriptionRef.make<Status>(
     Status.cases.Downloading.make({ received: 0, total: 0 })
@@ -95,7 +92,6 @@ const make = Effect.gen(function* () {
 
   const load = Effect.gen(function* () {
     const sizes = yield* download(new URL(files.sizes, root).href).pipe(
-      Effect.retry(patiently),
       Effect.flatMap((bytes) =>
         Effect.try({
           try: () =>
@@ -121,22 +117,7 @@ const make = Effect.gen(function* () {
       );
     };
 
-    const fetchFile = (path: string) =>
-      Effect.suspend(() => {
-        let arrived = 0;
-
-        return download(new URL(path, root).href, (count) => {
-          arrived += count;
-          onBytes(count);
-        }).pipe(
-          // WARNING: some web servers answer with a page of HTML when a file is missing.
-          Effect.filterOrFail(
-            (bytes) => bytes[0] !== '<'.charCodeAt(0),
-            () => DownloadFailed.make({ path, cause: 'The server sent a page instead of the file' })
-          ),
-          Effect.tapError(() => Effect.sync(() => onBytes(-arrived)))
-        );
-      }).pipe(Effect.retry(patiently));
+    const fetchFile = (path: string) => download(new URL(path, root).href, onBytes);
 
     const [code, shop] = yield* Effect.all([fetchFile(files.code), fetchFile(files.shop)], {
       concurrency: 'unbounded',

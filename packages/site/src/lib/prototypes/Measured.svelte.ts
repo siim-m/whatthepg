@@ -31,11 +31,3 @@ export class Measured {
     });
   };
 }
-
-/** Calls back once the page has been drawn and the browser has nothing better to do. */
-export const whenIdle = (work: () => void): (() => void) => {
-  const settle = 1200;
-  const timer = setTimeout(work, settle);
-
-  return () => clearTimeout(timer);
-};

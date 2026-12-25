@@ -36,7 +36,7 @@ export const make = (
   let layout: MapLayout | undefined;
   let runs: Parameters<MapRenderer['setRuns']>[0] = [];
   let background: ImageData | undefined;
-  let marks: ReadonlyArray<Mark> = [];
+  let marks: ReadonlyArray<Mark> | undefined;
 
   const shadeStrip = (image: ImageData, strip: Strip, scale: number): void => {
     const left = Math.round(strip.x * scale);
@@ -73,53 +73,80 @@ export const make = (
     }
   };
 
-  const prepare = (scale: number): void => {
-    if (layout === undefined) return;
-
+  const shade = (scale: number): ImageData => {
     const image = context.createImageData(canvas.width, canvas.height);
+    const [red, green, blue] = colors.paper.map((channel) => channel * fullByte);
+    const paper = Uint8ClampedArray.of(red ?? 0, green ?? 0, blue ?? 0, fullByte);
 
-    for (let at = 0; at < image.data.length; at += 4) {
-      image.data.set([...colors.paper.map((channel) => channel * fullByte), fullByte], at);
-    }
+    new Uint32Array(image.data.buffer).fill(new Uint32Array(paper.buffer)[0] ?? 0);
 
-    for (const strip of layout.strips) shadeStrip(image, strip, scale);
+    for (const strip of layout?.strips ?? []) shadeStrip(image, strip, scale);
 
-    background = image;
+    return image;
+  };
 
-    const whenOf = runs.map(
-      ({ lit, events }) =>
-        new Map([...lit.lines].map((line, at) => [line, (lit.firstEvent[at] ?? 0) / events]))
-    );
+  const findMarks = (strips: ReadonlyArray<Strip>, scale: number): ReadonlyArray<Mark> => {
+    const whenOf = runs.map(({ lit, events }) => {
+      const when = new Map<number, number>();
 
-    marks = layout.strips.flatMap((strip) =>
-      Array.from({ length: strip.lineCount }, (_, offset) => {
-        const line = strip.firstLine + offset;
-        const lineHeight = strip.height / strip.lineCount;
+      for (const [at, line] of lit.lines.entries()) {
+        when.set(line, (lit.firstEvent[at] ?? 0) / events);
+      }
 
-        return {
+      return when;
+    });
+
+    const lit = Uint32Array.from(new Set(whenOf.flatMap((when) => [...when.keys()]))).toSorted();
+
+    const firstFrom = (line: number): number => {
+      let [low, high] = [0, lit.length];
+
+      while (low < high) {
+        const middle = (low + high) >> 1;
+
+        if ((lit[middle] ?? 0) < line) low = middle + 1;
+        else high = middle;
+      }
+
+      return low;
+    };
+
+    return strips.flatMap((strip) => {
+      const lineHeight = strip.height / strip.lineCount;
+
+      return Array.from(
+        lit.subarray(firstFrom(strip.firstLine), firstFrom(strip.firstLine + strip.lineCount)),
+        (line) => ({
           x: strip.x,
-          y: strip.y + offset * lineHeight,
+          y: strip.y + (line - strip.firstLine) * lineHeight,
           width: strip.width,
           height: Math.max(lineHeight, 1 / scale),
           firstReached: [whenOf[0]?.get(line), whenOf[1]?.get(line)] as const,
-        };
-      }).filter(({ firstReached: [a, b] }) => a !== undefined || b !== undefined)
-    );
+        })
+      );
+    });
   };
 
   return {
     setLayout: (wanted) => {
+      if (wanted === layout) return;
+
       layout = wanted;
       background = undefined;
+      marks = undefined;
     },
     setRuns: (wanted) => {
       runs = wanted;
-      background = undefined;
+      marks = undefined;
     },
     draw: (scale, clock) => {
-      if (background === undefined) prepare(scale);
+      // WARNING: shading a million lines takes a slow phone a second, so it is done once for a layout and not for each query.
+      if (background?.width !== canvas.width || background.height !== canvas.height) {
+        background = shade(scale);
+        marks = undefined;
+      }
 
-      if (background === undefined) return;
+      marks ??= findMarks(layout?.strips ?? [], scale);
 
       context.setTransform(1, 0, 0, 1, 0, 0);
       context.putImageData(background, 0, 0);

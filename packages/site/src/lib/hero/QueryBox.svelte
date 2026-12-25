@@ -53,6 +53,10 @@
   onsubmit={(event) => {
     event.preventDefault();
 
+    // WARNING: iOS leaves its keyboard up when a button is pressed, over the map and the answer.
+    if (matchMedia('(pointer: coarse)').matches && document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
+
     if (canRun) onRun();
   }}
 >

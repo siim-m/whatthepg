@@ -78,7 +78,11 @@ export const run = async (
   if (isStale()) return undefined;
 
   // WARNING: warm against cold would show forks that have nothing to do with the queries.
-  const isWarm = [a, b].every((statements) => statements.at(-1)?.isRepeatable === true);
+  const isWarm = [a, b].every((statements) => {
+    const last = statements.at(-1);
+
+    return last !== undefined && Script.canWarmUp(last);
+  });
 
   let outcomes = await performBoth(lab, [a, b], isWarm, isStale);
 

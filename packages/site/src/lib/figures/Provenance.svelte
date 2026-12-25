@@ -13,9 +13,27 @@
   const { isLive, isRunning = false, failure }: Props = $props();
 
   const lab = getLab();
+
+  // WARNING: Postgres is most of what this page downloads, so it waits for the first figure that can use it.
+  const wakeWhenNear = (line: HTMLElement) => {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting !== true) return;
+
+        lab.wake();
+        observer.disconnect();
+      },
+      { rootMargin: '100% 0px' }
+    );
+
+    observer.observe(line);
+
+    return () => observer.disconnect();
+  };
 </script>
 
 <p
+  {@attach wakeWhenNear}
   class={['text-label mt-3 min-h-6', failure === undefined ? 'text-muted' : 'text-orange-deep']}
   role="status"
 >

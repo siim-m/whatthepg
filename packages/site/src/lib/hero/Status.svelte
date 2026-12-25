@@ -24,9 +24,7 @@
     lab.engine._tag === 'Downloading' ? percentOf(lab.engine.received, lab.engine.total) : 0
   );
 
-  const isEngineLoading = $derived(
-    lab.engine._tag === 'Downloading' || lab.engine._tag === 'Asleep'
-  );
+  const isEngineLoading = $derived(lab.engine._tag === 'Downloading');
 
   const isWaiting = $derived(shop.waiting !== undefined);
   const isRecording = $derived(outcome?.run.isLive === false);

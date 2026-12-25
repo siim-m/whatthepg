@@ -24,7 +24,7 @@
   import PlaygroundSection from '#lib/playground/PlaygroundSection.svelte';
   import Bars from './Bars.svelte';
   import Fold from './Fold.svelte';
-  import { Measured, whenIdle } from './Measured.svelte.ts';
+  import { Measured } from './Measured.svelte.ts';
   import OrdersField, { type Scene } from './OrdersField.svelte';
   import Origin from './Origin.svelte';
   import type { Story } from './Stories.ts';
@@ -40,8 +40,7 @@
 
   const { stories, summary, check, replay }: Props = $props();
 
-  const lab = getLab();
-  const measured = new Measured(lab);
+  const measured = new Measured(getLab());
 
   const { limit: facts } = $derived(summary);
   const [story, ...others] = $derived(stories);
@@ -58,15 +57,7 @@
 
   let scene = $state<Scene>('Shop');
 
-  onMount(() => {
-    const stopFollowing = followInnerLinks();
-    const stopWaiting = whenIdle(lab.wake);
-
-    return () => {
-      stopFollowing();
-      stopWaiting();
-    };
-  });
+  onMount(followInnerLinks);
 
   const whenRead = (wanted: Scene) => (step: HTMLElement) => {
     // WARNING: on phones the picture covers the top half, so a step counts once it is in the lower part of the screen.

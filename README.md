@@ -36,9 +36,9 @@ other two browsers, run `bunx playwright install firefox webkit` in `packages/si
 ## Publishing
 
 Copy `packages/site/build` to any web server, into any folder. The address has to end in a slash, or
-in a server that adds it. A visit downloads about 11 MB, so pick a host without a monthly traffic
-limit. The data files keep their names from build to build: after a new engine build, clear the
-host's cache.
+in a server that adds it. A visit downloads about 2 MB, and 9 MB more once the reader runs something
+or comes to a figure that can, so pick a host without a monthly traffic limit. The data files are
+asked for with a version that changes with their contents, so caches can keep them for good.
 
 ## How it fits together
 

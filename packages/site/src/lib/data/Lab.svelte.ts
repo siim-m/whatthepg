@@ -188,12 +188,20 @@ export class Lab implements Runner {
     question: (engine: Engine['Service']) => Effect.Effect<A, E>
   ): Promise<A> => {
     const { signal } = this.#stopWaiting;
+    const answered = new AbortController();
 
     const stopped = new Promise<never>((_, reject) => {
-      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      signal.addEventListener('abort', () => reject(signal.reason), {
+        once: true,
+        signal: answered.signal,
+      });
     });
 
-    return Promise.race([this.#engineRuntime.runPromise(Engine.use(question)), stopped]);
+    try {
+      return await Promise.race([this.#engineRuntime.runPromise(Engine.use(question)), stopped]);
+    } finally {
+      answered.abort();
+    }
   };
 
   #makeEngine() {

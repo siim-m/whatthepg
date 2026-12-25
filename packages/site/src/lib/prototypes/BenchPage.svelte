@@ -18,7 +18,6 @@
   import { Task } from '#lib/run/Task.svelte.ts';
   import Bars from './Bars.svelte';
   import { type Case, casesOf, difference, nameOf } from './Cases.ts';
-  import { whenIdle } from './Measured.svelte.ts';
   import { type Readings, type Story, timesAsLong } from './Stories.ts';
   import TwoFields from './TwoFields.svelte';
 
@@ -181,11 +180,7 @@
     run();
   };
 
-  onMount(() => {
-    showRecorded(picked);
-
-    return whenIdle(lab.wake);
-  });
+  onMount(() => showRecorded(picked));
 
   onDestroy(task.cancel);
 </script>

@@ -148,4 +148,19 @@
     background: var(--color-blue);
     box-shadow: 0 0 0 2px var(--color-blue);
   }
+
+  @media (pointer: coarse) {
+    input {
+      top: -1.1875rem;
+      height: 2.75rem;
+    }
+
+    input::-webkit-slider-runnable-track {
+      height: 2.75rem;
+    }
+
+    input::-webkit-slider-thumb {
+      margin-top: 0.6875rem;
+    }
+  }
 </style>

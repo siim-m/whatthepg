@@ -18,16 +18,28 @@
   const { shapes, layout, lit, clock, description }: Props = $props();
 
   const maxLosses = 2;
+  const longAgo = 10_000;
 
   let losses = 0;
+  let lostAt = Number.NEGATIVE_INFINITY;
   let surface = $state.raw<{ readonly hasGl: boolean }>({ hasGl: true });
 
-  // WARNING: a canvas that has had a WebGL context can't get another kind, so every new start takes a new canvas.
+  // WARNING: phones take the graphics away from pages in the background, which says nothing about whether they work.
   const startOver = (): void => {
-    losses += 1;
+    if (document.hidden) {
+      document.addEventListener('visibilitychange', () => (surface = { hasGl: true }), {
+        once: true,
+      });
+
+      return;
+    }
+
+    losses = performance.now() - lostAt < longAgo ? losses + 1 : 1;
+    lostAt = performance.now();
     surface = { hasGl: losses < maxLosses };
   };
 
+  // WARNING: a canvas that has had a WebGL context can't get another kind, so every new start takes a new canvas.
   const goWithoutGl = (): void => {
     surface = { hasGl: false };
   };

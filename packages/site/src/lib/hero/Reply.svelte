@@ -2,6 +2,7 @@
 <script lang="ts">
   import type { Notice, ResultSet } from '@wyq/trace/Wire';
   import * as Format from '#lib/figures/Format.ts';
+  import { adviceFor } from '#lib/run/Advice.ts';
   import type { Outcome } from './Shop.svelte.ts';
 
   interface Props {
@@ -16,7 +17,6 @@
   const shownNotices = 2;
   const shownLetters = 60;
   const longError = 240;
-  const pagesPatience = 19_000;
 
   const reply = $derived(outcome.run.reply);
   const result = $derived(reply.results.at(-1));
@@ -42,17 +42,7 @@
       message
     );
 
-  const advice = $derived.by(() => {
-    if (reply.error === undefined) return undefined;
-
-    if (/^\s*\\/u.test(outcome.run.sql))
-      return 'Commands with a backslash belong to psql, which isn’t here. The tables are users and orders.';
-
-    // SYNC: this is the code for a query that ran into `statement_timeout`, which Postgres.ts sets to 20 seconds.
-    return reply.error.code === '57014' && outcome.run.milliseconds > pagesPatience
-      ? 'This page stops a statement after about 20 seconds. SET statement_timeout = 0 lifts that.'
-      : undefined;
-  });
+  const advice = $derived(adviceFor(outcome.run));
 
   const whyUnrecorded = $derived.by(() => {
     if (outcome.stoppedAt !== undefined)

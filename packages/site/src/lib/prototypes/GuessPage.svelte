@@ -1,12 +1,12 @@
 <!-- @component One question at a time: guess, see what happens, and go as deep as you like. -->
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { tick } from 'svelte';
   import type * as LimitCliff from '#lib/chapters/LimitCliff.ts';
   import Button from '#lib/controls/Button.svelte';
   import { getLab } from '#lib/data/Lab.svelte.ts';
   import Sql from '#lib/figures/Sql.svelte';
   import Bars from './Bars.svelte';
-  import { Measured, whenIdle } from './Measured.svelte.ts';
+  import { Measured } from './Measured.svelte.ts';
   import Origin from './Origin.svelte';
   import type { Story } from './Stories.ts';
   import StoryLine from './StoryLine.svelte';
@@ -32,8 +32,6 @@
   const guess = $derived(guesses.get(story.id));
   const isDone = $derived(at >= stories.length);
   const rightOnes = $derived(stories.filter(({ id, right }) => guesses.get(id) === right).length);
-
-  onMount(() => whenIdle(lab.wake));
 
   const pick = async (choice: 0 | 1): Promise<void> => {
     guesses = new Map([...guesses, [story.id, choice]]);

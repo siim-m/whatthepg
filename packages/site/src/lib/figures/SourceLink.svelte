@@ -21,7 +21,7 @@
   </span>
 {:else}
   <a
-    class="text-muted decoration-rule hover:text-ink hover:decoration-ink flex w-fit max-w-full font-mono text-[0.8125rem] underline underline-offset-4"
+    class="text-muted decoration-rule hover:text-ink hover:decoration-ink relative flex w-fit max-w-full font-mono text-[0.8125rem] underline underline-offset-4 pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-3"
     href="{release}/{source.path}#L{line}"
     target="_blank"
     rel="noreferrer"

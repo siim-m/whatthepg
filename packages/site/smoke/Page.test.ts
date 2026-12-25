@@ -28,6 +28,7 @@ describe.each([
   let browser: Browser;
   let page: Page;
   const complaints: Array<string> = [];
+  const requested: Array<string> = [];
 
   beforeAll(async () => {
     if (!isBrowser(chosen)) throw new Error(`No browser called ${chosen}`);
@@ -39,6 +40,7 @@ describe.each([
     browser = await browsers[chosen]();
     page = await browser.newPage({ viewport: { width, height } });
     page.on('pageerror', (error) => complaints.push(error.message));
+    page.on('request', (request) => requested.push(request.url()));
     await page.goto(server.resolvedUrls?.local[0] ?? '');
     await page
       .getByText(/^1 row: 42/u)
@@ -88,6 +90,29 @@ describe.each([
       .waitFor(patience);
 
   const measuredHere = /Measured just now, by the Postgres in this tab/u;
+
+  it('leaves Postgres out of a visit that never asks it anything', async () => {
+    const hasAskedForPostgres = (): boolean =>
+      requested.some((address) => address.includes('postgres.wasm'));
+
+    expect(hasAskedForPostgres()).toBe(false);
+    await page.getByLabel('SQL to run').first().focus();
+    await expect.poll(hasAskedForPostgres, patience).toBe(true);
+  });
+
+  it('says how to get out of a transaction that failed', async () => {
+    const header = page.locator('header').first();
+
+    for (const [sql, answer] of [
+      ['BEGIN; SELECT 1/0', /division by zero/u],
+      ['SELECT 1', /Run ROLLBACK to end the transaction/u],
+      ['ROLLBACK', /ROLLBACK/u],
+    ] as const) {
+      await header.getByLabel('SQL to run').fill(sql);
+      await press(header, 'Run');
+      await shows(header, answer);
+    }
+  });
 
   it('runs a query in the hero', async () => {
     const header = page.locator('header').first();

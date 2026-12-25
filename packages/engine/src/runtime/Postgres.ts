@@ -206,7 +206,7 @@ export const boot = async (
     new Uint32Array(bytes(address, count * 4).buffer);
 
   return {
-    memory: () => module.HEAPU8.byteLength + fileBytes(module.FS.lookupPath('/pg').node),
+    memory: () => module.HEAPU8.byteLength + fileBytes(module.FS.lookupPath('/').node),
     split: (script) => {
       const address = module.stringToNewUTF8(script);
 

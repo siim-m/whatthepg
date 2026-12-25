@@ -1,6 +1,7 @@
 <!-- @component What a statement gave back: its notices, and its rows or the error and where in Postgres it was raised. -->
 <script lang="ts">
   import * as Format from '#lib/figures/Format.ts';
+  import { adviceFor } from '#lib/run/Advice.ts';
   import type { Run } from '#lib/run/Run.ts';
   import { cellOf } from './Cell.ts';
   import Problem from './Problem.svelte';
@@ -29,6 +30,7 @@
   const maxNotices = $derived(isWhole ? Number.POSITIVE_INFINITY : 20);
   const reply = $derived(run.reply);
   const result = $derived(reply.results.at(-1));
+  const advice = $derived(adviceFor(run));
 
   const countOf = (shown: number, all: number, one: string, many: string): string =>
     all > shown
@@ -80,6 +82,7 @@
     notice={reply.error}
     sql={run.sql}
   />
+  {#if advice !== undefined}<p class="text-label mt-2">{advice}</p>{/if}
   <p class="text-label text-muted mt-2 wrap-anywhere">
     Raised in {reply.error.routine}(), {reply.error.file}
   </p>

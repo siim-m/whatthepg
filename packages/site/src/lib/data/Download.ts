@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect';
+import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 
 export class DownloadFailed extends Schema.TaggedError<
@@ -49,10 +50,32 @@ const unpack = async (bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayB
       )
     : bytes;
 
-/** Fetches a gzipped file that the site was built with, and unpacks it. */
+const patiently = { times: 3, schedule: Schedule.exponential('1 second') };
+
+// SYNC: packages/site/vite.config.ts makes this from what is in the files, so that a cache never mixes two builds.
+declare const DATA_VERSION: string;
+
+/** Fetches a gzipped file that the site was built with, and unpacks it. Bytes that came in vain are taken back. */
 export const download = Effect.fn('download')((path: string, onBytes: OnBytes = () => undefined) =>
-  Effect.tryPromise({
-    try: async (signal) => unpack(await readAll(await fetch(path, { signal }), onBytes)),
-    catch: (cause) => DownloadFailed.make({ path, cause }),
-  })
+  Effect.suspend(() => {
+    let arrived = 0;
+
+    const count: OnBytes = (bytes) => {
+      arrived += bytes;
+      onBytes(bytes);
+    };
+
+    return Effect.tryPromise({
+      try: async (signal) =>
+        unpack(await readAll(await fetch(`${path}?v=${DATA_VERSION}`, { signal }), count)),
+      catch: (cause) => DownloadFailed.make({ path, cause }),
+    }).pipe(
+      // WARNING: some web servers answer with a page of HTML when a file is missing.
+      Effect.filterOrFail(
+        (bytes) => bytes[0] !== '<'.charCodeAt(0),
+        () => DownloadFailed.make({ path, cause: 'The server sent a page instead of the file' })
+      ),
+      Effect.tapError(() => Effect.sync(() => onBytes(-arrived)))
+    );
+  }).pipe(Effect.retry(patiently))
 );
