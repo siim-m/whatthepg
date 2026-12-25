@@ -91,5 +91,6 @@
     ['orange', 'Older versions of them'],
     ['muted', 'Other users'],
     ['quiet', 'Free'],
+    ['ink', 'The page’s header, and where each row starts'],
   ]}
 />

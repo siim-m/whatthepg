@@ -64,7 +64,7 @@
   </Prose>
   <Recorded
     name="lookup"
-    height={{ phone: 59, tablet: 46, desktop: 61 }}
+    height={{ phone: 60, tablet: 47, desktop: 61 }}
   >
     {#snippet children(pair, atlas)}
       <div class="column-wide">
@@ -72,6 +72,7 @@
           {atlas}
           {pair}
           opensAt={{ functionName: 'make_fn_arguments', line: 2023 }}
+          labels={['42', '42.0']}
         />
       </div>
     {/snippet}

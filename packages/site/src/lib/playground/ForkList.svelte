@@ -15,9 +15,11 @@
     readonly pair: Decide.Pair;
     /** Where to start, if the runs part there; otherwise at the fork that says most. */
     readonly opensAt?: { readonly functionName: string; readonly line: number } | undefined;
+    /** What to call each run in front of what it saw. */
+    readonly labels?: readonly [a: string, b: string];
   }
 
-  const { atlas, pair, opensAt }: Props = $props();
+  const { atlas, pair, opensAt, labels = ['A', 'B'] }: Props = $props();
 
   const lab = getLab();
   const comparison = $derived(Decide.compare(atlas, pair));
@@ -40,11 +42,12 @@
     place === undefined
       ? []
       : (['A', 'B'] as const).flatMap((side, run) => {
-          const text = place.saw[run === 0 ? 0 : 1];
+          const at = run === 0 ? 0 : 1;
+          const text = place.saw[at];
 
           return text === undefined
             ? []
-            : [{ line: place.lastLine, side, text: `${side}: ${text}` }];
+            : [{ line: place.lastLine, side, text: `${labels[at]}: ${text}` }];
         })
   );
 
@@ -138,6 +141,9 @@
     </ol>
     <figure class="rounded-control border-rule min-w-0 self-start overflow-hidden border">
       <figcaption class="border-rule bg-ground border-b px-4 pt-2 pb-1.5">
+        <p class="truncate font-mono text-[0.8125rem] font-bold lg:hidden">
+          {Atlas.nameOf(atlas, place.fork.functionIndex)}()
+        </p>
         <SourceLink
           source={place.source}
           line={place.line}

@@ -33,7 +33,7 @@
 </script>
 
 <div
-  class="mt-2 min-h-[calc(var(--text-label)*var(--text-label--line-height))]"
+  class="mt-2 min-h-[calc(var(--text-label)*var(--text-label--line-height))] pointer-coarse:min-h-11"
   role="status"
 >
   {#if map === 'Failed'}

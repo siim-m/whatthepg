@@ -76,8 +76,8 @@
         ></div>
       </div>
       <p class="tabular text-label text-muted mt-2 max-w-[46rem]">
-        The bar is all {Format.count(facts.orders)} orders by id, oldest on the left. The black line
-        at the far right marks the {Format.count(facts.matches)} you want, from order
+        The bar is all {Format.count(facts.orders)} orders by id, oldest on the left. The black mark
+        in the bottom right corner is the {Format.count(facts.matches)} you want, from order
         {Format.count(facts.firstMatch)} on.
       </p>
     {/if}

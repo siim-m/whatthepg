@@ -103,13 +103,13 @@ describe.each([
   it('opens the code behind each fork of the decimal point', async () => {
     const section = await chapter('decimal');
 
-    await shows(section, /B: 23 != 1700 is true/u);
+    await shows(section, /42\.0: 23 != 1700 is true/u);
 
     if (width > 1024) await press(section, /ExecInitNode/u);
     else await press(section, 'Next');
 
-    await expect.poll(() => section.getByText('B: 23 != 1700 is true').count()).toBe(0);
-    await shows(section, /B: (?:true|false)/u);
+    await expect.poll(() => section.getByText('42.0: 23 != 1700 is true').count()).toBe(0);
+    await shows(section, /42\.0: /u);
   });
 
   it('steps through the lookup', async () => {

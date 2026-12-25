@@ -1,6 +1,6 @@
 <!-- @component What the colours of a figure stand for. -->
 <script lang="ts">
-  type Ink = 'blue' | 'orange' | 'muted' | 'quiet';
+  type Ink = 'blue' | 'orange' | 'muted' | 'quiet' | 'ink';
 
   interface Props {
     readonly entries: ReadonlyArray<readonly [ink: Ink, meaning: string]>;
