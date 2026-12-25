@@ -6,6 +6,8 @@ export interface Postgres {
   readonly run: (sql: string, options?: RunOptions) => Result;
   /** Takes a script apart as Postgres' own parser does. */
   readonly split: (script: string) => ReadonlyArray<Statement>;
+  /** How many bytes it holds on to, in its heap, which never gets smaller again, and in its files. */
+  readonly memory: () => number;
 }
 
 export interface Statement {
@@ -38,6 +40,8 @@ interface Attributes {
 
 interface FileNode {
   readonly id: number;
+  /** SYNC: MEMFS keeps a file's bytes here, a directory's entries, and nothing for a link. */
+  readonly contents?: Uint8Array | Readonly<Record<string, FileNode>>;
 }
 
 interface NodeOperations {
@@ -51,7 +55,9 @@ export interface Module {
     readonly writeFile: (path: string, data: Uint8Array | string) => void;
     readonly chmod: (path: string, mode: number) => void;
     readonly unlink: (path: string) => void;
-    readonly lookupPath: (path: string) => { readonly node: { node_ops: NodeOperations } };
+    readonly lookupPath: (path: string) => {
+      readonly node: FileNode & { node_ops: NodeOperations };
+    };
   };
   readonly ENV: Record<string, string>;
   readonly HEAPU8: Uint8Array;
@@ -145,6 +151,12 @@ const makePostgresOwnFiles = (module: Module): void => {
   module.FS.unlink('/pg/owner');
 };
 
+// WARNING: files are not in the heap. The log of every write is among them, and one lone server never clears it out.
+const fileBytes = ({ contents = {} }: FileNode): number =>
+  contents instanceof Uint8Array
+    ? contents.byteLength
+    : Object.values(contents).reduce((total, file) => total + fileBytes(file), 0);
+
 const start = (module: Module, files: Iterable<File>): void => {
   makePostgresOwnFiles(module);
 
@@ -194,6 +206,7 @@ export const boot = async (
     new Uint32Array(bytes(address, count * 4).buffer);
 
   return {
+    memory: () => module.HEAPU8.byteLength + fileBytes(module.FS.lookupPath('/pg').node),
     split: (script) => {
       const address = module.stringToNewUTF8(script);
 

@@ -100,6 +100,23 @@ describe.each([
     await shows(header, /syntax error/u);
   });
 
+  it('starts over after a query that needs too much memory, and keeps the reader’s tables', async () => {
+    const header = page.locator('header').first();
+
+    const ask = async (sql: string, answer: RegExp): Promise<void> => {
+      await header.getByLabel('SQL to run').fill(sql);
+      await press(header, 'Run');
+      await shows(header, answer);
+    };
+
+    await ask('CREATE TABLE kept AS SELECT 7 AS lucky', /SELECT 1$/u);
+    await ask(
+      "SELECT length(string_agg(repeat('x', 1000), '')) FROM generate_series(1, 400000)",
+      /out of memory/u
+    );
+    await ask('SELECT lucky FROM kept', /1 row: 7$/u);
+  });
+
   it('opens the code behind each fork of the decimal point', async () => {
     const section = await chapter('decimal');
 

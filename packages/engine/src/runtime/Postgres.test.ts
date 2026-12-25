@@ -54,6 +54,25 @@ describe.skipIf(!existsSync(`${outputRoot}/postgres.wasm`))('the built server', 
     }
   );
 
+  it('runs out of memory before a phone would, and goes on', async () => {
+    const used = await NodeServer.boot();
+    const answerTo = (sql: string) => Wire.read(used.run(sql).reply);
+    const atStart = used.memory();
+
+    answerTo('CREATE TABLE filled AS SELECT * FROM orders, generate_series(1, 3)');
+
+    const withFiles = used.memory();
+
+    expect(withFiles).toBeGreaterThan(atStart);
+    expect(
+      answerTo("SELECT string_agg(repeat('x', 1000), '') FROM generate_series(1, 400000)").error
+        ?.message
+    ).toContain('out of memory');
+    expect(used.memory()).toBeGreaterThan(withFiles);
+    expect(used.memory()).toBeLessThan(1024 ** 3);
+    expect(answerTo('SELECT 1').error).toBeUndefined();
+  });
+
   it('takes scripts apart as Postgres does', () => {
     const script = `SELECT E'it\\'s; fine' /* a /* b; */ c; */;
       DO $f1$ BEGIN PERFORM 1; END $f1$;

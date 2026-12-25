@@ -64,8 +64,12 @@ const browserFunctions = [
 
 const browserMethods = ['FS', 'ENV', 'callMain', 'stringToNewUTF8', 'HEAPU8'];
 
+/** Lets a query fail with Postgres' own "out of memory" before it takes a phone's tab down. */
+const browserMaxMemory = 768 * 1024 * 1024;
+
 export const browserLinkFlags = [
   ...linkFlags,
+  `-sMAXIMUM_MEMORY=${browserMaxMemory}`,
   ...serverLinkFlags,
   '-sMODULARIZE=1',
   '-sEXPORT_ES6=1',

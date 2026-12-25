@@ -97,7 +97,7 @@ export class Lab implements Runner {
 
     const raw = await this.#ask((engine) =>
       engine.Run({
-        session: { ...session, setup: [...session.setup, ...earlier] },
+        session: this.#withChanges(session),
         sql,
         isRecorded,
         warmUps,
@@ -125,7 +125,7 @@ export class Lab implements Runner {
 
   /** Takes a script apart as Postgres' own parser does. */
   readonly split = (session: Session, script: string): Promise<ReadonlyArray<Statement>> =>
-    this.#ask((engine) => engine.Split({ session, script }));
+    this.#ask((engine) => engine.Split({ session: this.#withChanges(session), script }));
 
   /** Ends a figure's server, so that its next query starts from the shop as it was. */
   readonly reset = (session: Session): Promise<void> => {
@@ -177,6 +177,12 @@ export class Lab implements Runner {
 
     return Schema.decodeSync(Schema.fromJsonString(schema))(new TextDecoder().decode(bytes));
   };
+
+  // WARNING: any question can be the first one to a server that starts over, so each has to bring what was changed before.
+  readonly #withChanges = (session: Session): Session => ({
+    ...session,
+    setup: [...session.setup, ...(this.#statementsToRepeat.get(session.name) ?? [])],
+  });
 
   readonly #ask = async <A, E>(
     question: (engine: Engine['Service']) => Effect.Effect<A, E>

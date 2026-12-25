@@ -25,6 +25,11 @@ const Sizes = Schema.Struct({ code: Schema.Int, shop: Schema.Int });
 // WARNING: each server takes some 130 MB, so the one that has waited longest makes room for the next.
 const maxServers = 3;
 
+// WARNING: phones end a tab that takes more than about a gigabyte, and a server never gives back what a query took.
+const maxMemory = 512 * 1024 * 1024;
+
+const worthStartingOver = 1.25;
+
 const reportEvery = 200_000;
 
 // SYNC: these are a query that ran into `statement_timeout`, and one that c/driver.c stops for sending too much.
@@ -53,6 +58,11 @@ export class Servers extends Context.Service<
 
 const copyBytes = (words: Uint32Array): Uint8Array<ArrayBuffer> =>
   new Uint8Array(new Uint8Array(words.buffer, words.byteOffset, words.byteLength));
+
+interface Running {
+  readonly postgres: Postgres.Postgres;
+  readonly memoryAtStart: number;
+}
 
 const reasonOf = (cause: unknown): string =>
   (cause instanceof Error ? cause.message : String(cause)).replace(/\.$/u, '');
@@ -152,7 +162,7 @@ const make = Effect.gen(function* () {
   );
 
   const loaded = yield* Effect.cached(load);
-  const servers = new Map<string, Postgres.Postgres>();
+  const servers = new Map<string, Running>();
   const refusing = new Set<string>();
 
   // WARNING: a server that an error of the browser's came out of is in no state to go on.
@@ -173,7 +183,7 @@ const make = Effect.gen(function* () {
       servers.delete(name);
       servers.set(name, running);
 
-      return running;
+      return running.postgres;
     }
 
     const { module, shopFiles } = yield* loaded;
@@ -197,14 +207,40 @@ const make = Effect.gen(function* () {
       catch: (cause) => crashed(cause),
     });
 
-    servers.set(name, postgres);
     refusing.delete(name);
     yield* attempt(name, () => {
       for (const sql of setup) postgres.run(sql);
     });
+    servers.set(name, { postgres, memoryAtStart: postgres.memory() });
 
     return postgres;
   });
+
+  // WARNING: the page repeats what a session has changed when its server starts over, but not that a transaction failed.
+  const makeRoom = (justRan: string): void => {
+    const used = servers.get(justRan);
+
+    if (used === undefined) return;
+
+    const memory = used.postgres.memory();
+
+    // WARNING: a session whose own tables take this much would only grow back to it, each time after repeating everything.
+    const hasGrown = memory > used.memoryAtStart * worthStartingOver;
+
+    if (memory > maxMemory && hasGrown && !refusing.has(justRan)) servers.delete(justRan);
+
+    const held = [...servers].map(([name, { postgres }]) => ({ name, memory: postgres.memory() }));
+    let total = held.reduce((sum, server) => sum + server.memory, 0);
+
+    for (const waiting of held
+      .filter(({ name }) => name !== justRan)
+      .toSorted((one, other) => other.memory - one.memory)) {
+      if (total <= maxMemory) return;
+
+      servers.delete(waiting.name);
+      total -= waiting.memory;
+    }
+  };
 
   const record = Effect.fnUntraced(function* (
     session: Session,
@@ -260,6 +296,8 @@ const make = Effect.gen(function* () {
         isRecorded,
         warmUps
       );
+
+      makeRoom(session.name);
 
       return {
         milliseconds,
