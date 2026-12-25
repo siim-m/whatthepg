@@ -41,12 +41,10 @@
       For coverage reports, clang marks every stretch of code that runs as a unit. Between two steps
       of the compiler, a script finds those marks and adds a call to the recorder at each. It adds
       more where a function returns, where a number is assigned and where two numbers are compared.
-      If an error ends a call, the lines after it count as run too, up to the next branch, and the
-      code that catches the error may not count. That makes {Format.count(sites)} places that report
-      as they run. The map is made of the files they are in: the C files of the
-      <code>postgres</code> program, with generated ones such as the parser, headers that have code
-      in them, and PL/pgSQL. Headers that only declare things and files that only hold data are left
-      out. How much is recorded depends on the code:
+      That makes {Format.count(sites)} places that report as they run. The map is made of the files
+      they are in: the C files of the <code>postgres</code> program, with generated ones such as the
+      parser, headers that have code in them, and PL/pgSQL. Headers that only declare things and
+      files that only hold data are left out. How much is recorded depends on the code:
     </p>
     <dl class="my-5">
       {@render row('Most of the server', everything)}
@@ -57,7 +55,9 @@
       The log leaves out repeats: a line or a call that one run of a function has come to 24 times,
       and calls of a function that has been logged 2,000 times. Close to 16&nbsp;MB it stops taking
       in anything but code that hasn’t run before. All of it still gets counted. Code that runs for
-      the first time is in the log as long as there is room for it.
+      the first time is in the log as long as there is room for it. If an error ends a call, the
+      lines after it still count as run, up to the next branch, and the code that catches the error
+      may not.
     </p>
 
     <h3>Where the numbers come from</h3>

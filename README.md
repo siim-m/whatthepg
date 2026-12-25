@@ -33,6 +33,13 @@ and tests. `bun run smoke` uses every figure of the built page in Chrome, or wit
 or `webkit` in those. `smoke` and `share` use the Chrome that is installed on your machine. For the
 other two browsers, run `bunx playwright install firefox webkit` in `packages/site` first.
 
+## Publishing
+
+Copy `packages/site/build` to any web server, into any folder. The address has to end in a slash, or
+in a server that adds it. A visit downloads about 11 MB, so pick a host without a monthly traffic
+limit. The data files keep their names from build to build: after a new engine build, clear the
+host's cache.
+
 ## How it fits together
 
 - `packages/engine` builds and runs Postgres. `src/instrument` rewrites clang's intermediate code so

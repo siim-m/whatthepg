@@ -61,10 +61,9 @@
       <code>geqo</code> is short for genetic query optimization. Postgres puts the tables into 250
       random orders and prices a complete plan for each. It picks two as parents, the cheaper the
       likelier, and splices them into a child. A child that is at least as good as the worst plan in
-      the pool takes its place. After 250 generations the best one is your plan. Every plan is
-      priced from scratch, so the same joins come up again and again,
-      {Format.count(after?.pairs ?? 0)} in all. Postgres has done this since the 1990s, and it is on
-      by default.
+      the pool takes its place. After 250 generations the best one is your plan. Postgres has done
+      this since the 1990s, and it is on by default. Every plan is priced from scratch, so the same
+      joins come up again and again, {Format.count(after?.pairs ?? 0)} in all.
     </p>
     <p>
       The random numbers start from a fixed seed, so planning the same query again gives the same

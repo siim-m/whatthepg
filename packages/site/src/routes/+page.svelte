@@ -61,27 +61,27 @@
     property="og:type"
     content="article"
   />
-  <meta
-    property="og:image"
-    content="{data.address ?? ''}share.jpg"
-  />
-  <meta
-    property="og:image:type"
-    content="image/jpeg"
-  />
-  <meta
-    property="og:image:width"
-    content="1200"
-  />
-  <meta
-    property="og:image:height"
-    content="630"
-  />
-  <meta
-    property="og:image:alt"
-    content="The source code of PostgreSQL as columns of gray marks, with the lines one query ran in blue"
-  />
   {#if data.address !== undefined}
+    <meta
+      property="og:image"
+      content="{data.address}share.jpg"
+    />
+    <meta
+      property="og:image:type"
+      content="image/jpeg"
+    />
+    <meta
+      property="og:image:width"
+      content="1200"
+    />
+    <meta
+      property="og:image:height"
+      content="630"
+    />
+    <meta
+      property="og:image:alt"
+      content="The source code of PostgreSQL as columns of gray marks, with the lines one query ran in blue"
+    />
     <meta
       property="og:url"
       content={data.address}
@@ -94,6 +94,12 @@
   <meta
     name="twitter:card"
     content="summary_large_image"
+  />
+  <link
+    rel="icon"
+    href="favicon.png"
+    type="image/png"
+    sizes="96x96"
   />
   <link
     rel="icon"

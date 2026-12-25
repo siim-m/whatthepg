@@ -62,10 +62,10 @@
       compressor.
     </p>
     <p>
-      Real text isn’t all x’s. How far it shrinks depends on how much it repeats itself, so take the
-      worst case, random letters. The compressor finds too little to save in those and gives up.
-      Then Postgres cuts the text into pieces, moves them to a side table, the TOAST table, and
-      leaves a pointer in the row. In total that takes more room, but the table itself drops to
+      Real text isn’t all x’s. How far it shrinks depends on how much it repeats itself, so take a
+      hard case, random letters. The compressor finds too little to save in those and gives up. Then
+      Postgres cuts the text into pieces, moves them to a side table, the TOAST table, and leaves a
+      pointer in the row. In total that takes more room, but the table itself drops to
       {Format.count(facts.randomAfter.pages)} pages.
     </p>
     <p>

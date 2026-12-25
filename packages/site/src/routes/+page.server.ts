@@ -22,9 +22,13 @@ const mapFiles = ['index.json.gz', 'shapes.bin.gz', 'lines.bin.gz'];
 const publicAddress = (): string | undefined => {
   const given = process.env['SITE_URL'];
 
-  return given === undefined || given === ''
-    ? undefined
-    : Schema.decodeSync(Schema.URLFromString)(given.replace(/\/?$/u, '/')).href;
+  if (given === undefined || given === '') {
+    console.warn('SITE_URL is not set, so links to this build will have no preview picture.');
+
+    return undefined;
+  }
+
+  return Schema.decodeSync(Schema.URLFromString)(given.replace(/\/?$/u, '/')).href;
 };
 
 export const load = () => ({
