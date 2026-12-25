@@ -86,6 +86,8 @@ describe.skipIf(!existsSync(`${outputRoot}/postgres.wasm`))('the built server', 
     ["SELECT nextval('s')", false],
     ['WITH gone AS (DELETE FROM users RETURNING *) SELECT * FROM gone', false],
     ['BEGIN', false],
+    ['SELECT pg_advisory_unlock(1)', false],
+    ["SELECT pg_create_physical_replication_slot('x')", false],
   ])('knows whether %s can run twice', (sql, isRepeatable) => {
     expect(server.split(sql)).toEqual([{ sql, isRepeatable }]);
   });

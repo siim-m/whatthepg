@@ -181,7 +181,8 @@
 {#snippet linesOnly()}
   Functions, branches and what is returned. This goes, among others, for memory, lists, hashing,
   locks, files, the write-ahead log, text, numeric arithmetic, dates, JSON, encodings, regular
-  expressions, the lexer and the grammar.
+  expressions, the lexer and the grammar, and for every file whose name ends in <code>scan.c</code>,
+  such as <code>nodeSeqscan.c</code>.
 {/snippet}
 
 {#snippet nothing()}

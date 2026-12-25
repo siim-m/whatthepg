@@ -90,6 +90,26 @@ export const ownEvents = function* (
   }
 };
 
+/** Whether what a call did at `event` is the last it did there before `until`, for all that the log shows. */
+export const isLatest = (
+  trace: Trace.Trace,
+  frame: number,
+  event: number,
+  until: number
+): boolean => {
+  const siteAt = (at: number): number => trace.words[trace.offsets[at] ?? 0] ?? 0;
+  const site = siteAt(event);
+
+  // WARNING: the log leaves repeats out from some point on, which is past `until` only if it shows one after that.
+  if (trace.repeats.get(frame)?.has(site) !== true) return true;
+
+  for (let at = until; at <= (trace.frames.end[frame] ?? 0); at += 1) {
+    if (trace.frameOf[at] === frame && siteAt(at) === site) return true;
+  }
+
+  return false;
+};
+
 /** How often a single call ran each region: in all, or only up to an event. */
 export const frameHits = (
   atlas: Atlas.Atlas,
@@ -184,28 +204,6 @@ const followsError = (atlas: Atlas.Atlas, trace: Trace.Trace, event: number): bo
   return siteAt(at) === Trace.unwound;
 };
 
-const placeBefore = (
-  atlas: Atlas.Atlas,
-  trace: Trace.Trace,
-  frame: number,
-  until: number,
-  detail: Atlas.FunctionDetail
-): { readonly line: number; readonly column: number } => {
-  let place = { line: 0, column: 0 };
-
-  for (const { event, site } of ownEvents(atlas, trace, frame)) {
-    if (event >= until) break;
-
-    const region = detail.regions.find(
-      ([kind, , , , , count]) => kind === 'Code' && isOnly(count, site)
-    );
-
-    if (region !== undefined) place = { line: region[1], column: region[2] };
-  }
-
-  return place;
-};
-
 /** Finds the condition in the source that sent two runs different ways, from where each went next. */
 export const explain = (
   atlas: Atlas.Atlas,
@@ -214,10 +212,6 @@ export const explain = (
   detail: Atlas.FunctionDetail
 ): Decision | undefined => {
   const base = atlas.baseOfFunction[fork.functionIndex] ?? 0;
-
-  const [left, right] = fork.next.map((token) =>
-    token === undefined || token < 0 ? undefined : token - base
-  );
 
   const calls = ([0, 1] as const).map((side) => {
     const frame = fork.frames[side];
@@ -251,38 +245,80 @@ export const explain = (
     return (others ? counted.whenFalse : counted.whenTrue) > 0 ? !others : undefined;
   };
 
-  const judged = detail.branches.flatMap((branch, index) => {
-    const [one, other] = [outcomeIfNextIs(branch, left), outcomeIfNextIs(branch, right)];
+  const fitting = ([left, right]: ReadonlyArray<number | undefined>) =>
+    detail.branches.flatMap((branch, index) => {
+      const [one, other] = [outcomeIfNextIs(branch, left), outcomeIfNextIs(branch, right)];
 
-    const [first, second] = [
-      one ?? outcomeBeside(0, index, other),
-      other ?? outcomeBeside(1, index, one),
-    ];
+      const [first, second] = [
+        one ?? outcomeBeside(0, index, other),
+        other ?? outcomeBeside(1, index, one),
+      ];
 
-    return first === undefined || second === undefined || first === second
-      ? []
-      : [{ branch, outcomes: [first, second] as const }];
-  });
+      return first === undefined || second === undefined || first === second
+        ? []
+        : [{ branch, outcomes: [first, second] as const }];
+    });
 
-  const [frame] = fork.frames;
+  type Candidate = ReturnType<typeof fitting>[number];
 
-  const since =
-    frame === undefined || judged.length < 2
-      ? { line: 0, column: 0 }
-      : placeBefore(atlas, runs[0], frame, fork.events[0], detail);
+  const siteAt = (side: 0 | 1, event: number): number =>
+    runs[side].words[runs[side].offsets[event] ?? 0] ?? 0;
 
-  // WARNING: in a loop, the next round's conditions fit too, and they come earlier in the source.
-  const isAhead = ({ branch: [line, column] }: (typeof judged)[number]): boolean =>
-    line > since.line || (line === since.line && column >= since.column);
+  const withinFunction = (site: number): number =>
+    site - (atlas.baseOfFunction[atlas.functionOfSite[site] ?? 0] ?? 0);
 
-  const isSure = ({ outcomes }: (typeof judged)[number]): boolean =>
+  const justCompared = (side: 0 | 1): ReadonlySet<number> => {
+    const frame = fork.frames[side] ?? -1;
+    const sites = new Set<number>();
+
+    for (let event = fork.events[side] - 1; runs[side].frameOf[event] === frame; event -= 1) {
+      const site = siteAt(side, event);
+      const role = atlas.roleOfSite[site];
+
+      if (role === Atlas.roles.Region || role === Atlas.roles.Enter) break;
+
+      if (role === Atlas.roles.Comparison) sites.add(withinFunction(site));
+    }
+
+    return sites;
+  };
+
+  const recent = [justCompared(0), justCompared(1)] as const;
+
+  // WARNING: the run that went on can have come to another condition that fits, such as that of the loop around this one.
+  const runsThatJudged = ({ branch }: Candidate): number =>
+    Math.max(
+      0,
+      ...detail.comparisons
+        .filter((comparison) => isWithin(comparison, branch))
+        .map(({ site }) => recent.filter((sites) => sites.has(site)).length)
+    );
+
+  const cameTo = (side: 0 | 1): number | undefined => {
+    const event = fork.events[side];
+    const site = siteAt(side, event);
+
+    return runs[side].frameOf[event] === fork.frames[side] &&
+      atlas.roleOfSite[site] === Atlas.roles.Region
+      ? withinFunction(site)
+      : undefined;
+  };
+
+  const isSure = ({ outcomes }: Candidate): boolean =>
     outcomes.every((outcome) => outcome === true || outcome === false);
 
+  const candidates = fitting(
+    fork.next.map((token) => (token === undefined || token < 0 ? undefined : token - base))
+  );
+
+  const unjudged = candidates.filter((candidate) => runsThatJudged(candidate) === 0);
+
   const chosen =
-    judged.find((entry) => isSure(entry) && isAhead(entry)) ??
-    judged.find(isSure) ??
-    judged.find(isAhead) ??
-    judged[0];
+    fitting([cameTo(0), cameTo(1)]).find((candidate) => runsThatJudged(candidate) === 2) ??
+    unjudged.find(isSure) ??
+    unjudged[0] ??
+    candidates.find(isSure) ??
+    candidates[0];
 
   if (chosen === undefined) return undefined;
 
@@ -300,9 +336,6 @@ export const explain = (
       const comparison = detail.comparisons.find((candidate) => candidate.site === site);
 
       if (comparison === undefined || !isWithin(comparison, branch)) continue;
-
-      // WARNING: of a comparison that repeats, the log has only the first ones, and not the one that decided.
-      if (runs[side].repeats.get(frame)?.has(base + site) === true) continue;
 
       const [one, other] = [
         valueAt(atlas, runs[side], event, 0),

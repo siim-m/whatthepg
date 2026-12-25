@@ -118,6 +118,10 @@ export const settings = {
 /** Makes ANALYZE sample the same rows every time; see c/shims.c. */
 export const seed = '19';
 
+// SYNC: telling_functions in c/driver.c names others that change something without a transaction id to show for it.
+const quietChanges =
+  /\b(?:setseed|pg_(?:try_)?advisory_|pg_(?:create|copy|drop|switch|backup)_|pg_replication_slot_advance|pg_stat_reset)/iu;
+
 const decoder = new TextDecoder();
 
 const encoder = new TextEncoder();
@@ -202,10 +206,13 @@ export const boot = async (
         `[${decoder.decode(bytes(module._wyq_statements(), module._wyq_statements_length()))}]`
       );
 
-      return statements.map(([start, length, isRepeatable]) => ({
-        sql: decoder.decode(text.subarray(start, length === 0 ? undefined : start + length)).trim(),
-        isRepeatable,
-      }));
+      return statements.map(([start, length, isRepeatable]) => {
+        const sql = decoder
+          .decode(text.subarray(start, length === 0 ? undefined : start + length))
+          .trim();
+
+        return { sql, isRepeatable: isRepeatable && !quietChanges.test(sql) };
+      });
     },
     run: (sql, { recorded } = { recorded: false }) => {
       const address = module.stringToNewUTF8(sql);

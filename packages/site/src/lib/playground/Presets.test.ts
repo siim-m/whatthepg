@@ -144,13 +144,33 @@ describe.skipIf(!existsSync(`${outputRoot}/postgres.wasm`))('the playground', ()
       await perform(insert(42), false),
     ]);
 
-    const afterTheError = places.filter(
-      ({ source }) =>
-        source.detail.name === 'PortalRunMulti' || source.detail.name === '_bt_doinsert'
-    );
+    const names = places.map(({ source }) => source.detail.name);
 
-    expect(places.some(({ saw }) => saw[1] === 'ended in an error')).toBe(true);
-    expect(afterTheError.every(({ saw }) => saw[1] === 'ended in an error')).toBe(true);
+    expect(names).toContain('_bt_check_unique');
+    expect(names).not.toContain('ExecInsertIndexTuples');
+    expect(names).not.toContain('PortalRunMulti');
+  });
+
+  it.each([
+    [
+      'the letter that differs, and not the loop over the letters',
+      "SELECT id FROM users WHERE id = 10 AND name LIKE 'Ada%'",
+      "SELECT id FROM users WHERE id = 10 AND name LIKE 'Bda%'",
+      'UTF8_MatchText',
+      361,
+    ],
+    [
+      'the comparison in a page of the index, and not the loop around it',
+      'SELECT * FROM orders WHERE id = 42',
+      'SELECT * FROM orders WHERE id = 200000',
+      '_bt_binsrch',
+      400,
+    ],
+  ])('names %s', async (_, a, b, functionName, line) => {
+    const { places } = await see([await perform(a, true), await perform(b, true)]);
+    const here = places.filter(({ source }) => source.detail.name === functionName);
+
+    expect(here.map((place) => place.line)).toContain(line);
   });
 
   it('names the part of a condition that a verdict is about', async () => {

@@ -140,32 +140,24 @@ const turnAt = (
 
   const { startLine: line, endLine: lastLine, sides } = decision;
 
-  const base = atlas.baseOfFunction[fork.functionIndex] ?? 0;
-
   const seenBy = (side: 0 | 1, frame: number): string => {
-    // WARNING: of a comparison that repeats, the log has only the first ones, and not the one that decided.
-    const repeated = new Set(
-      [...(pair[side].trace.repeats.get(frame)?.keys() ?? [])].map(
-        (site) => `comparison ${site - base}`
-      )
-    );
-
     const note = Values.notesOf(
       atlas,
       pair[side].trace,
       source,
       frame,
       fork.events[side] - 1
-    ).findLast(
-      (candidate) =>
-        candidate.line >= line && candidate.line <= lastLine && !repeated.has(candidate.subject)
-    );
+    ).findLast((candidate) => candidate.line >= line && candidate.line <= lastLine);
 
     const { outcome } = sides[side];
 
     if (outcome === 'NotReached' || outcome === 'Failed') return wordsFor[outcome];
 
-    if (note?.text.endsWith(` is ${outcome}`) === true) return note.text;
+    if (
+      note?.text.endsWith(` is ${outcome}`) === true &&
+      Explain.isLatest(pair[side].trace, frame, note.event, fork.events[side])
+    )
+      return note.text;
 
     const part = partOf(source, decision);
 

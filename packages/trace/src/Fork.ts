@@ -258,21 +258,35 @@ export const compare = (atlas: Atlas.Atlas, left: Trace.Trace, right: Trace.Trac
     return { steps, missesSome: at < end };
   };
 
-  const compareRounds = (functionIndex: number, leftFrame: number, rightFrame: number): void => {
+  const compareRounds = (
+    functionIndex: number,
+    leftFrame: number,
+    rightFrame: number,
+    stepsOfBoth: readonly [left: ReadonlyArray<Step>, right: ReadonlyArray<Step>]
+  ): void => {
     const [one, other] = [left.repeats.get(leftFrame), right.repeats.get(rightFrame)];
 
-    const loop = [...(one ?? [])]
-      .toSorted(([site], [otherSite]) => site - otherSite)
-      .find(
-        ([site, rounds]) =>
-          atlas.roleOfSite[site] === Atlas.roles.Region &&
-          other?.get(site) !== undefined &&
-          other.get(site) !== rounds
-      );
+    const loop = [...new Set([...(one?.keys() ?? []), ...(other?.keys() ?? [])])]
+      .filter((site) => atlas.roleOfSite[site] === Atlas.roles.Region)
+      .toSorted((site, otherSite) => site - otherSite)
+      .map((site) => {
+        const roundsIn = (steps: ReadonlyArray<Step>): number =>
+          steps.filter(({ token }) => token === site).length;
+
+        const [inLeft, inRight] = [roundsIn(stepsOfBoth[0]), roundsIn(stepsOfBoth[1])];
+
+        return {
+          site,
+          // WARNING: where the logs themselves differ, that is a turn already.
+          isSameInLogs: inLeft === inRight,
+          rounds: [one?.get(site) ?? inLeft, other?.get(site) ?? inRight] as const,
+        };
+      })
+      .find(({ isSameInLogs, rounds }) => isSameInLogs && rounds[0] !== rounds[1]);
 
     if (loop === undefined) return;
 
-    const [site, rounds] = loop;
+    const { site, rounds } = loop;
 
     forks.push({
       kind: 'Rounds',
@@ -281,8 +295,31 @@ export const compare = (atlas: Atlas.Atlas, left: Trace.Trace, right: Trace.Trac
       events: [left.frames.end[leftFrame] ?? 0, right.frames.end[rightFrame] ?? 0],
       next: [site, site],
       detour: [0, 0],
-      rounds: [rounds, other?.get(site) ?? 0],
+      rounds,
     });
+  };
+
+  const isBrokenOff = (trace: Trace.Trace, frame: number): boolean => {
+    const last = siteAt(trace, trace.frames.end[frame] ?? 0);
+
+    return (
+      atlas.roleOfSite[last] !== Atlas.roles.Exit ||
+      atlas.functionOfSite[last] !== trace.frames.functionIndex[frame]
+    );
+  };
+
+  const isThrown = (
+    trace: Trace.Trace,
+    frame: number,
+    steps: ReadonlyArray<Step>,
+    next: number
+  ): boolean => {
+    const last = steps[next - 1];
+
+    return (
+      (steps[next] === undefined && isBrokenOff(trace, frame)) ||
+      (last !== undefined && last.frame !== -1 && isBrokenOff(trace, last.frame))
+    );
   };
 
   const compareFrames = (leftFrame: number, rightFrame: number): void => {
@@ -313,7 +350,11 @@ export const compare = (atlas: Atlas.Atlas, left: Trace.Trace, right: Trace.Trac
       const isUnknown =
         (leftNext === undefined && one.missesSome) || (rightNext === undefined && other.missesSome);
 
-      if (!isUnknown && (leftAt > previousLeft || rightAt > previousRight)) {
+      const isError =
+        isThrown(left, leftFrame, one.steps, previousLeft) ||
+        isThrown(right, rightFrame, other.steps, previousRight);
+
+      if (!isUnknown && !isError && (leftAt > previousLeft || rightAt > previousRight)) {
         const leftFrom = leftNext?.event ?? leftEnd;
         const rightFrom = rightNext?.event ?? rightEnd;
 
@@ -345,7 +386,7 @@ export const compare = (atlas: Atlas.Atlas, left: Trace.Trace, right: Trace.Trac
     }
 
     if (leftEnd < left.completeUntil && rightEnd < right.completeUntil)
-      compareRounds(functionIndex, leftFrame, rightFrame);
+      compareRounds(functionIndex, leftFrame, rightFrame, [one.steps, other.steps]);
   };
 
   const [leftRoots, rightRoots] = [
