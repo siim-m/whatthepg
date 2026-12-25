@@ -42,7 +42,7 @@
   </Prose>
   <Recorded
     name="trash"
-    height={{ phone: 61, tablet: 37, desktop: 37 }}
+    height={{ phone: 64, tablet: 37, desktop: 37 }}
   >
     {#snippet children(pair)}
       <div class="column-wide">
