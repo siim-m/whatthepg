@@ -11,6 +11,12 @@ import { Replay, Sessions, sessionsFile } from './Statements.ts';
 // WARNING: pointers take 8 bytes in this build and 4 in the browser's, so its hash tables are larger.
 const withoutMemory = (plan = ''): string => plan.replaceAll(/"Peak Memory Usage": \d+/gu, '');
 
+/** SYNC: EXPLAIN (SUMMARY) sends its time as a DataRow of one column, whose lengths change with the digits. */
+const planningTime = /D[^]{10}Planning Time: [\d.]+ ms/gu;
+
+const withoutTimes = (reply: Uint8Array = new Uint8Array()): string =>
+  Buffer.from(reply).toString('latin1').replaceAll(planningTime, '');
+
 const replay = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem;
 
@@ -31,7 +37,7 @@ const replay = Effect.gen(function* () {
 
       total.statements += 1;
 
-      if (Buffer.from(reply).equals(Buffer.from(answer?.reply ?? []))) total.sameReplies += 1;
+      if (withoutTimes(reply) === withoutTimes(answer?.reply)) total.sameReplies += 1;
       else yield* Effect.logWarning(`Another reply to ${sql}`);
 
       for (const [at, plan] of plans.entries()) {
