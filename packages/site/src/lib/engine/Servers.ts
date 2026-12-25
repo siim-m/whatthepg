@@ -86,8 +86,12 @@ const make = Effect.gen(function* () {
   const load = Effect.gen(function* () {
     const sizes = yield* download(new URL(files.sizes, root).href).pipe(
       Effect.retry(patiently),
-      Effect.map((bytes) =>
-        Schema.decodeSync(Schema.fromJsonString(Sizes))(new TextDecoder().decode(bytes))
+      Effect.flatMap((bytes) =>
+        Effect.try({
+          try: () =>
+            Schema.decodeSync(Schema.fromJsonString(Sizes))(new TextDecoder().decode(bytes)),
+          catch: (cause) => DownloadFailed.make({ path: files.sizes, cause }),
+        })
       )
     );
 
@@ -114,7 +118,14 @@ const make = Effect.gen(function* () {
         return download(new URL(path, root).href, (count) => {
           arrived += count;
           onBytes(count);
-        }).pipe(Effect.tapError(() => Effect.sync(() => onBytes(-arrived))));
+        }).pipe(
+          // WARNING: some web servers answer with a page of HTML when a file is missing.
+          Effect.filterOrFail(
+            (bytes) => bytes[0] !== '<'.charCodeAt(0),
+            () => DownloadFailed.make({ path, cause: 'The server sent a page instead of the file' })
+          ),
+          Effect.tapError(() => Effect.sync(() => onBytes(-arrived)))
+        );
       }).pipe(Effect.retry(patiently));
 
     const [code, shop] = yield* Effect.all([fetchFile(files.code), fetchFile(files.shop)], {

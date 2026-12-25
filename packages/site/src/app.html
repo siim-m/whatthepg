@@ -7,8 +7,25 @@
       content="width=device-width, initial-scale=1"
     />
     %sveltekit.head%
+    <noscript>
+      <style>
+        .room,
+        header [role='status'] {
+          display: none;
+        }
+      </style>
+    </noscript>
   </head>
   <body>
+    <noscript>
+      <p
+        class="column"
+        style="padding-top: 2rem"
+      >
+        The map, the figures and the Postgres on this page need JavaScript. Without it you can only
+        read the text.
+      </p>
+    </noscript>
     <div style="display: contents">%sveltekit.body%</div>
   </body>
 </html>

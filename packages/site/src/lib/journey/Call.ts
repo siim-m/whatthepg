@@ -4,6 +4,7 @@ import * as Explain from '@wyq/trace/Explain';
 import type * as Trace from '@wyq/trace/Trace';
 import * as Values from '#lib/code/Values.ts';
 import type { FunctionSource } from '#lib/data/AtlasFiles.ts';
+import { byLine } from './ByLine.ts';
 
 interface Step {
   readonly event: number;
@@ -119,7 +120,7 @@ export const momentAt = (call: Call, event: number): Moment => {
   return {
     line,
     values: new Map(
-      [...Map.groupBy(latest.values(), (note) => note.line)].map(([at, notes]) => [
+      [...byLine(latest.values())].map(([at, notes]) => [
         at,
         notes.map(({ text }) => text).join(', '),
       ])

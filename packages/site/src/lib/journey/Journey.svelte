@@ -9,6 +9,7 @@
   import SourceLink from '#lib/figures/SourceLink.svelte';
   import type { Run } from '#lib/run/Run.ts';
   import BinarySearch from './BinarySearch.svelte';
+  import { byLine } from './ByLine.ts';
   import * as Call from './Call.ts';
   import Message from './Message.svelte';
   import { factsOf, locate, steps } from './Steps.ts';
@@ -49,7 +50,7 @@
     notes: ReadonlyArray<Values.Note>
   ): ReadonlyMap<number, string> =>
     new Map(
-      [...Map.groupBy(notes, ({ line }) => line)].flatMap(([line, found]) => {
+      [...byLine(notes)].flatMap(([line, found]) => {
         const text = latestOf(found);
         const code = (source.lines[line - 1] ?? '').replaceAll('\t', '    ');
 
