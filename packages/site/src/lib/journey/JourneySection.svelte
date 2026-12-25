@@ -39,7 +39,7 @@
     <h3 class="text-[2rem] leading-tight font-extrabold">Every step in between</h3>
     <p>
       Those are eight moments out of {Format.count(run.trace.eventCount)}. The recorder also kept
-      what happened in between: the calls, the turns the code took, and most of the numbers that
+      what happened in between: the calls, the turns the code took, and many of the numbers that
       were assigned or compared. You can go through the run in both directions and stop anywhere.
     </p>
     <p>

@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import * as Coverage from '@wyq/trace/Coverage';
 import * as Schema from 'effect/Schema';
 import { outputRoot } from '../build/Paths.ts';
+import { releaseName } from '../build/ReleaseNames.ts';
 import * as NodeServer from '../runtime/NodeServer.ts';
 import { Check, LineCounts } from './LineCounts.ts';
 import { warmUps } from './Queries.ts';
@@ -55,7 +56,7 @@ for (const { sql, files } of expected) {
   let same = 0;
 
   for (const [path, flat] of Object.entries(files)) {
-    const lines = recorded.get(path);
+    const lines = recorded.get(releaseName(path));
 
     if (lines === undefined || !path.endsWith('.c')) continue;
 
