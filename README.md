@@ -82,7 +82,7 @@ host's cache.
 
 ## Licenses
 
-The code written for this page has no license yet, so please ask before reusing it.
+The code written for this page is under the [MIT License](LICENSE).
 
 PostgreSQL, which the build downloads and the page contains, is distributed under the
 [PostgreSQL License](packages/site/static/postgresql-license.txt). The licenses of the other
