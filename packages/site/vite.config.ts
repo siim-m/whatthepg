@@ -34,13 +34,16 @@ const dataVersion = (): string => {
   return hash.digest('hex').slice(0, 12);
 };
 
+const archive = process.env['VITE_COMPARE'] === '1';
+
 export default defineConfig({
   define: { DATA_VERSION: JSON.stringify(dataVersion()) },
   plugins: [
     tailwindcss(),
     sveltekit({
       preprocess: vitePreprocess(),
-      adapter: adapter(),
+      files: { routes: archive ? 'src/archive' : 'src/routes' },
+      adapter: adapter({ pages: archive ? 'build-archive' : 'build' }),
       paths: { relative: true },
       compilerOptions: { experimental: { async: true } },
     }),

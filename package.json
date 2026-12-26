@@ -2,6 +2,8 @@
   "name": "watch-your-query",
   "version": "0.1.0",
   "private": true,
+  "description": "Real Postgres compiled to WebAssembly. Run a query and trace it to the C line that decided its plan.",
+  "homepage": "https://whatthepg.com/",
   "license": "MIT",
   "workspaces": {
     "packages": [
@@ -19,7 +21,7 @@
   "type": "module",
   "scripts": {
     "prepare": "husky",
-    "reproduce": "bun run engine && bun run record && bun run verify && bun run assets && bun run test && bun run build",
+    "reproduce": "bun run engine && bun run record && bun run verify && bun run assets && bun run check && bun run build",
     "engine": "bun packages/engine/src/build/InContainer.ts build/Build.ts",
     "verify": "bun packages/engine/src/build/InContainer.ts verify/Gcov.ts && node packages/engine/src/verify/Compare.ts && bun packages/engine/src/build/InContainer.ts verify/Replay.ts",
     "record": "cd packages/site && node scripts/Record.ts",
@@ -28,6 +30,9 @@
     "dev": "bun run --filter ./packages/site dev",
     "build": "bun run --filter ./packages/site build",
     "preview": "bun run --filter ./packages/site preview",
+    "release": "SITE_URL=https://whatthepg.com/ VITE_COMPARE=0 bun run reproduce",
+    "archive": "VITE_COMPARE=1 bun run build",
+    "smoke:archive": "VITE_COMPARE=1 bun run smoke",
     "share": "bun run --filter ./packages/site share",
     "typecheck": "effect-tsgo tsc --noEmit && bun run --filter ./packages/site typecheck",
     "lint": "oxlint --type-aware",

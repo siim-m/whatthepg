@@ -9,3 +9,4 @@ dist/
 packages/site/static/atlas/
 packages/site/static/engine/
 packages/site/static/recordings/
+packages/site/build-archive/

@@ -3,7 +3,9 @@
   import { page } from '$app/state';
 
   const designs = [
-    { route: '/', href: './', name: 'Current' },
+    { route: '/', href: './', name: 'Original article' },
+    { route: '/watch', href: 'watch', name: 'Tour' },
+    { route: '/debugger', href: 'debugger', name: 'Debugger' },
     { route: '/guess', href: 'guess', name: 'Guess first' },
     { route: '/story', href: 'story', name: 'One story' },
     { route: '/bench', href: 'bench', name: 'Workbench' },

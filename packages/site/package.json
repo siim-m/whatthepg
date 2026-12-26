@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "node scripts/Assets.ts && vite dev",
-    "build": "node scripts/Assets.ts && vite build",
+    "build": "node scripts/Assets.ts && vite build && node scripts/CheckRelease.ts",
     "preview": "vite preview",
     "share": "node scripts/ShareImage.ts",
     "sync": "svelte-kit sync",

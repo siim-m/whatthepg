@@ -6,23 +6,53 @@
       name="viewport"
       content="width=device-width, initial-scale=1"
     />
-    <title>This page doesn’t exist</title>
+    <meta
+      name="robots"
+      content="noindex"
+    />
+    <meta
+      name="theme-color"
+      content="#0d1014"
+    />
+    <title>Page not found · What the PG?</title>
+    <link
+      rel="icon"
+      href="/favicon.svg"
+      type="image/svg+xml"
+    />
     <style>
+      html {
+        color-scheme: dark;
+        background: #0d1014;
+        color: #f1f3f5;
+      }
       body {
-        margin: 4rem auto;
-        width: min(100% - 2.5rem, 42rem);
-        color: #121d2b;
+        margin: min(22vh, 14rem) auto 4rem;
+        width: min(100% - 2.5rem, 38rem);
         font:
-          1.1875rem / 1.6 system-ui,
+          1.125rem / 1.55 system-ui,
           sans-serif;
       }
+      h1 {
+        margin: 0.75em 0 0.45em;
+        font-weight: 650;
+        line-height: 1.04;
+        letter-spacing: -0.05em;
+        font-size: clamp(2rem, 6vw, 4rem);
+      }
+      p {
+        color: #b0bbc7;
+      }
       a {
-        color: inherit;
+        color: #7ae4be;
+        text-underline-offset: 0.25em;
       }
     </style>
   </head>
   <body>
-    <h1>This page doesn’t exist</h1>
-    <p>The only page here is <a href="/">Watch your query run through Postgres</a>.</p>
+    <strong>What the PG?</strong>
+    <h1>Page not found</h1>
+    <p>That link doesn’t point to a page here.</p>
+    <a href="/">Explore the queries →</a>
   </body>
 </html>

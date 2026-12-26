@@ -1,0 +1,193 @@
+.studio.lesson {
+  --outer: clamp(20px, 4.4vw, 82px);
+  --replay-offset: -35px;
+  --first: #ffc38d;
+  --second: var(--accent);
+  --body-text: #bdc6d1;
+  --shade: #13181e;
+  --stroke: #343c46;
+  --accent-hover: #9af0d2;
+  min-height: 100dvh;
+  height: auto;
+}
+.lesson :is(button, input, select) {
+  letter-spacing: inherit;
+}
+.lesson .big-action {
+  min-height: 50px;
+  padding: 3px 21px 2px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 17px;
+  flex: none;
+  font-size: 17px;
+  font-weight: 690;
+  letter-spacing: -0.35px;
+  line-height: 1.2;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #0a271e;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.lesson .big-action:hover:enabled {
+  background: var(--accent-hover);
+}
+.lesson .big-action:active:enabled {
+  background: #64cfa9;
+}
+.lesson .big-action:focus-visible,
+.lesson .primary:focus-visible {
+  outline-offset: 3px;
+}
+.lesson .big-action svg {
+  transition: transform 0.18s ease-out;
+}
+.lesson .big-action:hover:enabled svg {
+  transform: translateX(3px);
+}
+.lesson h1:focus {
+  outline: none;
+}
+.lesson .text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 530;
+  line-height: 1.28;
+  padding: 6px 0;
+  min-height: 35px;
+  color: var(--muted);
+  letter-spacing: -0.2px;
+}
+.lesson .text-link:enabled:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.lesson .text-link svg {
+  flex-shrink: 0;
+}
+.lesson .plate {
+  overflow: clip;
+  border-radius: 14px;
+  border: 1px solid var(--stroke);
+  background: var(--shade);
+  position: relative;
+  min-width: 0;
+  box-shadow: 0 16px 70px #00000028;
+}
+.lesson .plate-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 13px 22px;
+  min-height: 56px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 14px;
+  line-height: 1.2;
+  font-weight: 560;
+  color: var(--muted);
+  background: var(--surface);
+}
+.lesson .plate-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  min-height: 28px;
+}
+.lesson .plate-head button:enabled:hover {
+  color: var(--accent);
+}
+.lesson .plate-head strong {
+  font-weight: 620;
+  color: var(--ink);
+  letter-spacing: -0.2px;
+  font-size: 15px;
+}
+.lesson .plate-head .mono {
+  font: 500 14px var(--mono);
+}
+.lesson .plate-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 23px;
+  border-top: 1px solid var(--hair);
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.lesson .plate-foot button {
+  color: var(--muted);
+}
+.lesson .plate-foot button:hover {
+  color: var(--ink);
+}
+.lesson .alert {
+  color: var(--danger);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  white-space: pre-wrap;
+}
+.lesson .first {
+  color: var(--first);
+}
+.lesson .second {
+  color: var(--second);
+}
+.lesson .busy {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 15px;
+  color: var(--muted);
+}
+.lesson .busy .spinner {
+  flex: none;
+}
+.lesson .busy .quiet {
+  color: var(--danger);
+}
+@media (min-width: 861px) {
+  .studio.lesson.inspecting {
+    height: 100dvh;
+    min-height: 620px;
+  }
+}
+@media (max-width: 700px) {
+  .studio.lesson {
+    --outer: clamp(15px, 4.9vw, 25px);
+  }
+  .lesson .plate {
+    border-radius: 11px;
+  }
+  .lesson .plate-head {
+    padding: 8px 15px;
+    min-height: 44px;
+    gap: 7px;
+    font-size: 13px;
+  }
+  .lesson .plate-head .mono {
+    font-size: 12px;
+  }
+  .lesson .plate-head strong {
+    font-size: 14px;
+  }
+  .lesson .plate-foot {
+    padding: 10px 15px;
+    font-size: 12.5px;
+  }
+  .lesson .text-link {
+    min-height: 41px;
+  }
+  .lesson .big-action {
+    font-size: 16px;
+    min-height: 49px;
+  }
+}
