@@ -85,8 +85,8 @@
       numbers.
     </p>
     <p>
-      In <strong>Scratchpad</strong>, each statement runs once. We time and record the last
-      statement. Recording adds work, so compare those times only with other runs in that editor.
+      In <strong>Single query</strong> mode, each statement runs once. We time and record the last
+      statement. Recording adds work, so compare those times only with other single-query runs.
     </p>
   {:else}
     <h3>Why are there two times?</h3>
@@ -102,9 +102,8 @@
       once. Running it an extra time would change the count.
     </p>
     <p>
-      In <strong>Scratchpad</strong> each statement runs once, so time includes recording. We record
-      only the last statement of a script. An edited example can also get a separate timing on a
-      fresh copy if the last statement is repeatable.
+      In <strong>Single query</strong> mode each statement runs once, so time includes recording. We
+      record only the last statement of a script.
     </p>
   {/if}
   <p>
@@ -209,16 +208,16 @@
     </details>
   {/if}
   <details>
-    <summary>Where did the shop come from?<Icon name="down" /></summary>
+    <summary>Where did the sample tables come from?<Icon name="down" /></summary>
     <p>
       We generated 10,000 users and 100,000 orders with SQL and a fixed random seed. Dates advance
       nine minutes per order, IDs increase with time, and some customers buy much more than others.
       There are no real customer records.
     </p>
     <p>
-      That shape matters. An index that’s a good shortcut for one shop can be a poor choice in
+      That shape matters. An index that’s a good shortcut for one table can be a poor choice in
       another. Try a different filter, add an index or build your own data. Any cutoff here is
-      specific to this shop and these settings.
+      specific to this dataset and these settings.
     </p>
   </details>
   <div class="links">

@@ -66,8 +66,8 @@
             class="card"
             href={card.slug}
           >
-            <div class="card-top">
-              <span class="card-name">{card.title}</span>
+            <div class="card-head">
+              <h2>{card.question}</h2>
               <span
                 class="go"
                 aria-hidden="true"
@@ -78,7 +78,6 @@
                 />
               </span>
             </div>
-            <h2>{card.question}</h2>
             <code class="sql-hint">{card.sqlLabel}</code>
             <div class="metrics">
               <div>
@@ -109,7 +108,7 @@
         <h2>Trace your own SQL</h2>
         <a
           class="cta-secondary"
-          href="trace?mode=scratch&empty=1"
+          href="trace?mode=single&empty=1"
         >
           Start empty
           <Icon
@@ -208,21 +207,16 @@
     color: var(--accent);
     transform: translateX(3px);
   }
-  .card-top {
+  .card-head {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 7px;
-  }
-  .card-name {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--muted);
-    letter-spacing: -0.1px;
+    gap: 12px;
   }
   .go {
     color: var(--soft);
+    flex: none;
+    margin-top: 3px;
     transition:
       transform 0.14s,
       color 0.14s;
@@ -269,10 +263,9 @@
 
   .receipt {
     margin: 13px -22px 0;
-    padding: 12px 22px 13px 19px;
+    padding: 12px 22px 13px;
     background: var(--base);
     border-top: 1px solid var(--hair);
-    border-left: 3px solid var(--gold);
     display: flex;
     flex-direction: column;
     gap: 5px;
@@ -388,7 +381,7 @@
     }
     .receipt {
       margin-inline: -16px;
-      padding: 12px 16px 14px 13px;
+      padding: 12px 16px 14px;
     }
     .metrics {
       grid-template-columns: minmax(0, 1fr);

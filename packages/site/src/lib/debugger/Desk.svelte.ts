@@ -7,14 +7,13 @@ import { canWarmPair, empty, runSQL, shop, snapshot, trial, type Result } from '
 import {
   emptySQL,
   options,
-  pageSql,
   savedRun,
   variantOf,
   type Pair,
   type Scenario,
   type Side,
 } from './Experiments.ts';
-import { eventAt } from './Tour.ts';
+import { resolveTarget } from './Tour.ts';
 
 export const sides = [0, 1] as const;
 export const letter = (side: Side) => (side === 0 ? 'A' : 'B');
@@ -85,7 +84,7 @@ class Sheet {
     this.side = 0;
     this.text = [...text];
     this.results = [undefined, undefined];
-    this.view = 'work';
+    this.view = this.sandbox ? 'rows' : 'work';
     this.problem = '';
     this.loading = false;
   }
@@ -140,6 +139,8 @@ export class Desk {
     const sheet = this.sheets.find((s) => s.scenario.key === name) ?? this.sheets[0];
 
     if (!sheet) return;
+
+    if (sheet.sandbox && (sheet.view === 'work' || sheet.view === 'diff')) sheet.view = 'rows';
     this.sheet = sheet;
     void this.load(sheet);
   };
@@ -149,34 +150,34 @@ export class Desk {
     opts?: {
       readonly side?: Side | undefined;
       readonly at?: string | undefined;
-      readonly results?: Pair<Result> | undefined;
       readonly sql?: Pair<string> | undefined;
-      readonly atlas?: Atlas.Atlas | undefined;
     }
   ) => {
     if (this.busy) return;
     const sheet = this.sheets.find((s) => s.scenario.key === name) ?? this.sheets[0];
 
     if (!sheet) return;
+
+    if (sheet.sandbox && (sheet.view === 'work' || sheet.view === 'diff')) sheet.view = 'rows';
     this.sheet = sheet;
 
     if (opts?.sql) sheet.text = [...opts.sql];
 
     if (opts?.side !== undefined) sheet.side = opts.side;
 
-    if (opts?.results) {
-      if (opts.atlas) this.atlas = opts.atlas;
-      sheet.results = opts.results;
-      sheet.text = [opts.results[0].sql, opts.results[1].sql];
-    } else {
-      await this.load(sheet);
-    }
+    await this.load(sheet);
 
     if (opts?.at && this.atlas) {
       const active = sheet.results[sheet.side];
 
       if (active) {
-        const event = await eventAt(this.lab, this.atlas, active.run, opts.at);
+        const event = await resolveTarget(
+          this.lab,
+          this.atlas,
+          active,
+          sheet.scenario.key,
+          opts.at
+        );
 
         if (event !== undefined) this.target = { result: active, event };
       }
@@ -388,11 +389,5 @@ export class Desk {
     } finally {
       this.stage = '';
     }
-  };
-
-  readonly tieBreak = () => {
-    if (this.busy || this.sheet.scenario.key !== 'pages') return;
-    this.sheet.text = [pageSql(0, true), pageSql(1, true)];
-    void this.execute(true);
   };
 }

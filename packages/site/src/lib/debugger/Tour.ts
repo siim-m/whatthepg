@@ -193,7 +193,7 @@ export const tourOf = async (
       return fallback;
     keep('Choose a plan', 'Two ways to search', {
       title: 'By ID or by date?',
-      text: 'The query filters by date but asks for the rows in ID order. The shop has a sorted lookup list, called an index, for each of those columns.',
+      text: 'The query filters by date but asks for the rows in ID order. The orders table has a sorted index on each of those columns.',
       detail:
         'Postgres could walk the IDs until it finds enough matches. Or it could get the recent orders by date and sort them by ID.',
     });
@@ -210,7 +210,7 @@ export const tourOf = async (
           count(estimate) +
           ' matches in 100,000 orders. Evenly spaced, that would mean reading about ' +
           count(Math.round((100000 * limit) / estimate)) +
-          ' orders. In this shop the newest dates are all at the end.'
+          ' orders. In this table the newest dates are all at the end.'
         : undefined,
     });
     const decision = await decisionOf(lab, atlas, run);
@@ -229,7 +229,7 @@ export const tourOf = async (
     keep('Set up an index scan', 'Read the orders', {
       title: viaId ? 'Recent orders have the highest IDs.' : 'Start with the recent orders.',
       text: viaId
-        ? 'The shop gives each new order the next ID. The first matching date is almost at the end of the ID list.'
+        ? 'Each new order gets the next ID, so the first matching date is almost at the end of the ID index.'
         : 'The date index points straight to the matching orders. Postgres still has to put them in ID order.',
       detail:
         'The scan checked ' +
@@ -306,8 +306,8 @@ export const tourOf = async (
     keep('Set up an index scan', 'Look for cancellations', {
       title: status ? 'Look up the status directly.' : 'Read newest orders first.',
       text: status
-        ? 'The status index immediately shows that the shop has no cancelled orders.'
-        : 'This shop has no cancelled orders. Postgres works backwards from the newest order, checking every one before it can stop.',
+        ? 'The status index immediately shows that the table has no cancelled orders.'
+        : 'This table has no cancelled orders. Postgres works backwards from the newest order, checking every one before it can stop.',
       detail:
         'The scan checked ' + count(checked) + ' orders. You can see the chosen index under Plan.',
     });
@@ -371,6 +371,38 @@ export const tourOf = async (
   }
 
   return fallback;
+};
+
+/** Resolve a `functionName:line` target to the matching curated Highlight stop before falling back. */
+export const resolveTarget = async (
+  lab: Pick<Lab, 'functionSource'>,
+  atlas: Atlas.Atlas,
+  result: Result,
+  scenario: Name,
+  target: string
+): Promise<number | undefined> => {
+  const [fn, rawLine] = target.split(':');
+  const line = Number(rawLine);
+
+  if (!fn || !Number.isInteger(line) || line <= 0) return undefined;
+  const tour = await tourOf(lab, atlas, result, scenario).catch(() => general(atlas, result.run));
+
+  const match = tour.stops.find((stop) => {
+    if (stop.call) {
+      return (
+        stop.call.source.detail.name === fn && Call.momentAt(stop.call, stop.event).line === line
+      );
+    }
+
+    const frame = result.run.trace.frameOf[stop.event] ?? 0;
+    const id = result.run.trace.frames.functionIndex[frame] ?? 0;
+
+    return Atlas.nameOf(atlas, id) === fn;
+  });
+
+  if (match) return match.event;
+
+  return eventAt(lab, atlas, result.run, target);
 };
 
 /** Locate a recorded event for a `functionName:line` deep link (e.g. `choose_custom_plan:1212`). */

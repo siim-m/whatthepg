@@ -70,7 +70,7 @@ describe.each([
 
       const clipped = [
         ...document.querySelectorAll(
-          '.topbar .inner,.hero,.grid,.card,.launchpad,.panel-box,.controls-bar,.mobile-tabs,.legend,.source .steps'
+          '.topbar .inner,.hero,.grid,.card,.launchpad,.panel-box,.controls-inner,.mobile-tabs,.legend,.source .steps'
         ),
       ]
         .filter((el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1)
@@ -146,12 +146,14 @@ describe.each([
     }
   });
 
-  it('loads The 6th run instantly, opens C Tracer at plancache.c:1212 without WASM, and runs live', async () => {
+  it('loads The 6th run at 0 MB, inspects bars, opens C Tracer at line 1212, and checks Splits', async () => {
     await go('sixth');
     await fits();
     await capture('sixth');
     await shows(page.locator('main'), /1,098 pages/u);
     await shows(page.locator('.code-receipt').first(), /num_custom_plans < 5/u);
+    await page.getByRole('button', { name: /Run 1/u }).click();
+    await shows(page.locator('.detail-strip'), /0 < 5/u);
     expect(engine()).toEqual([]);
 
     await page
@@ -160,6 +162,7 @@ describe.each([
       .getByRole('link', { name: /Open in C Tracer/u })
       .click();
     await currentLine(1212);
+    await shows(page.locator('.callout'), /Consider a reusable plan/u);
     expect(engine()).toEqual([]);
     await fits();
     await capture('trace-sixth');
@@ -177,64 +180,67 @@ describe.each([
       .locator('h1')
       .filter({ hasText: /6th run/u })
       .waitFor(patience);
-    await press('Try force_custom_plan');
-    await shows(page.locator('.fix-banner'), /2 pages/u);
-    expect(engine().length).toBeGreaterThan(0);
   });
 
-  it('runs LIMIT 33 vs 34, tests LIMIT 1 and ORDER BY id DESC, and opens Tracer at line 199', async () => {
+  it('opens LIMIT 33 vs 34 in C Tracer directly at the highlighted 94.7626 > 94.7366 decision', async () => {
     await go('limit');
     await fits();
+    await capture('limit');
     await shows(page.locator('.orders'), /98,592 checked/u);
     await shows(page.locator('.orders'), /1,441 checked/u);
-    await press('Run LIMIT 1');
-    await shows(page.locator('.live-note'), /98,560 orders checked/u);
-    await press('Try ORDER BY id DESC');
-    await shows(page.locator('.live-note.good'), /33 orders checked/u);
+
     await page
       .locator('.code-receipt')
       .first()
       .getByRole('link', { name: /Open in C Tracer/u })
       .click();
     await currentLine(199);
+    await shows(page.locator('.stop.current'), /Compare the costs/u);
+    await shows(page.locator('.callout'), /94\.7626 > 94\.7366 is true/u);
+    await shows(page.locator('.callout'), /91\.9841 > 94\.4463 is false/u);
+
+    if (name === 'desktop') {
+      expect(await page.locator('.editor-shell textarea').count()).toBe(2);
+    }
+
     await fits();
+    await capture('trace-limit');
   });
 
-  it('highlights repeated customer IDs on Pagination and removes them with a tie-breaker', async () => {
+  it('highlights repeated customer IDs on Pagination and opens Tracer at the 21st row highlight', async () => {
     await go('pagination');
     await fits();
     await shows(page.locator('.pages'), /12 people/u);
     await page.locator('.id-cell.dup').first().click();
     expect(await page.locator('.id-cell.selected').count()).toBe(2);
-    await press('Add , id tie-breaker');
-    await shows(page.locator('.pages'), /20 unique people/u);
-    expect(await page.locator('.id-cell.dup').count()).toBe(0);
     await page
       .locator('.code-receipt')
       .first()
       .getByRole('link', { name: /Open in C Tracer/u })
       .click();
     await currentLine(1139);
+    await shows(page.locator('.stop.current'), /Check the 21st row/u);
+    await shows(page.locator('.callout'), /21 > 40 is false/u);
     await fits();
   });
 
-  it('shows Already true immediately, fixes it with CREATE STATISTICS, and traces line 3432', async () => {
+  it('shows Already true immediately and traces line 3432 on its Highlight stop', async () => {
     await go('already');
     await fits();
     await shows(page.locator('.compare'), /673,147/u);
     await shows(page.locator('.code-receipt').first(), /outer_path_rows > 1/u);
-    await press('Fix with CREATE STATISTICS');
-    await shows(page.locator('.exp-banner'), /2 scans/u);
     await page
       .locator('.code-receipt')
       .first()
       .getByRole('link', { name: /Open in C Tracer/u })
       .click();
     await currentLine(3432);
+    await shows(page.locator('.stop.current'), /Expect 119 rows or 1/u);
+    await shows(page.locator('.callout'), /1 > 1 is false/u);
     await fits();
   });
 
-  it('supports Compare presets and persistent Scratchpad tables across navigation in /trace', async () => {
+  it('keeps Single query mode free of Compare/A/B UI and preserves tables across navigation', async () => {
     await go('trace?preset=lookup');
 
     if (name === 'phone') {
@@ -245,13 +251,24 @@ describe.each([
     expect(engine()).toEqual([]);
     await fits();
 
-    await press('Scratchpad');
-    const draft = page.locator('.editor textarea');
+    await press('Single query');
+    expect(await page.locator('.output').getByRole('button', { name: 'Compare' }).count()).toBe(0);
+    expect(await page.locator('.editor-shell textarea').count()).toBe(1);
+
+    const draft = page.locator('.editor-shell textarea');
     await draft.fill(
       "CREATE TABLE notes (id int PRIMARY KEY, title text); INSERT INTO notes VALUES (1, 'kept'); SELECT * FROM notes;"
     );
     await press('Run SQL');
     await shows(page.locator('.output'), /kept/u);
+    await shows(page.locator('.single-stats'), /C calls/u);
+    expect(
+      await page
+        .locator('.output')
+        .getByText(/Query A|Query B/u)
+        .count()
+    ).toBe(0);
+    await capture('trace-single');
 
     await page.getByRole('link', { name: 'How it works' }).click();
     await page
@@ -259,7 +276,7 @@ describe.each([
       .filter({ hasText: /inside Postgres/u })
       .waitFor(patience);
     await page.getByRole('link', { name: 'Trace SQL' }).click();
-    await press('Scratchpad');
+    await press('Single query');
     await draft.fill('SELECT title FROM notes;');
     await press('Run SQL');
     await shows(page.locator('.output'), /kept/u);

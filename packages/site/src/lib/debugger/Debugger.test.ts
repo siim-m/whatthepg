@@ -34,7 +34,7 @@ import {
   type Side,
 } from './Experiments.ts';
 import { decisionOf } from './LimitEvidence.ts';
-import { eventAt, tourOf } from './Tour.ts';
+import { eventAt, resolveTarget, tourOf } from './Tour.ts';
 
 const [lookup, limit, pages, sixth, already] = experiments;
 
@@ -396,6 +396,39 @@ describe.skipIf(!existsSync(outputRoot + '/postgres.wasm'))(
         fn: 'initial_cost_nestloop',
         value: '1 > 1 is false',
       });
+    });
+
+    it('resolves story deep links to curated Highlight events rather than earlier unrelated calls', async () => {
+      const { execute } = engine();
+      const lim34 = await execute(limit, 1);
+      const limTour = await tourOf(source, files.atlas, lim34, 'limit');
+
+      const limEvent = await resolveTarget(
+        source,
+        files.atlas,
+        lim34,
+        'limit',
+        'compare_path_costs_fuzzily:199'
+      );
+
+      const limStop = limTour.stops.find((s) => s.event === limEvent);
+      expect(limStop?.label).toBe('Compare the costs');
+      expect(limStop?.value).toContain('94.7626 > 94.7366 is true');
+
+      const p2 = await execute(pages, 1);
+      const pagesTour = await tourOf(source, files.atlas, p2, 'pages');
+
+      const pagesEvent = await resolveTarget(
+        source,
+        files.atlas,
+        p2,
+        'pages',
+        'tuplesort_puttuple_common:1139'
+      );
+
+      const pagesStop = pagesTour.stops.find((s) => s.event === pagesEvent);
+      expect(pagesStop?.label).toBe('Check the 21st row');
+      expect(pagesStop?.value).toBe('21 > 40 is false');
     });
   }
 );

@@ -34,7 +34,6 @@
       reel.event >= reel.trace.completeUntil
   );
 
-  const values = $derived(reel.call?.notes.filter((n) => n.event <= reel.event).slice(-5) ?? []);
   let other = $state.raw<Tour>();
   const paired = $derived(stop && other?.stops.find((item) => item.label === stop.label));
 
@@ -64,32 +63,41 @@
       active = false;
     };
   });
+
+  const openOpposite = () => {
+    if (!sheet.other || !paired) return;
+
+    if (stop) sheet.highlight = stop.label;
+    desk.target = { result: sheet.other, event: paired.event };
+    desk.select(opposite);
+  };
 </script>
 
-<aside aria-label="What happened at this step">
-  <div class="toolbar">
-    <strong>{stop ? 'What happened' : 'This function'}</strong>
-    <span class="spacer"></span>
-    <button
-      class="square"
-      title="How to read this recording"
-      aria-label="How to read this recording"
-      onclick={explain}
-    >
-      <Icon
-        name="info"
-        size={15}
-      />
-    </button>
-  </div>
+<section
+  class="callout"
+  aria-label="What happened at this step"
+>
   {#key reel.frame + '-' + (stop?.label ?? '')}
-    <div class="description">
+    <div class="callout-inner">
       {#if stop}
-        <h2>{stop.title}</h2>
-        <p>{stop.text}</p>
+        <div class="head-row">
+          <h2>{stop.title}</h2>
+          <button
+            class="square help-btn"
+            title="How to read this recording"
+            aria-label="How to read this recording"
+            onclick={explain}
+          >
+            <Icon
+              name="info"
+              size={15}
+            />
+          </button>
+        </div>
+        <p class="body">{stop.text}{#if stop.detail}{' ' + stop.detail}{/if}</p>
         {#if stop.value}
           <div class="values">
-            <div class="value">
+            <div class="value active">
               <span class={['letter', reel.result.side === 1 && 'b']}>
                 {desk.tag(reel.result.side)}
               </span><code>{stop.value}</code>
@@ -97,164 +105,155 @@
             {#if comparable && sheet.other && paired}
               <button
                 class="value alt"
-                title="Open the other recording"
+                title="Switch to the other query at this step"
                 disabled={desk.busy}
-                onclick={() => {
-                  if (desk.names && sheet.other && paired)
-                    desk.target = { result: sheet.other, event: paired.event };
-                  desk.select(opposite);
-                }}
+                onclick={openOpposite}
               >
                 <span class={['letter', sheet.other.side === 1 && 'b']}>
                   {desk.tag(sheet.other.side)}
-                </span><code>{paired.value}</code><Icon
+                </span><code>{paired.value}</code>
+                <Icon
                   name="arrow"
-                  size={14}
+                  size={13}
                 />
               </button>
             {/if}
           </div>
         {/if}
-        {#if stop.detail}<p>{stop.detail}</p>{/if}
       {:else if branch}
-        <h2>This test changed.</h2>
-        <p>
-          Both recordings reached this comparison on line {branch.line}. The numbers on either side
-          of the test came from that run.
+        <div class="head-row">
+          <h2>This check went opposite ways.</h2>
+          <button
+            class="square help-btn"
+            title="How to read this recording"
+            aria-label="How to read this recording"
+            onclick={explain}
+          >
+            <Icon
+              name="info"
+              size={15}
+            />
+          </button>
+        </div>
+        <p class="body">
+          Both queries reached line {branch.line} and got opposite answers. Pick the other value to
+          inspect its trace.
         </p>
         <div class="values">
-          <div class="value">
+          <div class="value active">
             <span class={['letter', reel.result.side === 1 && 'b']}>
               {desk.tag(reel.result.side)}
             </span><code>{branch.values[reel.result.side].text}</code>
           </div>
           <button
             class="value alt"
-            title="Open the other recording"
+            title="Switch to the other query at this line"
             disabled={desk.busy}
             onclick={() => desk.jump(opposite, branch)}
           >
             <span class={['letter', opposite === 1 && 'b']}>{desk.tag(opposite)}</span><code>
               {branch.values[opposite].text}
-            </code><Icon
+            </code>
+            <Icon
               name="arrow"
-              size={14}
+              size={13}
             />
           </button>
         </div>
-        <p>
-          This shows where the runs went different ways. A later difference can be a consequence of
-          an earlier choice.
-        </p>
       {:else if countOnly}
-        <h2>Only the count survived.</h2>
-        <p>
-          Postgres called this function {count(reel.entry?.count ?? 0)} times. The log doesn’t have
-          a call to replay. You can still read its source.
+        <div class="head-row">
+          <h2>Only the call count survived.</h2>
+          <button
+            class="quiet"
+            onclick={() => reel.seek(reel.event)}
+          >
+            Back to event {count(reel.event + 1)}
+          </button>
+        </div>
+        <p class="body">
+          Postgres called <code>{reel.name}</code> {count(reel.entry?.count ?? 0)} times, but no
+          individual call was stored in the buffer.
         </p>
-        <button
-          class="quiet"
-          onclick={() => reel.seek(reel.event)}
-        >
-          Back to event {count(reel.event + 1)}
-        </button>
       {:else if current}
-        <h2>Which half still fits?</h2>
-        <p>
-          Postgres compares a key in the middle of the remaining entries. The answer lets it rule
-          out one side of the list.
+        <div class="head-row">
+          <h2>Which half still fits?</h2>
+          <button
+            class="square help-btn"
+            title="How to read this recording"
+            aria-label="How to read this recording"
+            onclick={explain}
+          >
+            <Icon
+              name="info"
+              size={15}
+            />
+          </button>
+        </div>
+        <p class="body">
+          Postgres checks the middle key on this index page to rule out half the remaining slots.
         </p>
       {:else}
-        <h2 class="name">{reel.name}</h2>
-        {#if reel.value}<code class="single">{reel.value}</code>{/if}
-        {#if partial}
-          <p>
-            Some of this call is missing. The recorder ran out of space, so only the available steps
-            are shown.
-          </p>
-        {:else if reel.event === reel.frames.start[reel.frame]}
-          <p>
-            Postgres just entered this function. Choose Next line to follow the recorded steps here,
-            skipping the calls it makes.
-          </p>
-        {:else if reel.event === reel.call?.end}
-          <p>This call ended here. Go back a line or follow the function that called it.</p>
-        {:else if !reel.exact}
-          <p>
-            This event doesn’t identify a new source line. The code stays on the last location the
-            recorder could match.
-          </p>
-        {:else}
-          <p>
-            Line {reel.moment?.line} in {reel.file}. The values beside the code are the latest ones
-            recorded in this call up to now.
-          </p>
-        {/if}
-        {#if values.length > 0}
-          <div class="recent">
-            <strong>Last recorded values</strong>
-            {#each values as value (value.event)}
-              <button onclick={() => reel.seek(value.event)}>
-                <span>{value.line}</span>{value.text}
-              </button>
-            {/each}
-          </div>
-        {/if}
-      {/if}
-      {#if points[0] && current}
-        <div class="search">
-          <IndexRange
-            first={points[0]}
-            {current}
-          />
-          <div class="positions">
-            <button
-              class="square"
-              aria-label="Previous index comparison"
-              disabled={at <= 0}
-              onclick={() => reel.seek(points[at - 1]?.event)}
-            >
-              <Icon name="left" />
-            </button>
-            <span>Slot {current.mid} · {at + 1} / {points.length}</span>
-            <button
-              class="square"
-              aria-label="Next index comparison"
-              disabled={at === points.length - 1}
-              onclick={() => reel.seek(points[at + 1]?.event)}
-            >
-              <Icon name="right" />
-            </button>
-          </div>
+        <div class="head-row">
+          <h2 class="fn-name">{reel.name}</h2>
+          {#if reel.value}<code class="inline-val">{reel.value}</code>{/if}
+          <span class="spacer"></span>
+          <button
+            class="square help-btn"
+            title="How to read this recording"
+            aria-label="How to read this recording"
+            onclick={explain}
+          >
+            <Icon
+              name="info"
+              size={15}
+            />
+          </button>
         </div>
-      {/if}
-      {#if !stop && !countOnly}
-        <div class="calls">
-          <p>{plural(reel.entry?.count ?? 0, 'call', 'calls')} in total</p>
+        <p class="body">
+          {#if partial}
+            Some of this call is missing because the recorder filled its buffer.
+          {:else if reel.event === reel.frames.start[reel.frame]}
+            Entered <code>{reel.name}</code>. Use Next line below to step through this call.
+          {:else if reel.event === reel.call?.end}
+            This call ended here.
+          {:else if !reel.exact}
+            Staying on the last matched source line in {reel.file}.
+          {:else}
+            Line {reel.moment?.line} in {reel.file}.
+          {/if}
+        </p>
+        <div class="meta-row">
+          <span>{plural(reel.entry?.count ?? 0, 'call', 'calls')} total</span>
           {#if reel.instances.length > 1}
-            <div class="positions">
+            <div class="mini-pager">
               <button
                 class="square"
                 aria-label="Previous call"
                 disabled={reel.index <= 0}
                 onclick={() => reel.enter(reel.instances[reel.index - 1])}
               >
-                <Icon name="left" />
+                <Icon
+                  name="left"
+                  size={14}
+                />
               </button>
-              <span>Recorded {reel.index + 1} / {count(reel.instances.length)}</span>
+              <span>Call {reel.index + 1} / {count(reel.instances.length)}</span>
               <button
                 class="square"
                 aria-label="Next call"
                 disabled={reel.index === reel.instances.length - 1}
                 onclick={() => reel.enter(reel.instances[reel.index + 1])}
               >
-                <Icon name="right" />
+                <Icon
+                  name="right"
+                  size={14}
+                />
               </button>
             </div>
           {/if}
           {#if reel.parent >= 0}
             <button
-              class="parent"
+              class="caller"
               title="Jump to the calling function"
               onclick={() => reel.enter(reel.parent)}
             >
@@ -263,214 +262,185 @@
           {/if}
         </div>
       {/if}
+
+      {#if points[0] && current}
+        <div class="search">
+          <IndexRange
+            first={points[0]}
+            {current}
+          />
+          <div class="mini-pager">
+            <button
+              class="square"
+              aria-label="Previous index comparison"
+              disabled={at <= 0}
+              onclick={() => reel.seek(points[at - 1]?.event)}
+            >
+              <Icon
+                name="left"
+                size={14}
+              />
+            </button>
+            <span>Slot {current.mid} · {at + 1} / {points.length}</span>
+            <button
+              class="square"
+              aria-label="Next index comparison"
+              disabled={at === points.length - 1}
+              onclick={() => reel.seek(points[at + 1]?.event)}
+            >
+              <Icon
+                name="right"
+                size={14}
+              />
+            </button>
+          </div>
+        </div>
+      {/if}
     </div>
   {/key}
-</aside>
+</section>
 
 <style>
-  aside {
+  .callout {
+    background: #141920;
+    border-bottom: 1px solid var(--rule);
+    padding: 13px 18px;
+    flex: none;
+  }
+  .callout-inner {
     display: flex;
     flex-direction: column;
-    min-height: 0;
+    gap: 7px;
+  }
+  .head-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
     min-width: 0;
-    border-left: 1px solid var(--rule);
-    background: #151a20;
-  }
-  .toolbar {
-    padding-inline: 19px 10px;
-    flex-shrink: 0;
-  }
-  .toolbar strong {
-    font-size: 13.5px;
-    font-weight: 610;
-  }
-  .description {
-    overflow: auto;
-    overscroll-behavior: contain;
-    padding: clamp(15px, 1.3vw, 24px) clamp(17px, 1.4vw, 25px);
-    animation: reveal 0.23s ease-out;
-  }
-  @keyframes reveal {
-    from {
-      opacity: 0.5;
-      transform: translateY(3px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
   }
   h2 {
-    font-size: clamp(18px, 1.35vw, 22px);
+    font-size: 16.5px;
     font-weight: 630;
-    letter-spacing: -0.55px;
-    line-height: 1.2;
+    letter-spacing: -0.35px;
+    line-height: 1.25;
+    color: var(--ink);
   }
-  .name {
-    font: 550 14px var(--mono);
-    letter-spacing: -0.25px;
-    overflow-wrap: anywhere;
+  .fn-name {
+    font: 600 14px var(--mono);
+    letter-spacing: -0.2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  p {
-    font-size: clamp(14px, 1.06vw, 17px);
-    color: var(--muted);
-    line-height: 1.47;
-    margin-top: 8px;
-    overflow-wrap: anywhere;
-  }
-  .values,
-  .single,
-  .calls,
-  .recent {
-    margin-top: 13px;
-    border-top: 1px solid var(--rule);
-  }
-  .single {
-    display: block;
+  .inline-val {
+    font: 550 12.5px var(--mono);
     color: var(--gold);
-    font-size: 13px;
-    padding-block: 9px;
-    overflow-wrap: anywhere;
+    background: #ffd18114;
+    padding: 2px 7px;
+    border-radius: 5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .help-btn {
+    margin-left: auto;
+    color: var(--soft);
+    flex: none;
+  }
+  .body {
+    font-size: 14px;
+    line-height: 1.48;
+    color: var(--muted);
+    max-width: 82ch;
+  }
+  .body code {
+    color: var(--ink);
+    font-size: 0.92em;
   }
   .values {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding-block: 8px;
-    border-block: 1px solid var(--rule);
-    margin-bottom: 13px;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 2px;
   }
   .value {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    text-align: left;
-    gap: 8px;
-    min-height: 26px;
-    font: 550 clamp(12px, 0.96vw, 14px)/1.45 var(--mono);
-    letter-spacing: -0.3px;
+    gap: 7px;
+    min-height: 30px;
+    padding: 2px 10px 2px 5px;
+    border-radius: 6px;
+    font: 550 12.5px/1.3 var(--mono);
+    letter-spacing: -0.25px;
+    border: 1px solid var(--hair);
+    background: var(--base);
+  }
+  .value.active {
     color: var(--gold);
+    border-color: #ffd18344;
   }
-  .value code,
-  .parent code {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .alt {
+  .value.alt {
     color: var(--muted);
   }
-  .alt:hover,
-  .parent:hover code {
-    color: var(--accent);
+  .value.alt:hover:enabled {
+    color: var(--ink);
+    border-color: var(--accent);
+    background: var(--raised);
   }
-  .alt :global(svg) {
-    margin-left: auto;
-    flex-shrink: 0;
-  }
-  .positions {
+  .meta-row {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    font-size: 13px;
-    color: var(--ink);
-    border-radius: 5px;
-    background: var(--raised);
-    margin-top: 7px;
-  }
-  .parent {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-    text-align: left;
-    margin-top: 10px;
-    font-size: 13px;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    font-size: 12.5px;
     color: var(--soft);
   }
-  .parent code {
+  .mini-pager {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--raised);
+    border-radius: 5px;
+    padding: 0 4px;
+    color: var(--ink);
+    font-size: 12px;
+  }
+  .mini-pager .square {
+    width: 24px;
+    height: 24px;
+    min-height: 24px;
+  }
+  .caller {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--soft);
+    font-size: 12.5px;
+  }
+  .caller code {
     color: var(--muted);
     font-size: 12px;
   }
-  .recent {
-    padding-top: 10px;
+  .caller:hover code {
+    color: var(--accent);
   }
-  .recent strong {
-    display: block;
-    font-size: 13px;
-    font-weight: 540;
-    margin-bottom: 5px;
-  }
-  .recent button {
+  .search {
     display: flex;
-    align-items: baseline;
-    gap: 8px;
-    padding: 4px 0;
-    font: 12px var(--mono);
-    color: var(--muted);
-    white-space: normal;
-    text-align: left;
-    overflow-wrap: anywhere;
-  }
-  .recent button:hover {
-    color: var(--gold);
-  }
-  .recent span {
-    color: var(--soft);
-  }
-  @media (min-width: 861px) and (max-height: 875px), (min-width: 861px) and (max-width: 1099px) {
-    .description {
-      padding: 13px 15px;
-    }
-    h2 {
-      font-size: 17.5px;
-    }
-    p {
-      font-size: 14px;
-      line-height: 1.41;
-      margin-top: 6px;
-    }
-    .values {
-      margin-block: 9px;
-      padding-block: 5px;
-      gap: 2px;
-    }
-    .value {
-      min-height: 25px;
-      font-size: 12px;
-    }
-  }
-  @media (min-width: 861px) and (max-width: 1099px) and (max-height: 850px) {
-    aside .toolbar {
-      display: none;
-    }
-    .description {
-      padding: 14px;
-    }
-    .value {
-      font-size: 11.5px;
-    }
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 4px;
   }
   @media (max-width: 860px) {
-    aside {
-      border-left: none;
-      border-bottom: 1px solid var(--rule);
-      order: 2;
+    .callout {
+      padding: 12px 14px;
     }
-    aside .toolbar {
-      display: none;
+    h2 {
+      font-size: 15.5px;
     }
-    .description {
-      padding: 15px 17px 17px;
-    }
-    .values {
-      margin-block: 9px;
-      padding-block: 5px;
-    }
-    p {
-      margin-top: 5px;
-    }
-    .recent {
-      max-height: 86px;
-      overflow: auto;
+    .body {
+      font-size: 13.5px;
     }
   }
 </style>

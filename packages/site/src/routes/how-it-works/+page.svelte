@@ -29,7 +29,7 @@
       sql: [sql, sql],
       fromStory: { slug: 'how-it-works', title: 'How it works' },
     });
-    void goto('trace?mode=scratch');
+    void goto('trace?mode=single');
   };
 
   const sections = [
@@ -142,7 +142,7 @@
         <h2>Where does the query run?</h2>
         <p>
           Right here. The first time you run SQL, your browser downloads a copy of PostgreSQL 19.0
-          and a small shop database. Together they’re about 9 MB compressed.
+          and a sample database. Together they’re about 9 MB compressed.
         </p>
         <p>
           Postgres is written in C. A compiler turns it into
@@ -167,8 +167,8 @@
           Postgres chooses to get them.
         </p>
         <p>
-          The shop has two useful indexes. Think of an index as a sorted list of values, each
-          pointing to a row.
+          The <code>orders</code> table has two useful indexes. Think of an index as a sorted list
+          of values, each pointing to a row.
         </p>
         <dl class="routes">
           <div>
@@ -216,7 +216,7 @@
           </figcaption>
         </figure>
         <p>
-          In this shop, every newer order gets a higher ID. The first match is at ID
+          In this table, every newer order gets a higher ID. The first match is at ID
           {count(data.shop.firstMatch)}. The estimate misses where the matches are.
         </p>
         <p>
@@ -225,8 +225,8 @@
         </p>
         <p>
           At 34, the date search looks cheaper and wins.
-          <strong>34 is specific to this shop and these settings.</strong> Other data or indexes can
-          move the switch or remove it.
+          <strong>34 is specific to this table and these settings.</strong> Other data or indexes
+          can move the switch or remove it.
         </p>
         <details>
           <summary>How do I check a query in my app? <Icon name="down" /></summary>
@@ -241,9 +241,9 @@
             removed by a filter.
           </p>
           <p>
-            Try it on this shop. Look for <code>Rows Removed by Filter</code>. At LIMIT 33, Postgres
-            passed over {count(example.checked - 33)} old orders. Change 33 to 34 and look for the
-            new index name.
+            Try it on this table. Look for <code>Rows Removed by Filter</code>. At LIMIT 33,
+            Postgres passed over {count(example.checked - 33)} old orders. Change 33 to 34 and look
+            for the new index name.
           </p>
           <button
             class="explain"
@@ -257,8 +257,8 @@
           </button>
           {#if session.desk.empty || session.desk.edited}
             <p>
-              This will use your current Scratchpad database. The example needs the original shop
-              tables.
+              This will use your current Single query database. The example needs the original
+              sample tables.
             </p>
           {/if}
           <a href="https://www.postgresql.org/docs/19/using-explain.html">
@@ -445,8 +445,8 @@
           site. Run a query live for your own times.
         </p>
         <p>
-          <strong>Scratchpad</strong> works differently. We run your script once because it may
-          change data. The time shown includes recording the last statement.
+          <strong>Single query</strong> mode works differently. We run your script once because it
+          may change data. The time shown includes recording the last statement.
         </p>
         <p>
           Browser clocks can round short times to zero. A single connection, a local copy of the
@@ -504,14 +504,14 @@
         <h2>Where did the orders come from?</h2>
         <p>
           SQL generated 10,000 fictional customers and {count(data.shop.orders)} orders. One new
-          order arrives every nine minutes. A fixed random seed makes the shop repeatable.
+          order arrives every nine minutes. A fixed random seed makes the dataset repeatable.
         </p>
         <p>
           We also fix the sampling seed Postgres uses to collect statistics. You can rebuild the
           rows elsewhere and still get different estimates.
         </p>
         <details>
-          <summary>Read the SQL that creates the shop <Icon name="down" /></summary>
+          <summary>Read the SQL that creates the sample tables <Icon name="down" /></summary>
           <p>
             This is the build script. It runs on an empty installation with the
             <code>pageinspect</code> extension available.

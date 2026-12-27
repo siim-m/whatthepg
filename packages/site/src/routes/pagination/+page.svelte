@@ -1,71 +1,36 @@
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte';
+  import { untrack } from 'svelte';
   import Icon from '#lib/controls/Icon.svelte';
-  import type { Result } from '#lib/debugger/Execution.ts';
-  import { experiments, pageSql, type Pair } from '#lib/debugger/Experiments.ts';
   import { plural } from '#lib/figures/Format.ts';
   import CodeReceipt from '#lib/guide/CodeReceipt.svelte';
-  import { LiveRunner } from '#lib/guide/LiveRun.svelte.ts';
   import Metadata from '#lib/guide/Metadata.svelte';
   import { getSession } from '#lib/guide/Session.svelte.ts';
   import StoryShell from '#lib/guide/StoryShell.svelte';
-  import { rows as rowsOf } from '#lib/run/Run.ts';
 
   const { data } = $props();
   const session = getSession();
-  const runner = new LiveRunner(session.lab);
-  const scenario = experiments[2];
-
-  onDestroy(() => {
-    if (runner.busy) runner.stop();
-  });
 
   type CustomerRow = readonly (string | null)[];
 
-  let page1 = $state<readonly CustomerRow[]>(untrack(() => data.story.page1));
-  let page2 = $state<readonly CustomerRow[]>(untrack(() => data.story.page2));
-  let withTieBreak = $state(false);
-  let live = $state(false);
-  let livePair = $state.raw<Pair<Result>>();
+  const page1: readonly CustomerRow[] = untrack(() => data.story.page1);
+  const page2: readonly CustomerRow[] = untrack(() => data.story.page2);
   let selectedId = $state<string>();
 
-  const repeated = $derived.by(() => {
-    const first = new Set(page1.map((r) => r[0] ?? ''));
-
-    return new Set(page2.map((r) => r[0] ?? '').filter((id) => first.has(id)));
-  });
-
-  const totalRows = $derived(page1.length + page2.length);
-  const uniquePeople = $derived(totalRows - repeated.size);
+  const firstIds = new Set(page1.map((r) => r[0] ?? ''));
+  const repeated = new Set(page2.map((r) => r[0] ?? '').filter((id) => firstIds.has(id)));
+  const totalRows = page1.length + page2.length;
+  const uniquePeople = totalRows - repeated.size;
 
   const selectedCustomer = $derived([...page1, ...page2].find((row) => row[0] === selectedId));
-
-  const runPages = async (stable: boolean) => {
-    const statements: Pair<string> = [pageSql(0, stable), pageSql(1, stable)];
-    const pair = await runner.runPair(scenario, statements, true);
-
-    if (!pair) return;
-    livePair = pair;
-    live = true;
-    withTieBreak = stable;
-    page1 = rowsOf(pair[0].run);
-    page2 = rowsOf(pair[1].run);
-    selectedId = undefined;
-  };
+  const traceHref = 'trace?preset=pages&side=1&at=tuplesort_puttuple_common:1139';
 
   const handoff = () => {
-    const payload = {
-      preset: 'pages' as const,
-      side: 1 as const,
+    session.prepareTrace({
+      preset: 'pages',
+      side: 1,
       at: 'tuplesort_puttuple_common:1139',
       fromStory: { slug: 'pagination', title: 'Page 1 vs Page 2' },
-    };
-
-    if (livePair && runner.atlas) {
-      session.prepareTrace({ ...payload, results: livePair, atlas: runner.atlas });
-    } else {
-      session.prepareTrace(payload);
-    }
+    });
   };
 </script>
 
@@ -86,19 +51,13 @@
     aria-label="Page 1 and Page 2 customer IDs"
   >
     <div class="panel-head">
-      <strong>{withTieBreak ? 'ORDER BY country, id' : 'ORDER BY country'}</strong>
-      {#if repeated.size > 0}
-        <span class="status tag-warn">{plural(repeated.size, 'ID repeats', 'IDs repeat')}</span>
-      {:else}
-        <span class="status tag-good">{uniquePeople} distinct people</span>
-      {/if}
+      <strong>ORDER BY country</strong>
+      <span class="status tag-warn">{plural(repeated.size, 'ID repeats', 'IDs repeat')}</span>
     </div>
 
     <div class="sql-block">
       <code><b>SELECT</b> id, name, country <b>FROM</b> users</code>
-      <code>
-        <b>ORDER BY</b> country{#if withTieBreak}<mark>, id</mark>{/if}
-      </code>
+      <code><b>ORDER BY</b> country</code>
       <code class="diff-a">− <b>LIMIT</b> 10 <b>OFFSET</b> 0;</code>
       <code class="diff-b">+ <b>LIMIT</b> 10 <b>OFFSET</b> 10;</code>
     </div>
@@ -134,58 +93,25 @@
         {#if selectedCustomer}
           <strong>#{selectedCustomer[0]}</strong> {selectedCustomer[1]} ·
           {selectedCustomer[2]}{repeated.has(selectedId ?? '') ? ' · appears on both pages' : ''}
-        {:else if repeated.size > 0}
+        {:else}
           <strong>{totalRows} rows returned, only {uniquePeople} people.</strong> Click a
           highlighted ID to see both copies.
-        {:else}
-          <strong>{totalRows} rows returned, {uniquePeople} unique people.</strong> Adding
-          <code>id</code> breaks every country tie consistently.
         {/if}
       </p>
     </div>
 
-    {#if runner.error}
-      <p
-        class="alert pad"
-        role="alert"
-      >
-        {runner.error}
-      </p>
-    {/if}
-
     <div class="panel-foot controls">
-      {#if runner.busy}
-        <div
-          class="busy"
-          role="status"
-        >
-          <span class="spinner"></span>{runner.progress}
-          <button
-            class="quiet"
-            onclick={runner.stop}
-          >
-            Stop
-          </button>
-        </div>
-      {:else}
-        <div class="btn-row">
-          <button
-            class="cta"
-            onclick={() => runPages(!withTieBreak)}
-          >
-            <Icon
-              name="play"
-              size={14}
-            />{withTieBreak ? 'Remove , id tie-breaker' : 'Add , id tie-breaker'}
-          </button>
-          <button
-            class="cta-secondary"
-            onclick={() => runPages(withTieBreak)}
-          >
-            {live ? 'Run again' : 'Run live'}
-          </button>
-        </div>
-      {/if}
+      <a
+        class="cta-secondary"
+        href={traceHref}
+        onclick={handoff}
+      >
+        Edit &amp; run in SQL Tracer
+        <Icon
+          name="arrow"
+          size={15}
+        />
+      </a>
     </div>
   </section>
 
@@ -212,7 +138,7 @@
 
   <CodeReceipt
     excerpt={data.story.excerpt}
-    traceHref="trace?preset=pages&side=1&at=tuplesort_puttuple_common:1139"
+    {traceHref}
     onTrace={handoff}
     note="At the 21st user read from disk, Page 1 (bound = 10) crosses 21 > 20 and switches to a bounded heapsort. Page 2 (bound = 20) checks 21 > 40 and keeps collecting."
   />
@@ -237,12 +163,6 @@
   .sql-block b {
     color: var(--keyword);
     font-weight: 550;
-  }
-  .sql-block mark {
-    background: #7ae4be24;
-    color: var(--accent);
-    padding: 1px 5px;
-    border-radius: 4px;
   }
   .diff-a {
     color: var(--a) !important;
@@ -316,17 +236,8 @@
   .pick-info strong {
     color: var(--ink);
   }
-  .pad {
-    padding: 10px 22px;
-  }
   .controls {
     padding-block: 14px;
-  }
-  .btn-row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px;
   }
   @media (max-width: 720px) {
     .id-grid {

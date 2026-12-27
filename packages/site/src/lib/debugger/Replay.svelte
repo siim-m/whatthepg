@@ -2,9 +2,10 @@
   import type * as Atlas from '@whatthepg/trace/Atlas';
   import { onMount, untrack } from 'svelte';
   import Icon from '#lib/controls/Icon.svelte';
-  import type { Desk } from './Desk.svelte.ts';
+  import { count } from '#lib/figures/Format.ts';
+  import { letter, sides, type Desk } from './Desk.svelte.ts';
   import type { Result } from './Execution.ts';
-  import type { Name } from './Experiments.ts';
+  import type { Name, Side } from './Experiments.ts';
   import Notes from './Notes.svelte';
   import { Reel } from './Reel.svelte.ts';
   import Source from './Source.svelte';
@@ -107,6 +108,13 @@
     return () => cancelAnimationFrame(frame);
   });
 
+  const switchSide = (side: Side) => {
+    if (desk.busy || sheet.side === side) return;
+
+    if (reel.stop) sheet.highlight = reel.stop.label;
+    desk.select(side);
+  };
+
   const watch = (action: 'previous' | 'next' | 'play') => {
     const pausing = action === 'play' && highlights;
 
@@ -168,99 +176,130 @@
   bind:this={region}
 >
   <div
-    class="transport"
+    class="trace-head"
     inert={reel.expanded}
   >
-    <div class="controls">
-      <div class="row">
-        <button
-          class="square"
-          title="Previous highlight (←)"
-          aria-label="Previous highlight"
-          disabled={reel.previousStop === undefined}
-          onclick={() => watch('previous')}
-        >
-          <Icon
-            name="back"
-            size={18}
-          />
-        </button>
-        <button
-          class="play"
-          disabled={desk.busy || !reel.ready || reel.stops.length < 2}
-          onclick={() => watch('play')}
-          title="Play the recorded highlights (Space)"
-        >
-          <Icon
-            name={highlights ? 'pause' : 'play'}
-            size={15}
-          />
-          {highlights ? 'Pause' : reel.ready && reel.nextStop === undefined ? 'Replay' : 'Play'}
-          {#if highlights && reel.call}
-            {#key reel.event + '-' + reel.speed}
-              <span
-                class="meter"
-                style:--delay={reel.delay + 'ms'}
-              ></span>
-            {/key}
-          {/if}
-        </button>
-        <button
-          class="square"
-          title="Next highlight (→)"
-          aria-label="Next highlight"
-          disabled={reel.nextStop === undefined}
-          onclick={() => watch('next')}
-        >
-          <Icon
-            name="next"
-            size={18}
-          />
-        </button>
-      </div>
-      <div class="speed-row">
-        <span>
-          {#if reel.stop}
-            <span class="prefix">Highlight{' '}</span>{reel.number + 1} / {reel.stops.length}
-          {:else}
-            <span class="prefix">Recording</span>
-          {/if}
-        </span>
-        <label>
-          <select
-            aria-label="Playback speed"
-            bind:value={reel.speed}
+    {#if !sheet.sandbox}
+      <div
+        class="trace-switch"
+        role="group"
+        aria-label="Choose query trace"
+      >
+        <span class="trace-label">Tracing</span>
+        {#each sides as side (side)}
+          <button
+            class={['side-btn', sheet.side === side && 'active', side === 1 && 'b']}
+            disabled={desk.busy || !sheet.results[side]}
+            aria-pressed={sheet.side === side}
+            onclick={() => switchSide(side)}
           >
-            {#each speeds as speed (speed)}<option value={speed}>{speed}×</option>{/each}
-          </select>
-          <Icon
-            name="down"
-            size={14}
-          />
-        </label>
+            <span class={['letter', side === 1 && 'b']}>{letter(side)}</span>
+            <span>{sheet.label(side, sheet.results[side]?.sql)}</span>
+          </button>
+        {/each}
       </div>
-      {#if highlights && reel.call}
-        {#key reel.event + '-' + reel.speed}
-          <div
-            class="progress"
-            style:--delay={reel.delay + 'ms'}
-          ></div>
-        {/key}
-      {/if}
+    {:else}
+      <strong class="trace-title">C Trace</strong>
+    {/if}
+
+    <span class="spacer"></span>
+
+    <div class="controls">
+      <button
+        class="square"
+        title="Previous highlight (←)"
+        aria-label="Previous highlight"
+        disabled={reel.previousStop === undefined}
+        onclick={() => watch('previous')}
+      >
+        <Icon
+          name="back"
+          size={17}
+        />
+      </button>
+      <button
+        class="play"
+        disabled={desk.busy || !reel.ready || reel.stops.length < 2}
+        onclick={() => watch('play')}
+        title="Play the recorded highlights (Space)"
+      >
+        <Icon
+          name={highlights ? 'pause' : 'play'}
+          size={14}
+        />
+        {highlights ? 'Pause' : reel.ready && reel.nextStop === undefined ? 'Replay' : 'Play'}
+        {#if highlights && reel.call}
+          {#key reel.event + '-' + reel.speed}
+            <span
+              class="meter"
+              style:--delay={reel.delay + 'ms'}
+            ></span>
+          {/key}
+        {/if}
+      </button>
+      <button
+        class="square"
+        title="Next highlight (→)"
+        aria-label="Next highlight"
+        disabled={reel.nextStop === undefined}
+        onclick={() => watch('next')}
+      >
+        <Icon
+          name="next"
+          size={17}
+        />
+      </button>
+      <span class="step-count">
+        {#if reel.stop}
+          {reel.number + 1} / {reel.stops.length}
+        {:else}
+          #{count(reel.event + 1)}
+        {/if}
+      </span>
+      <label class="speed">
+        <select
+          aria-label="Playback speed"
+          bind:value={reel.speed}
+        >
+          {#each speeds as speed (speed)}<option value={speed}>{speed}×</option>{/each}
+        </select>
+        <Icon
+          name="down"
+          size={14}
+        />
+      </label>
     </div>
+
+    {#if highlights && reel.call}
+      {#key reel.event + '-' + reel.speed}
+        <div
+          class="progress"
+          style:--delay={reel.delay + 'ms'}
+        ></div>
+      {/key}
+    {/if}
+  </div>
+
+  <div
+    class="timeline-wrap"
+    inert={reel.expanded}
+  >
     <Timeline
       {reel}
       {explain}
     />
   </div>
+
   <div class="inspection">
     <Stops {reel} />
-    <Source {reel} />
-    <Notes
-      {reel}
-      {desk}
-      {explain}
-    />
+    <div class="stage">
+      <Notes
+        {reel}
+        {desk}
+        {explain}
+      />
+      <Source {reel} />
+    </div>
   </div>
 </div>
 
@@ -271,38 +310,90 @@
     min-height: 0;
     flex: 1;
   }
-  .transport {
-    display: grid;
-    grid-template-columns: var(--side) minmax(0, 1fr);
-    height: clamp(94px, 12vh, 144px);
+  .trace-head {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 16px;
+    min-height: 50px;
     background: #12171c;
-    border-bottom: 1px solid var(--rule);
+    border-bottom: 1px solid var(--hair);
     flex: none;
+    flex-wrap: wrap;
+  }
+  .trace-title {
+    font-size: 14px;
+    font-weight: 620;
+    color: var(--ink);
+  }
+  .trace-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .trace-label {
+    font-size: 12.5px;
+    color: var(--soft);
+    margin-right: 2px;
+  }
+  .side-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 10px 0 6px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 560;
+    line-height: 1;
+  }
+  .side-btn:hover:enabled {
+    color: var(--ink);
+    background: var(--raised);
+  }
+  .side-btn.active {
+    background: var(--raised);
+    border-color: #83d9ff55;
+    color: var(--ink);
+  }
+  .side-btn.active.b {
+    border-color: #c5abff55;
   }
   .controls {
     display: flex;
-    flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 5px;
-    position: relative;
-    border-right: 1px solid var(--rule);
-    padding: 8px 7px 3px;
-  }
-  .row,
-  .speed-row,
-  .play,
-  label {
-    display: flex;
-    align-items: center;
-  }
-  .row {
-    justify-content: center;
     gap: 6px;
-    width: 100%;
   }
-  .row .square {
+  .controls .square {
     color: var(--muted);
+  }
+  .play {
+    position: relative;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-width: 96px;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 7px;
+    background: var(--raised);
+    border: 1px solid #414a56;
+    color: var(--ink);
+    font-weight: 620;
+    line-height: 1;
+    font-size: 13px;
+  }
+  .play:hover:enabled {
+    background: #323b47;
+  }
+  .play :global(svg) {
+    color: var(--gold);
   }
   .meter {
     position: absolute;
@@ -312,56 +403,36 @@
     animation: pass var(--delay) linear forwards;
     pointer-events: none;
   }
-  .play {
-    position: relative;
-    overflow: hidden;
-    justify-content: center;
-    gap: 8px;
-    min-width: 143px;
-    min-height: 36px;
-    border-radius: 7px;
-    background: var(--raised);
-    border: 1px solid #414a56;
-    color: var(--ink);
-    font-weight: 630;
-    line-height: 1;
-    font-size: 14px;
-    padding-top: 1px;
-  }
-  .play:hover {
-    background: #323b47;
-  }
-  .play :global(svg) {
-    color: var(--gold);
-    margin-top: -1px;
-  }
-  .speed-row {
-    justify-content: center;
-    gap: 15px;
+  .step-count {
+    font: 500 12.5px var(--mono);
     color: var(--muted);
-    font-size: 12.5px;
+    padding: 0 4px;
+    white-space: nowrap;
   }
-  label {
+  .speed {
     position: relative;
+    display: inline-flex;
+    align-items: center;
   }
-  select {
+  .speed select {
     font-size: 12px;
     font-weight: 600;
     appearance: none;
     color: var(--ink);
-    border-radius: 4px;
+    border-radius: 5px;
     background: transparent;
-    padding: 4px 14px 4px 5px;
+    padding: 4px 16px 4px 6px;
   }
-  select:hover {
+  .speed select:hover {
     background: var(--raised);
   }
-  option {
+  .speed option {
     background: var(--panel);
   }
-  label :global(svg) {
+  .speed :global(svg) {
     position: absolute;
-    right: 0;
+    right: 2px;
+    color: var(--muted);
     pointer-events: none;
   }
   .progress {
@@ -380,83 +451,51 @@
       transform: scaleX(1);
     }
   }
+  .timeline-wrap {
+    background: #12171c;
+    border-bottom: 1px solid var(--rule);
+    flex: none;
+  }
   .inspection {
     display: grid;
-    grid-template-columns: var(--side) minmax(0, 1fr) var(--right);
+    grid-template-columns: clamp(220px, 21vw, 272px) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     min-height: 0;
     flex: 1;
   }
-  @media (max-width: 1060px) and (min-width: 861px) {
-    .play {
-      min-width: 124px;
-      font-size: 13px;
-    }
-    .row {
-      gap: 2px;
-    }
-  }
-  @media (min-width: 861px) and (max-height: 829px) {
-    .transport {
-      height: 86px;
-    }
+  .stage {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
   }
   @media (max-width: 860px) {
+    .trace-head {
+      padding: 8px 12px;
+      gap: 8px;
+    }
+    .trace-label {
+      display: none;
+    }
+    .play {
+      min-width: 82px;
+      padding: 0 10px;
+    }
     .inspection {
       display: flex;
       flex-direction: column;
     }
-    .transport {
-      position: sticky;
-      top: var(--replay-offset, -90px);
-      z-index: 3;
-      height: auto;
-      display: flex;
-      flex-direction: column-reverse;
-    }
-    .controls {
-      flex-direction: row;
-      justify-content: space-between;
-      border-top: 1px solid var(--hair);
-      border-right: none;
-      padding: 5px 13px 6px 6px;
-      gap: 5px;
-    }
-    .row {
-      width: auto;
-      gap: 1px;
-    }
-    .play {
-      min-width: 126px;
-      font-size: 13px;
-    }
-    .speed-row {
-      gap: 7px;
-      font-size: 12px;
-    }
-    select {
-      min-height: 32px;
-    }
-    .progress {
-      inset: auto 0 -1px;
+    .stage {
+      flex: none;
     }
   }
-  @media (max-width: 397px) {
-    .speed-row {
-      gap: 4px;
-    }
-    .speed-row > span {
-      min-width: 32px;
-      text-align: right;
-    }
-    .row .square {
-      width: 32px;
+  @media (max-width: 460px) {
+    .trace-head .spacer {
+      display: none;
     }
     .controls {
-      padding-inline: 6px 9px;
-    }
-    .speed-row .prefix {
-      display: none;
+      width: 100%;
+      justify-content: space-between;
     }
   }
 </style>

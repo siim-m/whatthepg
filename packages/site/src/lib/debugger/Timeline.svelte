@@ -113,7 +113,7 @@
           size={16}
         />
       </button>
-      <span class="at">{count(reel.event + 1)}<span>/ {count(trace.eventCount)}</span></span>
+      <span class="at">{count(reel.event + 1)}<span>{' / ' + count(trace.eventCount)}</span></span>
       <button
         class="square"
         title="Next event"
@@ -180,7 +180,7 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    padding: 4px 20px 11px;
+    padding: 3px 16px 9px;
     gap: 3px;
   }
   .key,
@@ -244,10 +244,9 @@
   }
   .chart {
     position: relative;
-    flex: 1;
+    height: 42px;
     background-size: 5% 100%;
     background-image: linear-gradient(to right, #ffffff0b 1px, transparent 1px);
-    min-height: 32px;
     isolation: isolate;
   }
   canvas,

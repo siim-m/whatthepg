@@ -9,18 +9,21 @@
 
   const { desk, explain }: { readonly desk: Desk; readonly explain: () => void } = $props();
   const sheet = $derived(desk.sheet);
+  const single = $derived(sheet.sandbox);
   const result = $derived(sheet.result);
   const reply = $derived(result?.run.reply);
   const set = $derived(reply?.results.at(-1));
   const plans = $derived(result?.run.plans ?? []);
   const a = $derived(sheet.results[0]);
   const b = $derived(sheet.results[1]);
-  const pages = $derived(sheet.scenario.key === 'pages' && sheet.comparable);
+  const pages = $derived(!single && sheet.scenario.key === 'pages' && sheet.comparable);
   const repeated = $derived(pages && a && b ? repeatedIds(a, b) : undefined);
 
   const data = $derived(
     sheet.results.map((entry) => (entry && !entry.run.reply.error ? workOf(entry.run) : undefined))
   );
+
+  const singleStats = $derived(result && !reply?.error ? workOf(result.run) : undefined);
 
   const duration = (ms: number) => {
     if (!ms) return 'under 1 ms';
@@ -74,7 +77,7 @@
 
     if (sheet.changed) return 'SQL changed. Showing the previous run.';
 
-    if (a && b && a.sql.trim() === b.sql.trim() && !sheet.sandbox)
+    if (a && b && a.sql.trim() === b.sql.trim() && !single)
       return 'Same SQL on both sides. Timings can vary.';
 
     if (difference) return difference;
@@ -82,17 +85,15 @@
     if (a?.run.isLive && b?.run.isLive && !!a.timing !== !!b.timing)
       return (a.timing ? 'B' : 'A') + ' includes recording. Times aren’t directly comparable.';
 
-    if (sheet.sandbox || (result?.run.isLive && !result.timing)) return 'Time includes recording.';
-
-    if (!sheet.other) return 'Run both to compare times.';
-
-    if (!a?.run.isLive || !b?.run.isLive) return 'Run both to compare times.';
+    if (!sheet.other || !a?.run.isLive || !b?.run.isLive)
+      return 'Run both to measure live timings.';
 
     return 'Only the last statement is recorded.';
   });
 
   const showDiff = $derived(
-    !!a &&
+    !single &&
+      !!a &&
       !!b &&
       !a.run.reply.error &&
       !b.run.reply.error &&
@@ -100,9 +101,21 @@
       !!b.run.trace.eventCount
   );
 
-  const views = $derived(
-    showDiff ? (['work', 'rows', 'plan', 'diff'] as const) : (['work', 'rows', 'plan'] as const)
-  );
+  const views = $derived.by(() => {
+    if (single) return ['rows', 'plan'] as const;
+
+    return showDiff
+      ? (['work', 'rows', 'plan', 'diff'] as const)
+      : (['work', 'rows', 'plan'] as const);
+  });
+
+  const activeView = $derived.by(() => {
+    if (single && (sheet.view === 'work' || sheet.view === 'diff')) return 'rows' as const;
+
+    if (!showDiff && sheet.view === 'diff') return 'work' as const;
+
+    return sheet.view;
+  });
 
   const labels = { work: 'Compare', rows: 'Rows', plan: 'Plan', diff: 'Splits' };
 </script>
@@ -114,16 +127,38 @@
   <div class="toolbar">
     {#each views as view (view)}
       <button
-        class={['tab', sheet.view === view && 'active']}
-        aria-pressed={sheet.view === view}
+        class={['tab', activeView === view && 'active']}
+        aria-pressed={activeView === view}
         onclick={() => (sheet.view = view)}
       >
         {labels[view]}
         {#if view === 'rows' && set}<span class="row-total">{count(set.rowCount)}</span>{/if}
       </button>
     {/each}
+
+    {#if !single && (activeView === 'rows' || activeView === 'plan')}
+      <div
+        class="side-pick"
+        role="group"
+        aria-label="Choose query output"
+      >
+        {#each sides as side (side)}
+          <button
+            class={['side-pill', sheet.side === side && 'picked']}
+            disabled={desk.busy}
+            aria-pressed={sheet.side === side}
+            onclick={() => desk.select(side)}
+          >
+            <span class={['letter', side === 1 && 'b']}>{letter(side)}</span>
+            <span>{titleOf(side)}</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
+
     <span class="spacer"></span>
-    {#if result}
+
+    {#if !single && result}
       <span
         class={['origin', result.run.isLive && 'live', sheet.changed && 'stale']}
         title={result.sql}
@@ -132,7 +167,31 @@
       </span>
     {/if}
   </div>
-  {#if sheet.view === 'work'}
+
+  {#if single && result && singleStats}
+    <div class="single-stats">
+      <button
+        class="stat-time"
+        onclick={explain}
+        title="How timing works"
+      >
+        {time(result)}
+        <Icon
+          name="info"
+          size={12}
+        />
+      </button>
+      {#if singleStats.checked !== undefined}
+        <span>{plural(singleStats.checked, 'row', 'rows')} checked</span>
+      {/if}
+      <span>{count(result.run.totals.calls)} C calls</span>
+      {#if singleStats.method}
+        <span>{singleStats.method}</span>
+      {/if}
+    </div>
+  {/if}
+
+  {#if activeView === 'work'}
     <div class="comparison">
       <div class="matrix">
         <div class="label head">Last statement</div>
@@ -142,13 +201,10 @@
             class={['variant', side === 1 && 'other', side === sheet.side && 'picked']}
             disabled={desk.busy}
             onclick={() => desk.select(side)}
-            title={entry ? entry.sql : 'Open ' + titleOf(side)}
+            title={entry ? entry.sql : 'Trace ' + titleOf(side)}
           >
             <span class={['letter', side === 1 && 'b']}>{letter(side)}</span>
             {titleOf(side)}
-            {#if entry && sheet.side !== side && entry.run.isLive !== result?.run.isLive}
-              <span class="small">{entry.run.isLive ? 'Live' : 'Saved'}</span>
-            {/if}
             {#if entry && entry.sql !== sheet.text[side]}<span class="small">Earlier</span>{/if}
           </button>
         {/each}
@@ -232,26 +288,17 @@
               size={14}
             />
           </button>
-          {#if sheet.comparable && sheet.pristine}
-            <button
-              class="fix"
-              disabled={desk.busy}
-              onclick={desk.tieBreak}
-            >
-              Try country, id
-            </button>
-          {/if}
         {:else}
           <span class={sheet.changed ? 'warn' : ''}>{note}</span>
-          {#if result?.timing && !sheet.changed}
-            <button
-              class="link extra"
-              title="How timing works"
-              onclick={explain}
-            >
-              {letter(result.side)} with recording {duration(result.run.milliseconds)}
-            </button>
-          {/if}
+        {/if}
+        {#if result?.timing && !sheet.changed}
+          <button
+            class="link extra"
+            title="How timing works"
+            onclick={explain}
+          >
+            {letter(result.side)} with recording {duration(result.run.milliseconds)}
+          </button>
         {/if}
       </div>
     </div>
@@ -266,14 +313,14 @@
       {#if reply.error.hint}<p>{reply.error.hint}</p>{/if}
       <pre>{result.run.sql}</pre>
     </div>
-  {:else if sheet.view === 'diff' && a && b && desk.atlas}
+  {:else if activeView === 'diff' && a && b && desk.atlas}
     <Differences
       {desk}
       {a}
       {b}
       atlas={desk.atlas}
     />
-  {:else if sheet.view === 'rows'}
+  {:else if activeView === 'rows'}
     {#if set && set.rows.length}
       {#key result}
         <div class="scroll">
@@ -309,17 +356,6 @@
           </span>
           {#if repeated}
             <span class="warn">{repeated.size} repeated IDs</span>
-          {:else}
-            <button
-              class="link"
-              onclick={() => (sheet.view = 'work')}
-            >
-              Compare
-              <Icon
-                name="arrow"
-                size={14}
-              />
-            </button>
           {/if}
         </div>
       {/key}
@@ -389,11 +425,58 @@
   }
   .output > .toolbar {
     flex-shrink: 0;
+    gap: 6px;
   }
   .row-total {
     font: 500 11px var(--mono);
     letter-spacing: -0.4px;
     color: var(--muted);
+  }
+  .side-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: 8px;
+    padding: 2px;
+    border-radius: 6px;
+    background: var(--base);
+    border: 1px solid var(--hair);
+  }
+  .side-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 8px 0 4px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 560;
+    color: var(--muted);
+  }
+  .side-pill.picked {
+    background: var(--raised);
+    color: var(--ink);
+  }
+  .single-stats {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    padding: 8px 16px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--hair);
+    font: 500 12.5px var(--mono);
+    color: var(--muted);
+  }
+  .stat-time {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--ink);
+    font: inherit;
+  }
+  .stat-time:hover {
+    color: var(--accent);
   }
   .origin {
     display: flex;
@@ -421,25 +504,22 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
-    justify-content: center;
     overflow: auto;
   }
   .matrix {
     display: grid;
-    grid-template-columns: 26% minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: 1.2fr repeat(4, 1fr);
-    flex: 1;
+    grid-template-columns: minmax(120px, 24%) minmax(0, 1fr) minmax(0, 1fr);
     padding: 4px 18px 6px;
-    font-size: 13px;
-    min-height: 139px;
-    column-gap: 12px;
+    font-size: 13.5px;
+    column-gap: 14px;
   }
   .matrix > * {
     display: flex;
     align-items: center;
+    min-height: 36px;
     min-width: 0;
     border-bottom: 1px solid var(--hair);
-    gap: 6px;
+    gap: 7px;
   }
   .matrix > *:nth-last-child(-n + 3) {
     border: 0;
@@ -456,7 +536,7 @@
     color: var(--accent);
   }
   .metric {
-    font: 500 clamp(13px, 1vw, 15px)/1.3 var(--mono);
+    font: 500 14px/1.3 var(--mono);
     position: relative;
     letter-spacing: -0.3px;
   }
@@ -464,7 +544,7 @@
     background: #83d9ff1a;
     border-inline-end: 2px solid #83d9ff9c;
     position: absolute;
-    inset: 12% auto 12% 0;
+    inset: 14% auto 14% 0;
     transition: width 0.34s;
     box-sizing: border-box;
   }
@@ -478,7 +558,7 @@
   }
   .metric.method,
   .untimed {
-    font: 500 14px/1.1 var(--font-sans);
+    font: 500 13.5px/1.2 var(--font-sans);
     letter-spacing: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -491,10 +571,10 @@
     color: var(--muted);
   }
   .variant {
-    font-size: 14px;
+    font-size: 13.5px;
     font-weight: 600;
     justify-content: flex-start;
-    letter-spacing: -0.25px;
+    letter-spacing: -0.2px;
     color: var(--muted);
     overflow: hidden;
   }
@@ -520,14 +600,13 @@
     align-items: center;
     gap: 8px;
     justify-content: space-between;
-    min-height: 34px;
+    min-height: 36px;
     background: var(--surface);
     border-top: 1px solid var(--hair);
     padding: 4px 18px;
     color: var(--muted);
   }
-  .link,
-  .fix {
+  .link {
     color: var(--accent);
     font-weight: 560;
     display: flex;
@@ -535,8 +614,7 @@
     gap: 4px;
     font-size: 13px;
   }
-  .link:hover,
-  .fix:hover {
+  .link:hover {
     text-decoration: underline;
   }
   .link.extra {
@@ -552,6 +630,7 @@
     overflow: auto;
     min-width: 0;
     flex: 1;
+    max-height: 250px;
     overscroll-behavior: contain;
   }
   table {
@@ -596,10 +675,8 @@
     gap: 5px;
     font-size: 14px;
     flex: 1;
-    min-height: 100%;
-  }
-  .output > .empty-output {
-    min-height: 0;
+    min-height: 150px;
+    padding: 20px;
   }
   .error,
   .plans,
@@ -648,116 +725,44 @@
     font-size: 12px;
     margin-top: 3px;
   }
-  @media (min-width: 1530px) {
-    .matrix,
-    .variant,
-    .metric.method {
-      font-size: 15px;
+  @media (max-width: 860px) {
+    .matrix {
+      grid-template-columns: 32% minmax(0, 1fr) minmax(0, 1fr);
+      padding-inline: 14px;
+      font-size: 12.5px;
+      column-gap: 8px;
     }
     .foot {
-      font-size: 14px;
+      padding-inline: 14px;
     }
-  }
-  @media (max-width: 1110px) {
+    .side-pill span:last-child {
+      display: none;
+    }
+    .side-pill {
+      padding: 0 4px;
+    }
     .link.extra {
       display: none;
     }
-    .matrix {
-      font-size: 12px;
-      column-gap: 6px;
-      padding-inline: 12px;
-    }
-    .metric.method {
-      font-size: 13px;
-    }
   }
-  @media (max-width: 860px) {
-    .foot .fix,
-    .foot .link {
-      min-height: 36px;
+  @media (max-width: 480px) {
+    .output .toolbar {
+      gap: 2px;
+      padding-inline: 6px;
     }
-    .output {
-      height: 245px;
-    }
-    .matrix {
-      grid-template-columns: 30% minmax(0, 1fr) minmax(0, 1fr);
-      padding-inline: 14px;
-    }
-    .foot {
-      padding-inline: 14px;
-      min-height: 35px;
+    .output .toolbar .tab {
+      font-size: 12.5px;
+      padding-inline: 7px;
+      gap: 4px;
     }
     .origin {
-      font-size: 12px;
-      margin-right: 2px;
-    }
-    .variant {
-      font-size: 13px;
+      display: none;
     }
     .metric {
       font-size: 12.5px;
     }
     .metric.untimed {
-      font-size: 11.5px;
-    }
-    .small {
-      display: none;
-    }
-  }
-  @media (max-width: 385px) {
-    .origin {
       font-size: 11px;
-      gap: 4px;
-    }
-    .matrix {
-      font-size: 11.5px;
-    }
-    .output .toolbar {
-      gap: 0;
-      padding-inline: 7px;
-    }
-    .output .tab {
-      font-size: 13px;
-      padding: 0 7px;
-    }
-    .link,
-    .fix {
-      font-size: 12px;
-    }
-  }
-  @media (max-width: 480px) {
-    .output .toolbar {
-      gap: 0;
-      padding-inline: 5px;
-    }
-    .output .toolbar .tab {
-      font-size: 12.5px;
-      padding-inline: 7px;
-      gap: 4px;
-    }
-    .output .origin {
-      font-size: 11.5px;
-      margin-right: 4px;
-    }
-  }
-  @media (max-width: 345px) {
-    .metric.untimed {
-      font-size: 10px;
-      letter-spacing: -0.3px;
-    }
-    .foot {
-      font-size: 11.5px;
-      padding-inline: 9px;
-      gap: 4px;
-    }
-    .output .row-total {
-      display: none;
-    }
-    .output .toolbar .tab {
-      padding-inline: 6px;
-    }
-    .output .origin {
-      font-size: 10px;
     }
   }
 </style>

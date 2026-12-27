@@ -59,8 +59,8 @@
 <div class="body">
   {#if sheet.sandbox}
     <p>
-      Scratchpad uses its own database. Changes stay until you reset or reload. Compare presets run
-      on fresh copies.
+      Single query uses its own database. Changes stay until you reset or reload. Compare presets
+      run on fresh copies.
     </p>
     {#if desk.catalogError}<p class="error">{desk.catalogError}</p>{/if}
   {:else}
@@ -68,13 +68,13 @@
       10,000 fictional users and 100,000 orders, one every nine minutes. Each comparison starts from
       a fresh copy.
     </p>
-    <p>To keep tables or indexes between runs, switch to Scratchpad.</p>
+    <p>To keep tables or indexes between runs, switch to Single query.</p>
     {#if guide}
       <a
         class="recipe"
         href="how-it-works#shop"
       >
-        See the SQL that creates the shop
+        See the SQL that creates the sample tables
         <Icon
           name="arrow"
           size={15}
@@ -179,7 +179,7 @@
       onclick={playground}
       disabled={desk.busy}
     >
-      Open Scratchpad
+      Open Single query
       <Icon
         name="arrow"
         size={15}

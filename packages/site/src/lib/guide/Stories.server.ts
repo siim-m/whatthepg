@@ -35,7 +35,6 @@ export interface Excerpt {
 export interface HomeCard {
   readonly slug: 'sixth' | 'limit' | 'pagination' | 'already';
   readonly preset: RecordingKey;
-  readonly title: string;
   readonly question: string;
   readonly sqlLabel: string;
   readonly metricA: { readonly label: string; readonly value: string; readonly slow?: boolean };
@@ -214,39 +213,10 @@ const computeStories = async () => {
   const pagesRuns = pairFor('pages');
   const alreadyRuns = pairFor('already');
 
-  const [
-    sixthLine,
-    sixthCostLine,
-    limitFuzzLine,
-    limitFinalLine,
-    pagesLine,
-    alreadyMulLine,
-    alreadyLoopLine,
-  ] = await Promise.all([
+  const [sixthLine, limitFuzzLine, pagesLine, alreadyLoopLine] = await Promise.all([
     excerpt(sixthRuns, 'choose_custom_plan', 1212, 5, 3, ['Run 5', 'Run 6'], [0, 0]),
-    excerpt(sixthRuns, 'choose_custom_plan', 1227, 3, 3, ['Run 5', 'Run 6'], [0, 1], 'not reached'),
     excerpt(limitRuns, 'compare_path_costs_fuzzily', 199, 4, 4, ['LIMIT 33', 'LIMIT 34'], [0, 0]),
-    excerpt(
-      limitRuns,
-      'compare_path_costs',
-      97,
-      2,
-      3,
-      ['LIMIT 33', 'LIMIT 34'],
-      [0, 0],
-      'eliminated earlier'
-    ),
     excerpt(pagesRuns, 'tuplesort_puttuple_common', 1139, 2, 5, ['Page 1', 'Page 2'], [20, 20]),
-    excerpt(
-      alreadyRuns,
-      'clauselist_selectivity_ext',
-      255,
-      2,
-      3,
-      ['City only', 'City + country'],
-      [0, 0],
-      '1 filter (not multiplied)'
-    ),
     excerpt(
       alreadyRuns,
       'initial_cost_nestloop',
@@ -272,14 +242,6 @@ const computeStories = async () => {
     valueB: `${limit34Decision.margin.left} > ${limit34Decision.margin.right} is true`,
   };
 
-  const limitFinalVerified: Excerpt = {
-    ...limitFinalLine,
-    valueA: 'Date plan pruned earlier',
-    valueB: limit34Decision.final
-      ? `${limit34Decision.final.left} < ${limit34Decision.final.right} is true`
-      : limitFinalLine.valueB,
-  };
-
   const sixth5 = summary.sixth.executions[4];
   const sixth6 = summary.sixth.executions[5];
   const lim33 = summary.limit.points.find((p) => p.limit === 33);
@@ -300,7 +262,6 @@ const computeStories = async () => {
     {
       slug: 'sixth',
       preset: 'sixth',
-      title: 'The 6th run',
       question: 'Why does the exact same query slow down on the 6th run?',
       sqlLabel: "EXECUTE recent('cancelled') · Run 5 → 6",
       metricA: {
@@ -323,7 +284,6 @@ const computeStories = async () => {
     {
       slug: 'limit',
       preset: 'limit',
-      title: 'LIMIT 33 vs 34',
       question: 'Can asking for one more row make a query 40× faster?',
       sqlLabel: 'ORDER BY id LIMIT 33 → 34',
       metricA: {
@@ -346,7 +306,6 @@ const computeStories = async () => {
     {
       slug: 'pagination',
       preset: 'pages',
-      title: 'Page 1 vs Page 2',
       question: 'Why does the same person appear on two pages?',
       sqlLabel: 'ORDER BY country LIMIT 10 OFFSET 0 → 10',
       metricA: { label: '20 rows returned', value: `${20 - repeatedCount} people` },
@@ -362,7 +321,6 @@ const computeStories = async () => {
     {
       slug: 'already',
       preset: 'already',
-      title: 'Already true',
       question: 'Why does adding a true condition make a query 50× slower?',
       sqlLabel: "city = 'Reykjavik' + AND country = 'Iceland'",
       metricA: {
@@ -389,7 +347,6 @@ const computeStories = async () => {
     sixth: {
       facts: summary.sixth,
       excerpt: sixthLine,
-      costExcerpt: sixthCostLine,
     },
     limit: {
       facts: summary.limit,
@@ -398,7 +355,6 @@ const computeStories = async () => {
         { id: limit34Decision.id, date: limit34Decision.date },
       ] as const,
       excerpt: limitFuzzVerified,
-      finalExcerpt: limitFinalVerified,
     },
     pagination: {
       facts: summary.pages,
@@ -408,7 +364,6 @@ const computeStories = async () => {
     },
     already: {
       facts: summary.already,
-      multiplyExcerpt: alreadyMulLine,
       loopExcerpt: alreadyLoopLine,
     },
   };

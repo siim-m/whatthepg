@@ -104,7 +104,7 @@
 
 <style>
   main {
-    width: min(100%, 960px);
+    width: min(100%, 780px);
     padding: clamp(24px, 4.2vh, 46px) var(--outer) 64px;
     margin: 0 auto;
   }
@@ -155,7 +155,6 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
-    max-width: 68ch;
   }
   .content :global(section.prose h2) {
     font-size: clamp(22px, 2.2vw, 28px);

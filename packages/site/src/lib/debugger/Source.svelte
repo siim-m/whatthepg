@@ -237,6 +237,7 @@
     min-width: 0;
   }
   .source {
+    flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;

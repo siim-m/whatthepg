@@ -45,12 +45,13 @@
   let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
   const sheet = $derived(desk.sheet);
+  const single = $derived(sheet.sandbox);
   const active = $derived(sheet.result);
   const a = $derived(sheet.results[0]);
   const b = $derived(sheet.results[1]);
 
   const hasSplits = $derived(
-    !sheet.sandbox &&
+    !single &&
       !!a &&
       !!b &&
       !a.run.reply.error &&
@@ -65,15 +66,15 @@
     }
   });
 
-  const syncUrl = (key: PresetKey, scratch = false) => {
+  const syncUrl = (key: PresetKey, isSingle = false) => {
     const url = new URL(page.url.href);
     url.hash = '';
     url.searchParams.delete('at');
     url.searchParams.delete('side');
     url.searchParams.delete('empty');
 
-    if (scratch) {
-      url.searchParams.set('mode', 'scratch');
+    if (isSingle) {
+      url.searchParams.set('mode', 'single');
       url.searchParams.delete('preset');
     } else {
       url.searchParams.delete('mode');
@@ -92,10 +93,10 @@
     syncUrl(key, key === 'sql');
   };
 
-  const setMode = (mode: 'compare' | 'scratch') => {
+  const setMode = (mode: 'compare' | 'single') => {
     if (desk.busy) return;
 
-    if (mode === 'scratch') {
+    if (mode === 'single') {
       desk.open('sql');
       desk.sheet.view = 'rows';
       mobileTab = 'sql';
@@ -107,7 +108,7 @@
   };
 
   const requestReset = (empty: boolean) => {
-    if (sheet.sandbox && (desk.edited || !sheet.pristine)) {
+    if (single && (desk.edited || !sheet.pristine)) {
       popup = empty ? 'empty' : 'reset';
 
       return;
@@ -131,8 +132,8 @@
     url.search = '';
     url.hash = '';
 
-    if (sheet.sandbox) {
-      url.searchParams.set('mode', 'scratch');
+    if (single) {
+      url.searchParams.set('mode', 'single');
     } else if (sheet.pristine && sheet.scenario.key !== 'compare') {
       url.searchParams.set('preset', sheet.scenario.key);
     } else {
@@ -169,9 +170,7 @@
       void desk.openAt(handoff.preset, {
         side: handoff.side,
         at: handoff.at,
-        results: handoff.results,
         sql: handoff.sql,
-        atlas: handoff.atlas,
       });
 
       return;
@@ -187,7 +186,9 @@
       return;
     }
 
-    if (params.get('mode') === 'scratch') {
+    const modeParam = params.get('mode');
+
+    if (modeParam === 'single' || modeParam === 'scratch') {
       desk.open('sql');
       desk.sheet.view = 'rows';
 
@@ -222,104 +223,105 @@
 />
 
 <div
-  class="studio tracer-app"
+  class="studio site-page tracer-app"
   data-ready={ready ? '' : undefined}
 >
   <TopBar current="trace" />
 
   <div class="controls-bar">
-    {#if fromStory}
-      <a
-        class="back-story"
-        href={fromStory.slug}
-      >
-        <Icon
-          name="left"
-          size={15}
-        /><span>{fromStory.title}</span>
-      </a>
-    {/if}
-
-    <div
-      class="mode-switch"
-      role="group"
-      aria-label="Tracer mode"
-    >
-      <button
-        class={!sheet.sandbox ? 'active' : ''}
-        aria-pressed={!sheet.sandbox}
-        disabled={desk.busy}
-        onclick={() => setMode('compare')}
-      >
-        Compare A vs B
-      </button>
-      <button
-        class={sheet.sandbox ? 'active' : ''}
-        aria-pressed={sheet.sandbox}
-        disabled={desk.busy}
-        onclick={() => setMode('scratch')}
-      >
-        Scratchpad
-      </button>
-    </div>
-
-    {#if !sheet.sandbox}
-      <label class="preset-picker">
-        <span class="sr-only">Choose a preset</span>
-        <select
-          aria-label="Choose a SQL preset"
-          disabled={desk.busy}
-          value={sheet.scenario.key}
-          onchange={(e) => {
-            const next = validPreset(e.currentTarget.value);
-
-            if (next) selectPreset(next);
-          }}
-        >
-          <optgroup label="Featured stories">
-            {#each featured as item (item.key)}
-              <option value={item.key}>{item.name}</option>
-            {/each}
-          </optgroup>
-          <optgroup label="More Postgres quirks">
-            {#each moreQuirks as item (item.key)}
-              <option value={item.key}>{item.name}</option>
-            {/each}
-          </optgroup>
-          <optgroup label="Custom">
-            <option value={compareBlank.key}>{compareBlank.name}</option>
-          </optgroup>
-        </select>
-        <Icon
-          name="down"
-          size={15}
-        />
-      </label>
-    {:else}
-      <div class="scratch-tools">
-        <button
-          class="quiet"
-          disabled={desk.busy}
-          onclick={() => requestReset(!desk.empty)}
-        >
-          {desk.empty ? 'Load sample shop' : 'Start empty'}
-        </button>
-        <button
-          class="quiet"
-          disabled={desk.busy}
-          onclick={() => requestReset(desk.empty)}
+    <div class="controls-inner">
+      {#if fromStory}
+        <a
+          class="back-story"
+          href={fromStory.slug}
+          title={'Back to ' + fromStory.title}
         >
           <Icon
-            name="run"
+            name="left"
             size={14}
-          />Reset
+          /><span>Back to story</span>
+        </a>
+      {/if}
+
+      <div
+        class="mode-switch"
+        role="group"
+        aria-label="Tracer mode"
+      >
+        <button
+          class={!single ? 'active' : ''}
+          aria-pressed={!single}
+          disabled={desk.busy}
+          onclick={() => setMode('compare')}
+        >
+          Compare
+        </button>
+        <button
+          class={single ? 'active' : ''}
+          aria-pressed={single}
+          disabled={desk.busy}
+          onclick={() => setMode('single')}
+        >
+          Single query
         </button>
       </div>
-    {/if}
 
-    <span class="spacer"></span>
+      {#if !single}
+        <label class="preset-picker">
+          <span class="sr-only">Choose a preset</span>
+          <select
+            aria-label="Choose a SQL preset"
+            disabled={desk.busy}
+            value={sheet.scenario.key}
+            onchange={(e) => {
+              const next = validPreset(e.currentTarget.value);
 
-    {#if !sheet.sandbox}
+              if (next) selectPreset(next);
+            }}
+          >
+            <optgroup label="Featured stories">
+              {#each featured as item (item.key)}
+                <option value={item.key}>{item.name}</option>
+              {/each}
+            </optgroup>
+            <optgroup label="More Postgres quirks">
+              {#each moreQuirks as item (item.key)}
+                <option value={item.key}>{item.name}</option>
+              {/each}
+            </optgroup>
+            <optgroup label="Custom">
+              <option value={compareBlank.key}>{compareBlank.name}</option>
+            </optgroup>
+          </select>
+          <Icon
+            name="down"
+            size={14}
+          />
+        </label>
+      {:else}
+        <div class="single-tools">
+          <button
+            class="quiet tool-btn"
+            disabled={desk.busy}
+            onclick={() => requestReset(!desk.empty)}
+          >
+            {desk.empty ? 'Load sample tables' : 'Start empty'}
+          </button>
+          <button
+            class="quiet tool-btn"
+            disabled={desk.busy}
+            onclick={() => requestReset(desk.empty)}
+          >
+            <Icon
+              name="run"
+              size={14}
+            />Reset
+          </button>
+        </div>
+      {/if}
+
+      <span class="spacer"></span>
+
       <button
         class="quiet tool-btn"
         onclick={() => (popup = 'tables')}
@@ -330,13 +332,15 @@
         /><span>{desk.tables.length} {desk.tables.length === 1 ? 'table' : 'tables'}</span>
       </button>
 
-      <button
-        class="quiet tool-btn"
-        onclick={copyLink}
-      >
-        {copied ? 'Link copied' : 'Copy link'}
-      </button>
-    {/if}
+      {#if !single}
+        <button
+          class="quiet tool-btn"
+          onclick={copyLink}
+        >
+          {copied ? 'Link copied' : 'Copy link'}
+        </button>
+      {/if}
+    </div>
   </div>
 
   <div
@@ -350,9 +354,9 @@
       aria-selected={mobileTab === 'sql'}
       onclick={() => (mobileTab = 'sql')}
     >
-      SQL & Results
+      SQL &amp; Results
     </button>
-    {#if !sheet.sandbox}
+    {#if !single}
       <button
         role="tab"
         class={['tab', mobileTab === 'splits' && 'active']}
@@ -373,20 +377,19 @@
   </div>
 
   <main class="workspace">
-    <div class={['top-pane', mobileTab !== 'sql' && 'mobile-hidden']}>
+    <section class={['query-card', single && 'is-single', mobileTab !== 'sql' && 'mobile-hidden']}>
       <Editor
         {desk}
         reset={requestReset}
-        showTables={() => (popup = 'tables')}
-        single={sheet.sandbox ? () => void desk.execute(false) : undefined}
+        {single}
       />
       <Output
         {desk}
         explain={() => explain('time')}
       />
-    </div>
+    </section>
 
-    {#if !sheet.sandbox && mobileTab === 'splits'}
+    {#if !single && mobileTab === 'splits'}
       <section
         class="mobile-splits"
         aria-label="Where Postgres split"
@@ -437,13 +440,13 @@
         </div>
       {:else}
         <div class="trace-empty">
-          {#if !sheet.sandbox}
+          {#if !single}
             <h2>{sheet.scenario.name}</h2>
           {/if}
           <p>
-            {sheet.sandbox ? 'Run SQL above to record a C trace.' : sheet.scenario.question}
+            {single ? 'Run SQL above to record a C trace.' : sheet.scenario.question}
           </p>
-          {#if !sheet.sandbox}
+          {#if !single}
             <div class="empty-actions">
               <button
                 class="secondary"
@@ -478,7 +481,7 @@
           {:else if popup === 'empty'}
             Start with an empty database?
           {:else if popup === 'reset'}
-            Reset the sample shop?
+            Reset the sample tables?
           {:else if help === 'time'}
             Measuring query time
           {:else}
@@ -498,12 +501,12 @@
           {desk}
           playground={() => {
             popup = undefined;
-            setMode('scratch');
+            setMode('single');
           }}
         />
       {:else if popup === 'empty' || popup === 'reset'}
         <div class="modal-body">
-          <p>Clears your Scratchpad tables and SQL draft.</p>
+          <p>Clears your tables and SQL draft in Single query mode.</p>
           <div class="modal-actions">
             <button
               class="quiet"
@@ -531,50 +534,61 @@
 
 <style>
   .tracer-app {
-    height: 100dvh;
-    min-height: 720px;
-    overflow: hidden;
+    min-height: 100dvh;
+    height: auto;
+    overflow: visible;
   }
   .controls-bar {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px var(--pad);
     background: var(--base);
     border-bottom: 1px solid var(--rule);
     flex: none;
+  }
+  .controls-inner {
+    width: min(100%, 1440px);
+    margin: 0 auto;
+    padding: 8px var(--outer, clamp(18px, 4vw, 64px));
+    display: flex;
+    align-items: center;
+    gap: 10px;
     flex-wrap: wrap;
   }
   .back-story {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    min-height: 34px;
-    padding: 0 10px 0 6px;
-    border-radius: 6px;
-    font-size: 13.5px;
+    height: 34px;
+    padding: 0 11px 0 8px;
+    border-radius: 7px;
+    font-size: 13px;
     font-weight: 560;
+    line-height: 1;
     color: var(--accent);
     text-decoration: none;
     border: 1px solid #7ae4be38;
     background: #7ae4be0f;
+    box-sizing: border-box;
   }
   .back-story:hover {
     background: #7ae4be1d;
   }
   .mode-switch {
     display: inline-flex;
+    align-items: center;
+    height: 34px;
     padding: 2px;
     border-radius: 7px;
     background: var(--surface);
     border: 1px solid var(--rule);
+    box-sizing: border-box;
   }
   .mode-switch button {
-    min-height: 30px;
+    height: 28px;
+    min-height: 28px;
     padding: 0 11px;
     border-radius: 5px;
     font-size: 13px;
     font-weight: 560;
+    line-height: 1;
     color: var(--muted);
   }
   .mode-switch button.active {
@@ -585,17 +599,20 @@
     position: relative;
     display: inline-flex;
     align-items: center;
+    height: 34px;
   }
   .preset-picker select {
     appearance: none;
-    min-height: 34px;
+    height: 34px;
     padding: 0 30px 0 12px;
     border-radius: 7px;
     border: 1px solid var(--rule);
     background: var(--surface);
     color: var(--ink);
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 560;
+    line-height: 1;
+    box-sizing: border-box;
   }
   .preset-picker select:hover {
     border-color: var(--soft);
@@ -611,37 +628,59 @@
     background: var(--panel);
     color: var(--ink);
   }
-  .scratch-tools {
+  .single-tools {
     display: inline-flex;
     align-items: center;
     gap: 4px;
   }
   .tool-btn {
+    height: 34px;
+    min-height: 34px;
     font-size: 13px;
+    line-height: 1;
+    padding: 0 10px;
   }
   .mobile-tabs {
     display: none;
   }
   .workspace {
+    width: min(100%, 1440px);
+    margin: 0 auto;
+    padding: 16px var(--outer, clamp(18px, 4vw, 64px)) 36px;
     display: flex;
     flex-direction: column;
+    gap: 16px;
     flex: 1;
     min-height: 0;
   }
-  .top-pane {
+  .query-card {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--stroke);
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--base);
+  }
+  .query-card :global(.output) {
+    border-top: 1px solid var(--rule);
+  }
+  .query-card.is-single {
     display: grid;
-    grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
-    height: clamp(206px, 28vh, 276px);
-    min-height: 0;
-    border-bottom: 1px solid var(--rule);
-    flex: none;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  }
+  .query-card.is-single :global(.output) {
+    border-top: none;
+    border-left: 1px solid var(--rule);
   }
   .trace-pane {
     display: flex;
     flex-direction: column;
-    flex: 1;
-    min-height: 0;
+    min-height: 520px;
+    height: clamp(540px, 68vh, 720px);
     background: var(--surface);
+    border: 1px solid var(--stroke);
+    border-radius: 12px;
+    overflow: hidden;
   }
   .trace-empty {
     display: flex;
@@ -650,7 +689,7 @@
     justify-content: center;
     text-align: center;
     gap: 10px;
-    padding: 32px 24px;
+    padding: 40px 24px;
     flex: 1;
     color: var(--muted);
   }
@@ -713,17 +752,12 @@
   }
 
   @media (max-width: 860px) {
-    .tracer-app {
-      height: auto;
-      min-height: 100dvh;
-      overflow: visible;
-    }
-    .controls-bar {
+    .controls-inner {
       padding: 8px 12px;
       gap: 7px;
     }
     .preset-picker {
-      flex: 1 1 180px;
+      flex: 1 1 170px;
     }
     .preset-picker select {
       width: 100%;
@@ -742,31 +776,33 @@
       flex: 1;
       font-size: 13.5px;
     }
-    .top-pane {
+    .workspace {
+      padding: 12px;
+      gap: 12px;
+    }
+    .query-card.is-single {
       display: flex;
       flex-direction: column;
+    }
+    .query-card.is-single :global(.output) {
+      border-left: none;
+      border-top: 1px solid var(--rule);
+    }
+    .trace-pane {
       height: auto;
-      border-bottom: none;
-    }
-    .top-pane :global(.editor) {
-      border-right: none;
-      border-bottom: 1px solid var(--rule);
-      height: 240px;
-    }
-    .top-pane :global(.output) {
-      min-height: 260px;
+      min-height: 60dvh;
     }
     .mobile-splits {
       display: flex;
       flex-direction: column;
       min-height: 60dvh;
       background: var(--surface);
+      border: 1px solid var(--stroke);
+      border-radius: 12px;
+      overflow: hidden;
     }
     .mobile-hidden {
       display: none !important;
-    }
-    .trace-pane :global(.transport) {
-      position: static;
     }
   }
 </style>

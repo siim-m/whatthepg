@@ -140,7 +140,7 @@ export const compareBlank: Experiment = {
   key: 'compare',
   group: 'custom',
   name: 'Custom comparison',
-  question: 'Compare any two queries on fresh copies of the sample shop.',
+  question: 'Compare any two queries on fresh copies of the sample tables.',
   labels: ['Query A', 'Query B'],
   sql: [
     'SELECT * FROM orders\nORDER BY total DESC\nLIMIT 10;',
@@ -151,7 +151,7 @@ export const compareBlank: Experiment = {
 export const sandbox: Experiment = {
   key: 'sql',
   group: 'custom',
-  name: 'Scratchpad',
+  name: 'Single query',
   question: 'Run multi-statement SQL and keep your tables between runs.',
   labels: ['Query A', 'Query B'],
   sql: [
