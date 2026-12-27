@@ -34,7 +34,6 @@
 
   const search = async () => {
     reel.list = 'functions';
-    reel.playing = undefined;
     reset();
     await tick();
 

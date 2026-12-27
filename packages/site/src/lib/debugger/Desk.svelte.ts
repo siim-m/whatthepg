@@ -104,8 +104,6 @@ export class Desk {
   sheet = $state.raw(this.initial);
   atlas = $state.raw<Atlas.Atlas>();
   tables = $state.raw<readonly Relation[]>(initialCatalog);
-  speed = $state(1);
-  playOnOpen = false;
   empty = $state(false);
   edited = $state(false);
   catalogError = $state('');
@@ -123,6 +121,18 @@ export class Desk {
   }
   get busy() {
     return !!this.stage;
+  }
+
+  get downloading() {
+    return this.lab.engine._tag === 'Downloading';
+  }
+
+  get downloadPercent() {
+    const engine = this.lab.engine;
+
+    if (engine._tag !== 'Downloading' || engine.total === 0) return undefined;
+
+    return percentOf(engine.received, engine.total);
   }
 
   get progress() {

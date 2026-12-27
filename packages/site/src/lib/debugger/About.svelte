@@ -31,9 +31,10 @@
       the graph to scrub to any event.
     </p>
     <p>
-      <strong>Play</strong> steps through highlights. <strong>Previous / Next line</strong> steps
-      within the current call. A <code>~</code> marks the last matched line when an event has no
-      line of its own, and repeated loops are condensed after 24 visits.
+      <strong>Prev / Next</strong> steps through highlights.
+      <strong>Previous / Next line</strong> steps within the current call. A <code>~</code> marks
+      the last matched line when an event has no line of its own, and repeated loops are condensed
+      after 24 visits.
     </p>
     <a href="how-it-works#recording">
       How recording &amp; verification work

@@ -197,6 +197,7 @@ describe.each([
     await shows(page.locator('.stop.current'), /Compare the costs/u);
     await shows(page.locator('.callout'), /94\.7626 > 94\.7366 is true/u);
     await shows(page.locator('.callout'), /91\.9841 > 94\.4463 is false/u);
+    expect(await page.getByRole('button', { name: /^Play$/u }).count()).toBe(0);
 
     if (name === 'desktop') {
       expect(await page.locator('.editor-shell textarea').count()).toBe(2);
@@ -207,6 +208,11 @@ describe.each([
 
     await fits();
     await capture('trace-limit');
+
+    await page.getByRole('button', { name: 'Next highlight', exact: true }).click();
+    await shows(page.locator('.stop.current'), /Time to the first row/u);
+    await page.getByRole('button', { name: 'Previous highlight', exact: true }).click();
+    await shows(page.locator('.stop.current'), /Compare the costs/u);
   });
 
   it('highlights repeated customer IDs on Pagination and opens Tracer at the 21st row highlight', async () => {
@@ -299,6 +305,44 @@ describe.each([
       .waitFor(patience);
     await page.getByRole('link', { name: 'SQL Tracer', exact: true }).click();
     await press('Single query');
+    await draft.fill('SELECT * FROM orders ORDER BY total DESC LIMIT 10;');
+
+    const tracker = await page.evaluateHandle(() => {
+      const bar = document.querySelector('.controls-bar');
+      const card = document.querySelector('.query-card');
+      const startBarH = bar?.getBoundingClientRect().height ?? 0;
+      const startCardY = card?.getBoundingClientRect().y ?? 0;
+      const state = { maxBarDiff: 0, maxCardDiff: 0, sawBusy: false };
+
+      const sample = () => {
+        const bh = bar?.getBoundingClientRect().height ?? 0;
+        const cy = card?.getBoundingClientRect().y ?? 0;
+        state.maxBarDiff = Math.max(state.maxBarDiff, Math.abs(bh - startBarH));
+        state.maxCardDiff = Math.max(state.maxCardDiff, Math.abs(cy - startCardY));
+
+        if (bar?.querySelector('.stop-btn')) state.sawBusy = true;
+      };
+
+      const mo = new MutationObserver(sample);
+
+      if (bar) mo.observe(bar, { childList: true, subtree: true, attributes: true });
+
+      return {
+        stop() {
+          sample();
+          mo.disconnect();
+
+          return state;
+        },
+      };
+    });
+
+    await press('Run SQL');
+    await shows(page.locator('.single-stats'), /100,000 rows checked/u);
+    const shift = await tracker.evaluate((t) => t.stop());
+    await tracker.dispose();
+    expect(shift).toMatchObject({ maxBarDiff: 0, maxCardDiff: 0, sawBusy: true });
+
     await draft.fill('SELECT title FROM notes;');
     await press('Run SQL');
     await shows(page.locator('.output'), /kept/u);

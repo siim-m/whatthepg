@@ -15,9 +15,7 @@ export class Reel {
   tour = $state.raw<Tour>({ stops: [], focus: 0 });
   ready = $state(false);
   event = $state(0);
-  playing = $state<'highlights' | 'lines'>();
   list = $state<'highlights' | 'functions'>('highlights');
-  speed = $state(1);
   manual = $state(false);
   missing = $state<number>();
   source = $state.raw<FunctionSource>();
@@ -43,10 +41,7 @@ export class Reel {
           if (active && attempt === this.retry) this.source = source;
         },
         () => {
-          if (active) {
-            this.playing = undefined;
-            this.failed = true;
-          }
+          if (active) this.failed = true;
         }
       );
 
@@ -54,25 +49,9 @@ export class Reel {
         active = false;
       };
     });
-    $effect(() => {
-      const mode = this.playing;
-
-      if (!mode || !this.call) return;
-      const next = mode === 'highlights' ? this.nextStop : this.nextLine;
-
-      if (next === undefined) {
-        this.playing = undefined;
-
-        return;
-      }
-
-      const timer = setTimeout(() => this.seek(next, mode), this.delay);
-
-      return () => clearTimeout(timer);
-    });
   }
 
-  readonly load = (label: string, play = false) => {
+  readonly load = (label: string) => {
     void tourOf(this.lab, this.atlas, this.result, this.scenario)
       .catch(() => general(this.atlas, this.result.run))
       .then((tour) => {
@@ -83,8 +62,6 @@ export class Reel {
 
         if (!this.manual) this.event = requested?.event ?? tour.stops[tour.focus]?.event ?? 0;
         this.ready = true;
-
-        if (play && this.nextStop !== undefined && !document.hidden) this.playing = 'highlights';
       });
 
     return () => {
@@ -103,19 +80,6 @@ export class Reel {
   }
   get last() {
     return this.trace.eventCount - 1;
-  }
-  get delay() {
-    if (this.playing === 'lines') return 2000 / this.speed;
-    const stop = this.stop;
-
-    const words = [stop?.title, stop?.text, stop?.detail]
-      .filter(Boolean)
-      .join(' ')
-      .split(/\s+/u).length;
-
-    const reading = Math.min(17000, Math.max(6500, words * 250 + 1500));
-
-    return reading / this.speed;
   }
   frame = $derived(this.trace.frameOf[this.event] ?? 0);
   id = $derived(this.missing ?? this.frames.functionIndex[this.frame] ?? 0);
@@ -161,34 +125,14 @@ export class Reel {
   nextLine = $derived(this.steps.find((step) => step.event > this.event)?.event);
   previousLine = $derived(this.steps.findLast((step) => step.event < this.event)?.event);
 
-  readonly seek = (at: number | undefined, mode?: 'highlights' | 'lines') => {
+  readonly seek = (at: number | undefined) => {
     if (at === undefined) return;
     this.manual = true;
     this.missing = undefined;
-    this.playing = mode;
     this.event = Math.max(0, Math.min(this.last, at));
   };
 
-  readonly toggle = (mode: 'highlights' | 'lines') => {
-    if (this.playing === mode) {
-      this.playing = undefined;
-
-      return;
-    }
-
-    const tour = mode === 'highlights';
-    const positions = tour ? this.stops : this.steps;
-
-    if (tour) this.list = 'highlights';
-    const start = positions[0]?.event;
-
-    const restart = this.event >= (positions.at(-1)?.event ?? 0);
-
-    this.seek(restart ? start : this.event, mode);
-  };
-
   readonly expand = (value: boolean) => {
-    this.playing = undefined;
     this.expanded = value;
   };
 
@@ -197,7 +141,6 @@ export class Reel {
   };
 
   readonly visit = (entry: Entry) => {
-    this.playing = undefined;
     this.manual = true;
 
     if (entry.frames.length) this.enter(entry.frames[0]);

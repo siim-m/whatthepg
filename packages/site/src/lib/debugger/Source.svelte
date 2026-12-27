@@ -9,7 +9,6 @@
   let open = $state(false);
   let position = $state(0);
   let field = $state.raw<HTMLInputElement>();
-  const playing = $derived(reel.playing === 'lines');
 
   const matches = $derived.by(() => {
     const search = query.trim().toLowerCase();
@@ -27,7 +26,6 @@
 
   const search = async () => {
     open = !open;
-    reel.playing = undefined;
     position = 0;
 
     if (open) {
@@ -41,13 +39,7 @@
     if (matches.length > 0) position = (index + direction + matches.length) % matches.length;
   };
 
-  const toggle = () => {
-    open = false;
-    reel.toggle('lines');
-  };
-
   const nth = $derived(reel.steps.findLastIndex((s) => s.event <= reel.event) + 1);
-  const reaching = $derived(reel.steps.length > 1);
 </script>
 
 <section
@@ -173,20 +165,6 @@
       />
       <span>Previous<span class="full">{' '}line</span></span>
     </button>
-    {#if reel.expanded}
-      <button
-        class="quiet lines"
-        title="Follow the recorded lines in this function"
-        disabled={!reaching}
-        onclick={toggle}
-      >
-        <Icon
-          name={playing ? 'pause' : 'play'}
-          size={13}
-        />
-        {playing ? 'Pause' : 'Play function'}
-      </button>
-    {/if}
     <button
       class="quiet move"
       title="Next recorded line in this function (Shift + →)"
@@ -208,14 +186,6 @@
       Count only
     {:else}
       <span class={reel.expanded ? 'full' : ''}>Step {nth} / {reel.steps.length}</span>
-    {/if}
-    {#if playing}
-      {#key reel.event + '-' + reel.speed}
-        <div
-          class="progress"
-          style:--delay={reel.delay + 'ms'}
-        ></div>
-      {/key}
     {/if}
   </div>
 </section>
@@ -341,9 +311,6 @@
   .steps .move:hover:enabled {
     color: var(--accent);
   }
-  .steps .lines {
-    color: var(--accent);
-  }
   .expanded .steps {
     justify-content: center;
   }
@@ -358,10 +325,6 @@
     .expanded .steps .spacer {
       display: none;
     }
-    .steps .lines {
-      padding-inline: 5px;
-      gap: 4px;
-    }
   }
   @media (max-width: 360px) {
     .steps .quiet {
@@ -371,22 +334,6 @@
   .message {
     flex: 1;
     justify-content: center;
-  }
-  .progress {
-    position: absolute;
-    inset: -1px 0 auto;
-    height: 2px;
-    background: var(--gold);
-    transform-origin: left center;
-    animation: pass var(--delay) linear forwards;
-  }
-  @keyframes pass {
-    from {
-      transform: scaleX(0);
-    }
-    to {
-      transform: scaleX(1);
-    }
   }
   @media (max-width: 1110px) {
     .full {

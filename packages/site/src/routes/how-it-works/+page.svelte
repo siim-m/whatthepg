@@ -334,9 +334,9 @@
             and cuts. Some helper functions have no recording calls. Errors can skip normal returns.
           </p>
           <p>
-            <strong>Play</strong> follows the highlights. <strong>Next line</strong> steps through
-            the current function. Drag across the graph to choose a different moment. Replay reads
-            the events in memory, so it won’t run your SQL again.
+            <strong>Prev / Next</strong> steps through the highlights. <strong>Next line</strong>
+            steps through the current function. Drag across the graph to choose a different moment.
+            Stepping reads the events in memory, so it won’t run your SQL again.
           </p>
         </details>
       </section>

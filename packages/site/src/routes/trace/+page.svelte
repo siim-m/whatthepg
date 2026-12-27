@@ -300,13 +300,23 @@
       {/if}
 
       <button
-        class="primary run-btn"
-        disabled={desk.busy || !canRun}
-        title={(single ? 'Run SQL' : 'Run both queries') + ' (Ctrl or ⌘ + Enter)'}
-        onclick={runSql}
+        class={[desk.busy ? 'secondary stop-btn' : 'primary', 'run-btn']}
+        disabled={!desk.busy && !canRun}
+        title={
+          desk.busy
+            ? 'Stop running query'
+            : (single ? 'Run SQL' : 'Run both queries') + ' (Ctrl or ⌘ + Enter)'
+        }
+        aria-label={desk.busy ? 'Stop' : single ? 'Run SQL' : 'Run both'}
+        onclick={() => (desk.busy ? desk.stop() : runSql())}
       >
         {#if desk.busy}
-          <span class="spinner dark"></span>Running…
+          <span class="spinner stop-spin"></span>
+          {#if desk.downloading}
+            {desk.downloadPercent ? desk.downloadPercent + '%' : 'Loading'}
+          {:else}
+            Stop
+          {/if}
         {:else}
           <Icon
             name="play"
@@ -314,24 +324,6 @@
           />{single ? 'Run SQL' : 'Run both'}
         {/if}
       </button>
-
-      {#if desk.busy}
-        <button
-          class="secondary stop-btn"
-          onclick={desk.stop}
-        >
-          <Icon
-            name="stop"
-            size={13}
-          />Stop
-        </button>
-        <span
-          class="run-status"
-          role="status"
-        >
-          {desk.progress}
-        </span>
-      {/if}
 
       <span class="spacer"></span>
 
@@ -444,7 +436,6 @@
             atlas={desk.atlas}
             result={active}
             name={sheet.scenario.key}
-            blocked={!!popup}
             explain={() => explain('graph')}
           />
         {/key}
@@ -646,34 +637,26 @@
     padding: 0 10px;
   }
   .run-btn {
+    width: 112px;
     height: 34px;
     min-height: 34px;
-    min-width: 108px;
-    padding: 0 13px;
+    padding: 0 12px;
     font-size: 13.5px;
     line-height: 1;
+    box-sizing: border-box;
   }
   .stop-btn {
-    height: 34px;
-    min-height: 34px;
-    padding: 0 11px;
-    font-size: 13px;
-    line-height: 1;
     color: var(--danger);
+    border-color: #ffaea748;
   }
-  .spinner.dark {
+  .stop-btn:enabled:hover {
+    border-color: var(--danger);
+  }
+  .spinner.stop-spin {
     width: 13px;
     height: 13px;
-    border-color: #08241b44;
-    border-right-color: #08241b;
-  }
-  .run-status {
-    font-size: 12.5px;
-    color: var(--soft);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
+    border-color: #ffaea736;
+    border-right-color: var(--danger);
   }
   .mobile-tabs {
     display: none;
