@@ -1,6 +1,6 @@
-import type * as Atlas from '@wyq/trace/Atlas';
-import * as Coverage from '@wyq/trace/Coverage';
-import type * as Trace from '@wyq/trace/Trace';
+import type * as Atlas from '@whatthepg/trace/Atlas';
+import * as Coverage from '@whatthepg/trace/Coverage';
+import type * as Trace from '@whatthepg/trace/Trace';
 
 /** For every function, which counts apply to which lines; packed by the engine's MakeMap.ts. */
 export interface LineCounts {

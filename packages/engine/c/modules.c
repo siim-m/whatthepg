@@ -16,7 +16,7 @@ typedef struct Symbol
 } Symbol;
 
 /* Defines `static const Symbol symbols[]` and `static const char *const modules[]`. */
-#include "wyq_modules.h"
+#include "wtpg_modules.h"
 
 #define LENGTH(array) (sizeof(array) / sizeof((array)[0]))
 
@@ -29,7 +29,7 @@ base_name(const char *path)
 }
 
 void *
-wyq_dlopen(const char *path, int mode)
+wtpg_dlopen(const char *path, int mode)
 {
 	const char *file = base_name(path);
 
@@ -45,7 +45,7 @@ wyq_dlopen(const char *path, int mode)
 }
 
 void *
-wyq_dlsym(void *restrict module, const char *restrict name)
+wtpg_dlsym(void *restrict module, const char *restrict name)
 {
 	for (size_t i = 0; i < LENGTH(symbols); i++)
 	{
@@ -57,13 +57,13 @@ wyq_dlsym(void *restrict module, const char *restrict name)
 }
 
 int
-wyq_dlclose(void *module)
+wtpg_dlclose(void *module)
 {
 	return 0;
 }
 
 char *
-wyq_dlerror(void)
+wtpg_dlerror(void)
 {
 	return "this build has no such module";
 }

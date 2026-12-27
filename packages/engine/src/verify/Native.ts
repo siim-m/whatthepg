@@ -63,7 +63,7 @@ const linkServerWithDriver = Effect.gen(function* () {
   yield* files.remove(server, { force: true });
   yield* run(['make', '-C', 'src/backend', 'postgres', `CC=${engineRoot}/docker/capture-cc`], {
     directory: buildRoot,
-    environment: { WYQ_COMMANDS: log },
+    environment: { WTPG_COMMANDS: log },
   });
   const program = CommandLog.parse(yield* files.readFileString(log)).programs.get(server);
 
@@ -149,7 +149,7 @@ export const serve = Effect.fnUntraced(function* (statements: ReadonlyArray<Stat
       ...Shop.servingFlags,
       'postgres',
     ],
-    { environment: { WYQ_SERVE: script, WYQ_OUTPUT: outputRoot } }
+    { environment: { WTPG_SERVE: script, WTPG_OUTPUT: outputRoot } }
   );
 
   return yield* Effect.forEach(statements, (_, index) =>

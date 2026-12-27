@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type * as Atlas from '@wyq/trace/Atlas';
+  import type * as Atlas from '@whatthepg/trace/Atlas';
   import { onMount, untrack } from 'svelte';
   import Icon from '#lib/controls/Icon.svelte';
   import type { Desk } from './Desk.svelte.ts';

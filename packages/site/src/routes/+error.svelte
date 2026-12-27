@@ -1,17 +1,53 @@
-<!-- @component What is left of the page when its own scripts could not load, or this browser could not read them. -->
 <script lang="ts">
-  import Button from '#lib/controls/Button.svelte';
+  import TopBar from '#lib/guide/TopBar.svelte';
 </script>
 
-<main class="column text-body py-16">
-  <h1 class="text-[2.25rem] leading-tight font-extrabold">This page could not start</h1>
-  <p class="mt-4 mb-6">
-    Reload it to try again. If that doesn’t help, your browser may be too old for it.
-  </p>
-  <Button
-    isPrimary
-    onPress={() => location.reload()}
-  >
-    Reload
-  </Button>
-</main>
+<div class="studio site-page">
+  <TopBar current="home" />
+  <main>
+    <h1>Page not found</h1>
+    <p>That page does not exist or could not load.</p>
+    <div class="actions">
+      <a
+        class="cta"
+        href="./"
+      >
+        All stories
+      </a>
+      <button
+        class="cta-secondary"
+        onclick={() => location.reload()}
+      >
+        Reload
+      </button>
+    </div>
+  </main>
+</div>
+
+<style>
+  main {
+    width: min(100%, 640px);
+    margin: 0 auto;
+    padding: clamp(48px, 10vh, 96px) var(--outer);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  h1 {
+    font-size: clamp(32px, 4vw, 46px);
+    font-weight: 680;
+    letter-spacing: -0.04em;
+    line-height: 1.08;
+  }
+  p {
+    font-size: 17px;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+  .actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 8px;
+    flex-wrap: wrap;
+  }
+</style>

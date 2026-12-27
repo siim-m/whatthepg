@@ -8,5 +8,5 @@ for argument; do
   if [ "$previous" = -o ]; then output="$argument"; fi
   previous="$argument"
 done
-printf '%s\n' "$command" >> "$WYQ_COMMANDS"
+printf '%s\n' "$command" >> "$WTPG_COMMANDS"
 if [ -n "$output" ]; then : > "$output"; fi

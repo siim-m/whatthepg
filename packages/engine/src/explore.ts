@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import * as Atlas from '@wyq/trace/Atlas';
-import * as Explain from '@wyq/trace/Explain';
-import * as Fork from '@wyq/trace/Fork';
-import * as Plan from '@wyq/trace/Plan';
-import * as Probe from '@wyq/trace/Probe';
-import * as Trace from '@wyq/trace/Trace';
-import * as Wire from '@wyq/trace/Wire';
+import * as Atlas from '@whatthepg/trace/Atlas';
+import * as Explain from '@whatthepg/trace/Explain';
+import * as Fork from '@whatthepg/trace/Fork';
+import * as Plan from '@whatthepg/trace/Plan';
+import * as Probe from '@whatthepg/trace/Probe';
+import * as Trace from '@whatthepg/trace/Trace';
+import * as Wire from '@whatthepg/trace/Wire';
 import * as NodeServer from './runtime/NodeServer.ts';
 
 const { values: flags, positionals: queries } = parseArgs({

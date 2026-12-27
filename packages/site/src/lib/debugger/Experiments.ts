@@ -1,7 +1,9 @@
+import * as AlreadyTrue from '#lib/chapters/AlreadyTrue.ts';
 import { maxLimit, sqlFor as limit } from '#lib/chapters/LimitCliff.ts';
 import * as Lookup from '#lib/chapters/Lookup.ts';
 import { sqlFor as list } from '#lib/chapters/NextPage.ts';
 import * as Prepared from '#lib/chapters/SixthRun.ts';
+import { presets as extraForks } from '#lib/playground/Presets.ts';
 import type { Run } from '#lib/run/Run.ts';
 
 export type Side = 0 | 1;
@@ -17,23 +19,61 @@ const byId = (sql: string) => sql.replace(' FROM', '\nFROM').replace(' WHERE', '
 export const pageSql = (side: Side, stable: boolean) =>
   putOnLines(list(side + 1, stable ? 'country, id' : 'country')).replace(' FROM', '\nFROM');
 
-const executions = (n: number) =>
+export const executions = (n: number) =>
   Prepared.prepareSql.replace(' AS SELECT', ' AS\nSELECT').replace(' ORDER BY', '\nORDER BY') +
   ';' +
   '\n' +
   Array.from({ length: n }, () => Prepared.sql + ';').join('\n');
 
+export const alreadySql = (withCountry: boolean) => AlreadyTrue.sqlFor(withCountry) + ';';
+
+export type RecordingKey = 'lookup' | 'limit' | 'pages' | 'sixth' | 'already';
+
+export type PresetKey =
+  | RecordingKey
+  | 'bigint'
+  | 'index-only'
+  | 'ninth-value'
+  | 'work-mem'
+  | 'cte'
+  | 'hot-update'
+  | 'compare'
+  | 'sql';
+
 export interface Experiment {
-  readonly key: 'lookup' | 'limit' | 'pages' | 'sixth';
+  readonly key: PresetKey;
+  readonly recording?: RecordingKey;
+  readonly story?: string;
+  readonly group: 'story' | 'quirk' | 'custom';
   readonly name: string;
   readonly question: string;
   readonly labels: Pair<string>;
   readonly sql: Pair<string>;
 }
 
+const slugByName = new Map<string, PresetKey>([
+  ['One too big', 'bigint'],
+  ['Almost index-only', 'index-only'],
+  ['The ninth value', 'ninth-value'],
+  ['A kilobyte short', 'work-mem'],
+  ['Say it twice', 'cte'],
+  ['Four indexes or none', 'hot-update'],
+]);
+
+const shortLabels = new Map<PresetKey, Pair<string>>([
+  ['bigint', ['Max bigint', 'Max bigint + 1']],
+  ['index-only', ['Unchanged', 'After UPDATE']],
+  ['ninth-value', ['9 values', '8 values']],
+  ['work-mem', ['7709 kB', '7708 kB']],
+  ['cte', ['Used once', 'Used twice']],
+  ['hot-update', ['Room on page', 'Full page']],
+]);
+
 export const experiments = [
   {
     key: 'lookup',
+    recording: 'lookup',
+    group: 'quirk',
     name: '42 vs 42.0',
     question: 'Does a decimal point change how Postgres finds an order?',
     labels: ['42', '42.0'],
@@ -41,6 +81,9 @@ export const experiments = [
   },
   {
     key: 'limit',
+    recording: 'limit',
+    story: 'limit',
+    group: 'story',
     name: 'LIMIT 33 vs 34',
     question: 'Can asking for one more row make a query faster?',
     labels: ['LIMIT 33', 'LIMIT 34'],
@@ -48,6 +91,9 @@ export const experiments = [
   },
   {
     key: 'pages',
+    recording: 'pages',
+    story: 'pagination',
+    group: 'story',
     name: 'Page 1 vs 2',
     question: 'Why do the same people turn up on both pages?',
     labels: ['Page 1', 'Page 2'],
@@ -55,29 +101,85 @@ export const experiments = [
   },
   {
     key: 'sixth',
-    name: 'The sixth run',
+    recording: 'sixth',
+    story: 'sixth',
+    group: 'story',
+    name: 'The 6th run',
     question: 'What changes the sixth time your app runs the same query?',
     labels: ['5th run', '6th run'],
     sql: [executions(5), executions(6)],
   },
+  {
+    key: 'already',
+    recording: 'already',
+    story: 'already',
+    group: 'story',
+    name: 'Already true',
+    question: 'Why does adding a true condition make a query 50× slower?',
+    labels: ['City only', 'City + country'],
+    sql: [alreadySql(false), alreadySql(true)],
+  },
 ] as const satisfies readonly Experiment[];
 
-export const sandbox = {
-  key: 'sql',
-  name: 'Your SQL',
-  question: 'Your SQL',
+const ensureSemi = (sql: string) => (sql.trimEnd().endsWith(';') ? sql : sql + ';');
+
+export const extraPresets: readonly Experiment[] = extraForks.map((preset) => {
+  const key = slugByName.get(preset.name) ?? 'compare';
+
+  return {
+    key,
+    group: 'quirk',
+    name: preset.name,
+    question: preset.story,
+    labels: shortLabels.get(key) ?? ['Query A', 'Query B'],
+    sql: [ensureSemi(preset.a), ensureSemi(preset.b)],
+  };
+});
+
+export const compareBlank: Experiment = {
+  key: 'compare',
+  group: 'custom',
+  name: 'Custom comparison',
+  question: 'Compare any two queries on fresh copies of the sample shop.',
   labels: ['Query A', 'Query B'],
   sql: [
     'SELECT * FROM orders\nORDER BY total DESC\nLIMIT 10;',
     'SELECT * FROM orders\nORDER BY id DESC\nLIMIT 10;',
   ],
-} as const;
+};
 
-export const options = [...experiments, sandbox] as const;
+export const sandbox: Experiment = {
+  key: 'sql',
+  group: 'custom',
+  name: 'Scratchpad',
+  question: 'Run multi-statement SQL and keep your tables between runs.',
+  labels: ['Query A', 'Query B'],
+  sql: [
+    'SELECT * FROM orders\nORDER BY total DESC\nLIMIT 10;',
+    'SELECT * FROM orders\nORDER BY id DESC\nLIMIT 10;',
+  ],
+};
 
-export type Scenario = Experiment | typeof sandbox;
+export const featuredOrder = ['sixth', 'limit', 'pages', 'already'] as const;
 
-export type Name = Scenario['key'];
+export const featuredExperiments: readonly Experiment[] = featuredOrder.flatMap((key) => {
+  const found = experiments.find((e) => e.key === key);
+
+  return found ? [found] : [];
+});
+
+export const tracerPresets: readonly Experiment[] = [
+  ...featuredExperiments,
+  experiments[0],
+  ...extraPresets,
+  compareBlank,
+];
+
+export const options = [...experiments, ...extraPresets, compareBlank, sandbox] as const;
+
+export type Scenario = Experiment;
+
+export type Name = PresetKey;
 
 export const emptySQL: Pair<string> = [
   "CREATE TABLE notes (id int PRIMARY KEY, title text);\nINSERT INTO notes VALUES (1, 'Hello'), (2, 'Postgres');\nSELECT * FROM notes;",
@@ -95,11 +197,12 @@ export type Variant =
     }
   | { readonly kind: 'limit'; readonly limit: number; readonly label: string }
   | { readonly kind: 'pages'; readonly stable: boolean; readonly label: string }
-  | { readonly kind: 'sixth'; readonly label: string };
+  | { readonly kind: 'sixth'; readonly label: string }
+  | { readonly kind: 'already'; readonly withCountry: boolean; readonly label: string };
 
 /** Only extend a walkthrough to SQL with the same shape, in an unchanged sample database. */
 export const variantOf = (key: Name, side: Side, sql: string): Variant | undefined => {
-  if (key === 'sql') return undefined;
+  if (key === 'sql' || key === 'compare') return undefined;
   const query = compact(sql);
 
   if (key === 'lookup') {
@@ -131,17 +234,25 @@ export const variantOf = (key: Name, side: Side, sql: string): Variant | undefin
   if (key === 'sixth' && query === compact(executions(5 + side)))
     return { kind: key, label: experiments[3].labels[side] };
 
+  if (key === 'already') {
+    if (query.toUpperCase() === compact(alreadySql(false)).toUpperCase())
+      return { kind: key, withCountry: false, label: 'City only' };
+
+    if (query.toUpperCase() === compact(alreadySql(true)).toUpperCase())
+      return { kind: key, withCountry: true, label: 'City + country' };
+  }
+
   return undefined;
 };
 
 export const matchesExample = (scenario: Scenario, side: Side, sql: string) =>
-  scenario.key !== 'sql' &&
+  !!scenario.recording &&
   scenario.sql[side].replace(/\s+/gu, ' ').trim() === sql.replace(/\s+/gu, ' ').trim();
 
 /** The old article recorded the date-index plan first, at LIMIT 34. Match on the query itself. */
 export const savedRun = (scenario: Experiment, side: Side, runs: readonly Run[]) => {
   const found =
-    scenario.key === 'sixth'
+    scenario.key === 'sixth' || scenario.key === 'already'
       ? runs[side]
       : runs.find((r) => matchesExample(scenario, side, r.sql + ';'));
 

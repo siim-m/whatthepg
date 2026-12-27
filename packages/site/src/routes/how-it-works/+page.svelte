@@ -1,24 +1,36 @@
 <script lang="ts">
+  import { goto } from '$app/navigation';
   import { onMount } from 'svelte';
   import Icon from '#lib/controls/Icon.svelte';
   import { count } from '#lib/figures/Format.ts';
   import BuildDiagram from '#lib/guide/BuildDiagram.svelte';
   import ExampleSQL from '#lib/guide/ExampleSQL.svelte';
-  import { getGuide } from '#lib/guide/Guide.ts';
-  import Masthead from '#lib/guide/Masthead.svelte';
   import Metadata from '#lib/guide/Metadata.svelte';
   import RecordedCalls from '#lib/guide/RecordedCalls.svelte';
+  import { getSession } from '#lib/guide/Session.svelte.ts';
+  import TopBar from '#lib/guide/TopBar.svelte';
   import CostExpression from '#lib/limit/CostExpression.svelte';
+  import '#lib/limit/limit.css';
   import { liveLimit } from '#lib/limit/Model.ts';
 
   const { data } = $props();
   let ready = $state(false);
-  const guide = getGuide();
+  const session = getSession();
   const example = $derived(data.sample);
   const check = $derived(data.verification);
   let returned = $state(false);
   let active = $state('');
   const step = $derived(returned && example.exit ? example.exit : example);
+
+  const openExplain = () => {
+    const sql = 'EXPLAIN ANALYZE\n' + liveLimit(33);
+    session.prepareTrace({
+      preset: 'sql',
+      sql: [sql, sql],
+      fromStory: { slug: 'how-it-works', title: 'How it works' },
+    });
+    void goto('trace?mode=scratch');
+  };
 
   const sections = [
     ['browser', 'Postgres in a tab'],
@@ -66,10 +78,10 @@
   description="Follow a real SQL query through PostgreSQL 19. Learn how the planner picks an index, how WebAssembly records a C comparison, and how to check the evidence."
 />
 <div
-  class="studio lesson"
+  class="studio site-page lesson"
   data-ready={ready ? '' : undefined}
 >
-  <Masthead reading />
+  <TopBar current="how-it-works" />
   <main>
     <aside>
       <nav aria-label="On this page">
@@ -235,16 +247,19 @@
           </p>
           <button
             class="explain"
-            onclick={() => guide.write('EXPLAIN ANALYZE\n' + liveLimit(33), true)}
+            onclick={openExplain}
           >
-            Open EXPLAIN in Your SQL
+            Open EXPLAIN in SQL Tracer
             <Icon
               name="arrow"
               size={17}
             />
           </button>
-          {#if guide.get('sql').workspace.empty || guide.get('sql').workspace.edited}
-            <p>This will use your current database. The example needs the original shop tables.</p>
+          {#if session.desk.empty || session.desk.edited}
+            <p>
+              This will use your current Scratchpad database. The example needs the original shop
+              tables.
+            </p>
           {/if}
           <a href="https://www.postgresql.org/docs/19/using-explain.html">
             PostgreSQL’s guide to EXPLAIN ↗
@@ -348,7 +363,7 @@
         {/if}
         <p>
           We match the recorded numbers to the alternatives Postgres considered. If the evidence is
-          missing, the walkthrough can’t claim that this comparison made the choice.
+          missing, the page won’t claim that this comparison made the choice.
         </p>
       </section>
 
@@ -427,11 +442,11 @@
         </p>
         <p>
           For saved examples, we used the middle of nine timings on the computer that built the
-          site. Choose <strong>Measure here</strong> for your own times.
+          site. Run a query live for your own times.
         </p>
         <p>
-          <strong>Your SQL</strong> works differently. We run your script once because it may change
-          data. The time shown includes recording the last statement.
+          <strong>Scratchpad</strong> works differently. We run your script once because it may
+          change data. The time shown includes recording the last statement.
         </p>
         <p>
           Browser clocks can round short times to zero. A single connection, a local copy of the
@@ -516,15 +531,15 @@
         <div class="links">
           <a
             class="big-action"
-            href="limit"
+            href="sixth"
           >
-            Run the example <Icon name="arrow" />
-          </a><a href="sql">Write your own SQL</a>
+            Start with The 6th run <Icon name="arrow" />
+          </a><a href="trace">Open SQL Tracer</a>
         </div>
       </section>
 
       <footer id="licenses">
-        <a href="./">All examples</a><a href="license.txt">MIT license</a><a
+        <a href="./">All stories</a><a href="license.txt">MIT license</a><a
           href="postgresql-license.txt"
         >
           PostgreSQL license

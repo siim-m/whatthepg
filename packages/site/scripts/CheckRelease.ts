@@ -1,12 +1,10 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { Replay } from '@wyq/engine/verify/Statements';
-import * as Atlas from '@wyq/trace/Atlas';
+import { Replay } from '@whatthepg/engine/verify/Statements';
+import * as Atlas from '@whatthepg/trace/Atlas';
 import * as Schema from 'effect/Schema';
 import { publicAddress } from '#lib/guide/Address.server.ts';
 import { brand, pages, tagline } from '#lib/guide/Site.ts';
-
-if (process.env['VITE_COMPARE'] === '1') process.exit(0);
 
 const address = publicAddress();
 const base = new URL(address ?? 'https://preview.invalid/');
@@ -125,9 +123,11 @@ if (
 for (const path of [
   'engine/postgres.wasm',
   'engine/shop.tar',
-  'recordings/lookup.bin',
+  'recordings/sixth.bin',
   'recordings/limit.bin',
   'recordings/pages.bin',
+  'recordings/already.bin',
+  'recordings/lookup.bin',
 ]) {
   if (!readPacked(path).length) throw new Error('Empty compressed data: ' + path);
 }

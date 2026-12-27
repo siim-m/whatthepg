@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import * as Coverage from '@wyq/trace/Coverage';
+import * as Coverage from '@whatthepg/trace/Coverage';
 import * as Schema from 'effect/Schema';
 import { outputRoot } from '../build/Paths.ts';
 import { releaseName } from '../build/ReleaseNames.ts';

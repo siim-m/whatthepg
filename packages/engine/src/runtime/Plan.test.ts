@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
-import * as Plan from '@wyq/trace/Plan';
-import * as Wire from '@wyq/trace/Wire';
+import * as Plan from '@whatthepg/trace/Plan';
+import * as Wire from '@whatthepg/trace/Wire';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { outputRoot } from '../build/Paths.ts';
 import * as NodeServer from './NodeServer.ts';

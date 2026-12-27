@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
-import { outputRoot } from '@wyq/engine/build/Paths';
-import * as NodeServer from '@wyq/engine/runtime/NodeServer';
-import type { Postgres } from '@wyq/engine/runtime/Postgres';
-import * as Atlas from '@wyq/trace/Atlas';
-import type * as Plan from '@wyq/trace/Plan';
+import { outputRoot } from '@whatthepg/engine/build/Paths';
+import * as NodeServer from '@whatthepg/engine/runtime/NodeServer';
+import type { Postgres } from '@whatthepg/engine/runtime/Postgres';
+import * as Atlas from '@whatthepg/trace/Atlas';
+import type * as Plan from '@whatthepg/trace/Plan';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { FunctionSource } from '#lib/data/AtlasFiles.ts';
 import * as Decide from '#lib/run/Decide.ts';

@@ -1,4 +1,4 @@
-import type * as Atlas from '@wyq/trace/Atlas';
+import type * as Atlas from '@whatthepg/trace/Atlas';
 import * as Effect from 'effect/Effect';
 import * as ManagedRuntime from 'effect/ManagedRuntime';
 import * as Schema from 'effect/Schema';

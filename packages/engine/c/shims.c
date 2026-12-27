@@ -3,7 +3,7 @@
  *
  * A browser tab is one process with one user, so shared memory is ordinary
  * memory and nobody is root. Where Emscripten has a version that misbehaves, the
- * build renames Postgres' calls to the wyq_ functions here instead.
+ * build renames Postgres' calls to the wtpg_ functions here instead.
  */
 #include <errno.h>
 #include <stdbool.h>
@@ -142,7 +142,7 @@ geteuid(void)
 
 /* Emscripten's version finds no users. */
 struct passwd *
-wyq_getpwuid(uid_t uid)
+wtpg_getpwuid(uid_t uid)
 {
 	static struct passwd user = {
 		.pw_name = "postgres",
@@ -154,7 +154,7 @@ wyq_getpwuid(uid_t uid)
 	return &user;
 }
 
-/* driver.c delivers SIGALRM itself, from wyq_tick(). */
+/* driver.c delivers SIGALRM itself, from wtpg_tick(). */
 int
 setitimer(int which, const struct itimerval *restrict value, struct itimerval *restrict previous)
 {
@@ -167,7 +167,7 @@ setitimer(int which, const struct itimerval *restrict value, struct itimerval *r
  * back to shmget() when POSIX shared memory is missing.
  */
 int
-wyq_shm_open(const char *name, int flags, mode_t mode)
+wtpg_shm_open(const char *name, int flags, mode_t mode)
 {
 	errno = ENOSYS;
 	return -1;
@@ -179,20 +179,20 @@ wyq_shm_open(const char *name, int flags, mode_t mode)
  */
 
 int
-wyq_sem_init(sem_t *semaphore, int shared, unsigned int value)
+wtpg_sem_init(sem_t *semaphore, int shared, unsigned int value)
 {
 	*(int *) semaphore = (int) value;
 	return 0;
 }
 
 int
-wyq_sem_destroy(sem_t *semaphore)
+wtpg_sem_destroy(sem_t *semaphore)
 {
 	return 0;
 }
 
 int
-wyq_sem_trywait(sem_t *semaphore)
+wtpg_sem_trywait(sem_t *semaphore)
 {
 	int		   *value = (int *) semaphore;
 
@@ -206,15 +206,15 @@ wyq_sem_trywait(sem_t *semaphore)
 }
 
 int
-wyq_sem_wait(sem_t *semaphore)
+wtpg_sem_wait(sem_t *semaphore)
 {
-	if (wyq_sem_trywait(semaphore) != 0)
+	if (wtpg_sem_trywait(semaphore) != 0)
 		abort();
 	return 0;
 }
 
 int
-wyq_sem_post(sem_t *semaphore)
+wtpg_sem_post(sem_t *semaphore)
 {
 	(*(int *) semaphore)++;
 	return 0;
@@ -226,9 +226,9 @@ wyq_sem_post(sem_t *semaphore)
  */
 
 FILE *
-wyq_popen(const char *command, const char *mode)
+wtpg_popen(const char *command, const char *mode)
 {
-	if (getenv("WYQ_SERVE") != NULL)
+	if (getenv("WTPG_SERVE") != NULL)
 	{
 		errno = ENOSYS;
 		return NULL;
@@ -237,13 +237,13 @@ wyq_popen(const char *command, const char *mode)
 }
 
 int
-wyq_pclose(FILE *stream)
+wtpg_pclose(FILE *stream)
 {
 	return fclose(stream);
 }
 
 /*
- * The linker sends calls to Postgres' pg_strong_random() here. With WYQ_SEED set
+ * The linker sends calls to Postgres' pg_strong_random() here. With WTPG_SEED set
  * the bytes repeat, so ANALYZE samples the same rows in every build and browser.
  */
 extern bool __real_pg_strong_random(void *buffer, size_t length);
@@ -252,7 +252,7 @@ bool
 __wrap_pg_strong_random(void *buffer, size_t length)
 {
 	static uint64_t state = 0;
-	const char *seed = getenv("WYQ_SEED");
+	const char *seed = getenv("WTPG_SEED");
 	unsigned char *bytes = buffer;
 
 	if (seed == NULL)

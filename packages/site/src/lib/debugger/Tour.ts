@@ -1,4 +1,4 @@
-import * as Atlas from '@wyq/trace/Atlas';
+import * as Atlas from '@whatthepg/trace/Atlas';
 import type { Lab } from '#lib/data/Lab.svelte.ts';
 import { highlightsOf, markersOf } from '#lib/debugger/Highlights.ts';
 import { count } from '#lib/figures/Format.ts';
@@ -316,5 +316,101 @@ export const tourOf = async (
     return finish('Count previous runs');
   }
 
+  if (variant.kind === 'already') {
+    const { withCountry } = variant;
+    const planType = run.plans[0]?.['Node Type'];
+
+    keep('Choose a plan', 'Plan the self-join', {
+      title: withCountry ? 'Filter by city and country.' : 'Filter by city only.',
+      text: withCountry
+        ? "The query adds AND a.country = 'Iceland'. Every user in Reykjavik is in Iceland, so the matching rows do not change."
+        : 'Postgres looks for users in Reykjavik who share a name. It estimates 119 matching users.',
+    });
+
+    if (withCountry) {
+      await inspect('clauselist_selectivity_ext', 0, 255, 'Multiply the two chances', {
+        title: 'Postgres multiplies the two filters.',
+        text: 'Postgres tracks city and country separately. It assumes they are independent and multiplies 1.19% by 1.19%, shrinking the estimate to 0.014% — about 1 person.',
+        detail:
+          'Without CREATE STATISTICS, Postgres does not know that living in Reykjavik already implies Iceland.',
+      });
+    } else {
+      await inspect('clauselist_selectivity_ext', 0, 135, 'Check the filter count', {
+        title: 'Only one filter to estimate.',
+        text: 'With a single WHERE clause on city, Postgres uses the city statistics directly and expects 119 people in Reykjavik.',
+      });
+    }
+
+    await inspect('initial_cost_nestloop', 0, 3432, 'Expect 119 rows or 1?', {
+      title: withCountry
+        ? 'Postgres thinks only 1 row matches.'
+        : 'Too many rows for a nested loop.',
+      text: withCountry
+        ? 'Because outer_path_rows rounded down to 1, Postgres skips charging for repeated inner scans and picks a Nested Loop.'
+        : 'Expecting 119 people, Postgres sees that repeating an index lookup 119 times is expensive, so it picks a Merge Join.',
+      detail: withCountry
+        ? 'At runtime, 119 people actually show up. Postgres scans the inner table 119 times — reading 673,147 rows.'
+        : 'A Merge Join reads both sides once (20,000 rows total) and finishes in ~29 ms.',
+    });
+
+    keep('Set up a table scan', 'Scan the users', {
+      title:
+        planType === 'Nested Loop' ? 'Nested Loop repeats 119 times.' : 'Merge Join scans once.',
+      text:
+        planType === 'Nested Loop'
+          ? 'The outer scan finds 119 users in Reykjavik. For each one, the inner loop rescans for matching names.'
+          : 'Both copies of users are filtered once, sorted by name, and merged in a single pass.',
+      detail:
+        checked !== undefined
+          ? 'Checked ' + count(checked) + ' rows across ' + count(workOf(run).scans) + ' scans.'
+          : undefined,
+    });
+    keep('Send a row');
+
+    return finish('Expect 119 rows or 1?');
+  }
+
   return fallback;
+};
+
+/** Locate a recorded event for a `functionName:line` deep link (e.g. `choose_custom_plan:1212`). */
+export const eventAt = async (
+  lab: Pick<Lab, 'functionSource'>,
+  atlas: Atlas.Atlas,
+  run: Run,
+  target: string
+): Promise<number | undefined> => {
+  const [fn, rawLine] = target.split(':');
+  const line = Number(rawLine);
+
+  if (!fn || !Number.isInteger(line) || line <= 0) return undefined;
+  const { trace } = run;
+  const frames = framesOf(atlas, trace, fn);
+
+  if (!frames.length) return undefined;
+
+  const second = frames[1];
+
+  // WARNING: on run 6, call 0 tests the -1 sentinel at line 1227; call 1 compares real costs.
+  const ordered =
+    fn === 'choose_custom_plan' && line === 1227 && second !== undefined
+      ? [second, ...frames]
+      : frames;
+
+  for (const frame of ordered) {
+    if (trace.frames.isPartial[frame]) continue;
+    const index = trace.frames.functionIndex[frame];
+
+    if (index === undefined) continue;
+    const source = await lab.functionSource(index);
+    const call = Call.read(atlas, trace, source, frame);
+    const note = call.notes.findLast((n) => n.line === line && n.event < trace.completeUntil);
+
+    if (note) return note.event;
+    const step = call.steps.find((s) => s.line === line && s.event < trace.completeUntil);
+
+    if (step) return step.event;
+  }
+
+  return undefined;
 };

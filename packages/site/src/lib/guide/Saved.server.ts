@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import * as Atlas from '@wyq/trace/Atlas';
+import * as Atlas from '@whatthepg/trace/Atlas';
 import * as Schema from 'effect/Schema';
 import type { Lab } from '#lib/data/Lab.svelte.ts';
 import type { Pair, Side } from '#lib/debugger/Experiments.ts';

@@ -1,8 +1,8 @@
-import type * as Atlas from '@wyq/trace/Atlas';
-import * as Plan from '@wyq/trace/Plan';
-import * as Probe from '@wyq/trace/Probe';
-import * as Trace from '@wyq/trace/Trace';
-import * as Wire from '@wyq/trace/Wire';
+import type * as Atlas from '@whatthepg/trace/Atlas';
+import * as Plan from '@whatthepg/trace/Plan';
+import * as Probe from '@whatthepg/trace/Probe';
+import * as Trace from '@whatthepg/trace/Trace';
+import * as Wire from '@whatthepg/trace/Wire';
 
 /** A query that ran, with everything the recorder saw. */
 export interface Run {

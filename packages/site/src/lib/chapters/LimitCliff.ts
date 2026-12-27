@@ -1,4 +1,4 @@
-import type * as Atlas from '@wyq/trace/Atlas';
+import type * as Atlas from '@whatthepg/trace/Atlas';
 import * as Schema from 'effect/Schema';
 import * as Run from '#lib/run/Run.ts';
 import { middle, type Runner, runWarm } from '#lib/run/Runner.ts';

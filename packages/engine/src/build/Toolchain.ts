@@ -56,10 +56,10 @@ const browserFunctions = [
   '_main',
   '_malloc',
   '_free',
-  '_wyq_trace_events',
-  '_wyq_trace_event_count',
-  '_wyq_trace_counts',
-  '_wyq_trace_site_count',
+  '_wtpg_trace_events',
+  '_wtpg_trace_event_count',
+  '_wtpg_trace_counts',
+  '_wtpg_trace_site_count',
 ];
 
 const browserMethods = ['FS', 'ENV', 'callMain', 'stringToNewUTF8', 'HEAPU8'];
@@ -88,7 +88,7 @@ export const nodeServerLinkFlags = [...linkFlags, ...serverLinkFlags, ...nodeFla
 export const nodeProgramLinkFlags = [...linkFlags, ...nodeFlags];
 
 const renamed = (names: ReadonlyArray<string>): ReadonlyArray<string> =>
-  names.map((name) => `-D${name}=wyq_${name}`);
+  names.map((name) => `-D${name}=wtpg_${name}`);
 
 /** Points system calls that Emscripten lacks or gets wrong at c/shims.c. */
 export const replacedCalls = renamed([

@@ -1,4 +1,4 @@
-import * as Atlas from '@wyq/trace/Atlas';
+import * as Atlas from '@whatthepg/trace/Atlas';
 import * as Cache from 'effect/Cache';
 import * as Context from 'effect/Context';
 import * as Duration from 'effect/Duration';
@@ -34,7 +34,7 @@ export class AtlasFiles extends Context.Service<
       functionIndex: number
     ) => Effect.Effect<FunctionSource, DownloadFailed>;
   }
->()('@wyq/site/lib/data/AtlasFiles') {}
+>()('@whatthepg/site/lib/data/AtlasFiles') {}
 
 const utf8 = new TextDecoder();
 

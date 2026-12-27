@@ -6,7 +6,7 @@ import * as Effect from 'effect/Effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 import { engineRoot } from './Paths.ts';
 
-const image = 'watch-your-query-toolchain';
+const image = 'whatthepg-toolchain';
 
 const [script = ''] = process.argv.slice(2);
 
@@ -28,8 +28,8 @@ const runInPinnedToolchain = Effect.gen(function* () {
     '--rm',
     `--user=${uid}:${gid}`,
     '--env=HOME=/tmp',
-    `--volume=${path.resolve(engineRoot, '../..')}:/wyq`,
-    '--workdir=/wyq/packages/engine',
+    `--volume=${path.resolve(engineRoot, '../..')}:/whatthepg`,
+    '--workdir=/whatthepg/packages/engine',
     image,
     'node',
     `src/${script}`

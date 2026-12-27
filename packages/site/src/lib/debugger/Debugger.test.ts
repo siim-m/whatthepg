@@ -1,14 +1,12 @@
 import { existsSync } from 'node:fs';
-import { outputRoot } from '@wyq/engine/build/Paths';
-import * as NodeServer from '@wyq/engine/runtime/NodeServer';
-import type { Postgres } from '@wyq/engine/runtime/Postgres';
-import * as Atlas from '@wyq/trace/Atlas';
+import { outputRoot } from '@whatthepg/engine/build/Paths';
+import * as NodeServer from '@whatthepg/engine/runtime/NodeServer';
+import type { Postgres } from '@whatthepg/engine/runtime/Postgres';
+import * as Atlas from '@whatthepg/trace/Atlas';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Lab } from '#lib/data/Lab.svelte.ts';
-import { detailOf, lookupFacts, lookupSQL, pageFacts, sortedPages } from '#lib/guide/Examples.ts';
 import { chartOf, returnAfter } from '#lib/guide/TraceChart.ts';
 import * as Call from '#lib/journey/Call.ts';
-import { localTime, openRun, remember } from '#lib/limit/History.ts';
 import { analyze, choiceOf, evidenceOf, liveLimit, newestFirst } from '#lib/limit/Model.ts';
 import { scans } from '#lib/run/Look.ts';
 import * as Run from '#lib/run/Run.ts';
@@ -36,9 +34,9 @@ import {
   type Side,
 } from './Experiments.ts';
 import { decisionOf } from './LimitEvidence.ts';
-import { tourOf } from './Tour.ts';
+import { eventAt, tourOf } from './Tour.ts';
 
-const [lookup, limit, pages, sixth] = experiments;
+const [lookup, limit, pages, sixth, already] = experiments;
 
 describe('matching a walkthrough to the SQL that actually ran', () => {
   it('only recognizes supported edits in a fresh shop', () => {
@@ -149,17 +147,10 @@ describe.skipIf(!existsSync(outputRoot + '/postgres.wasm'))(
 
     it('connects type conversion to the selected source event even for a different order', async () => {
       const { execute } = engine();
-      const [whole, decimal] = lookupSQL(88);
+      const whole = 'SELECT *\nFROM orders\nWHERE id = 88;';
+      const decimal = 'SELECT *\nFROM orders\nWHERE id = 88.0;';
       const a = await execute(lookup, 0, whole);
       const b = await execute(lookup, 1, decimal);
-      expect(lookupFacts([a, b])).toMatchObject({ id: '88', converted: true, same: true });
-      expect(lookupFacts([b, a]).converted).toBe(false);
-      expect(await detailOf(source, files.atlas, b, 'lookup', 1)).toMatchObject({
-        file: 'parse_func.c',
-        line: 2023,
-        value: '23 != 1700 is true',
-      });
-      expect(await detailOf(source, files.atlas, b, 'lookup', 0)).toBeUndefined();
       expect(await inspect(lookup, a)).toEqual({
         line: 2023,
         fn: 'make_fn_arguments',
@@ -252,9 +243,6 @@ describe.skipIf(!existsSync(outputRoot + '/postgres.wasm'))(
 
       expect(measured.saved).toBe(false);
       expect(measured.times).toEqual([a.timing?.ms, b.timing?.ms]);
-      const again = remember(b, 1, false);
-      expect(localTime(again)).toBe(b.timing?.ms);
-      expect(openRun(files.atlas, again, 0)?.run.isLive).toBe(true);
     });
 
     it('places the comparison inside planning and follows its recorded return only in complete calls', async () => {
@@ -310,21 +298,9 @@ describe.skipIf(!existsSync(outputRoot + '/postgres.wasm'))(
       expect((await inspect(pages, a)).value).toBe('21 > 20 is true');
       expect((await inspect(pages, b)).value).toBe('21 > 40 is false');
       expect(repeatedIds(a, b).size).toBe(8);
-      expect(pageFacts([a, b])).toMatchObject({ total: 20, unique: 12 });
-      expect(await detailOf(source, files.atlas, a, 'pages', 0)).toMatchObject({
-        file: 'tuplesort.c',
-        line: 1139,
-        value: '21 > 20 is true',
-      });
-      expect(await detailOf(source, files.atlas, b, 'pages', 1)).toMatchObject({
-        file: 'tuplesort.c',
-        line: 1139,
-        value: '21 > 40 is false',
-      });
-      const stableA = await execute(pages, 0, sortedPages[0]);
-      const stableB = await execute(pages, 1, sortedPages[1]);
+      const stableA = await execute(pages, 0, pageSql(0, true));
+      const stableB = await execute(pages, 1, pageSql(1, true));
       expect(repeatedIds(stableA, stableB).size).toBe(0);
-      expect(pageFacts([stableA, stableB])).toMatchObject({ total: 20, unique: 20 });
     });
 
     it('times and records the fifth and sixth executions after the same histories', async () => {
@@ -383,6 +359,43 @@ describe.skipIf(!existsSync(outputRoot + '/postgres.wasm'))(
       expect(stops.some((s) => s.label === 'Compare types')).toBe(false);
       expect(Run.rows(result.run)).toEqual([['100000']]);
       expect(result.timing?.samples).toBe(1);
+    });
+
+    it('surfaces choose_custom_plan in sixth Splits and resolves line 1227 to call 1', async () => {
+      const { execute } = engine();
+      const a = await execute(sixth, 0);
+      const b = await execute(sixth, 1);
+      const diff = await differences(source, files.atlas, [a.run, b.run]);
+      expect(diff.branches[0]).toMatchObject({
+        name: 'choose_custom_plan',
+        file: 'plancache.c',
+        line: 1212,
+      });
+      const event = await eventAt(source, files.atlas, b.run, 'choose_custom_plan:1227');
+      expect(event).toBeDefined();
+      const frames = b.run.trace.frames;
+      const frame = b.run.trace.frameOf[event ?? 0] ?? 0;
+      const src = await source.functionSource(frames.functionIndex[frame] ?? 0);
+      const call = Call.read(files.atlas, b.run.trace, src, frame);
+      expect(call.notes.find((n) => n.event === event)?.text).toContain('2.1305');
+    });
+
+    it('computes multi-scan work and tour focus for the already-true self-join', async () => {
+      const { execute } = engine();
+      const a = await execute(already, 0, already.sql[0], false);
+      const b = await execute(already, 1, already.sql[1], false);
+      expect(workOf(a.run)).toMatchObject({ checked: 20000, scans: 2, returned: 79 });
+      expect(workOf(b.run)).toMatchObject({ checked: 673147, scans: 120, returned: 79 });
+      expect(await inspect(already, a)).toEqual({
+        line: 3432,
+        fn: 'initial_cost_nestloop',
+        value: '119 > 1 is true',
+      });
+      expect(await inspect(already, b)).toEqual({
+        line: 3432,
+        fn: 'initial_cost_nestloop',
+        value: '1 > 1 is false',
+      });
     });
   }
 );

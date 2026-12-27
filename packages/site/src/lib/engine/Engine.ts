@@ -9,7 +9,7 @@ import { EngineRpcs } from './EngineRpc.ts';
 export class Engine extends Context.Service<
   Engine,
   RpcClient.FromGroup<typeof EngineRpcs, RpcClientError.RpcClientError>
->()('@wyq/site/lib/engine/Engine') {}
+>()('@whatthepg/site/lib/engine/Engine') {}
 
 /** Starts a worker for the servers, and hands it out so that it can be ended in the middle of a query. */
 export const layer = (onWorker: (worker: Worker) => void) =>

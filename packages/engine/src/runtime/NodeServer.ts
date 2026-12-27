@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import * as Atlas from '@wyq/trace/Atlas';
+import * as Atlas from '@whatthepg/trace/Atlas';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { outputRoot } from '../build/Paths.ts';

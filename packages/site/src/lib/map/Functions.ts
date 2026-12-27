@@ -1,6 +1,6 @@
-import type * as Atlas from '@wyq/trace/Atlas';
-import type * as Coverage from '@wyq/trace/Coverage';
-import type * as Trace from '@wyq/trace/Trace';
+import type * as Atlas from '@whatthepg/trace/Atlas';
+import type * as Coverage from '@whatthepg/trace/Coverage';
+import type * as Trace from '@whatthepg/trace/Trace';
 import * as Format from '#lib/figures/Format.ts';
 
 /** Finds functions by their place in the source. */

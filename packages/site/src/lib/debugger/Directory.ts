@@ -1,5 +1,5 @@
-import * as Atlas from '@wyq/trace/Atlas';
-import type { Trace } from '@wyq/trace/Trace';
+import * as Atlas from '@whatthepg/trace/Atlas';
+import type { Trace } from '@whatthepg/trace/Trace';
 import * as Functions from '#lib/map/Functions.ts';
 
 export const directoryOf = (atlas: Atlas.Atlas, trace: Trace) => {

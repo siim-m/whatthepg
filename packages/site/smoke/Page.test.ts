@@ -14,7 +14,7 @@ const browsers = {
 
 const isBrowser = (name: string): name is keyof typeof browsers => name in browsers;
 const chosen = process.env['BROWSER'] ?? 'chrome';
-const captures = process.env['WYQ_SCREENSHOTS'];
+const captures = process.env['WTPG_SCREENSHOTS'];
 const patience = { timeout: 30_000 };
 const root = fileURLToPath(new URL('..', import.meta.url));
 let server: PreviewServer;
@@ -70,7 +70,7 @@ describe.each([
 
       const clipped = [
         ...document.querySelectorAll(
-          '.topline,.preview,.player,.plate,.stage,.choices,.preview .snippet,.words,.legend,.source .steps,.results,.plate-head,.question,.preview .pick,.lines,.trace,.inspect-view,.depth > .toolbar,.preview .math'
+          '.topbar .inner,.hero,.grid,.card,.launchpad,.panel-box,.controls-bar,.mobile-tabs,.legend,.source .steps'
         ),
       ]
         .filter((el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1)
@@ -104,6 +104,7 @@ describe.each([
     });
     page.on('request', (req) => requested.push(req.url()));
   });
+
   afterEach(async (context) => {
     if (context.task.result?.state === 'fail' && !page.isClosed()) {
       console.error(
@@ -121,321 +122,181 @@ describe.each([
       []
     );
   });
+
   const engine = () => requested.filter((url) => /postgres\.wasm|shop\.tar/u.test(url));
 
-  it('keeps highlighted text legible in the explanation, source and SQL editor', async () => {
+  it('shows all 4 story cards with real C-line receipts at 0 MB and fits across viewports', async () => {
+    await go();
+    await fits();
+    await capture('home');
+    expect(await page.locator('h1').innerText()).toBe(brand);
+    expect(await page.locator('.hero-copy p').innerText()).toBe(tagline);
+    expect(await page.locator('.card').count()).toBe(4);
+    await shows(page.locator('.stories'), /plancache\.c:1212/u);
+    await shows(page.locator('.stories'), /pathnode\.c:199/u);
+    await shows(page.locator('.stories'), /tuplesort\.c:1139/u);
+    await shows(page.locator('.stories'), /costsize\.c:3432/u);
+    expect(requested.filter((url) => /\/(?:engine|recordings|atlas)\//u.test(url))).toEqual([]);
+
+    const widths = name === 'desktop' ? [1280, 1024, 900] : [414, 375, 320];
+
+    for (const w of widths) {
+      await page.setViewportSize({ width: w, height: name === 'phone' ? 667 : 800 });
+      await fits();
+    }
+  });
+
+  it('loads The 6th run instantly, opens C Tracer at plancache.c:1212 without WASM, and runs live', async () => {
+    await go('sixth');
+    await fits();
+    await capture('sixth');
+    await shows(page.locator('main'), /1,098 pages/u);
+    await shows(page.locator('.code-receipt').first(), /num_custom_plans < 5/u);
+    expect(engine()).toEqual([]);
+
+    await page
+      .locator('.code-receipt')
+      .first()
+      .getByRole('link', { name: /Open in C Tracer/u })
+      .click();
+    await currentLine(1212);
+    expect(engine()).toEqual([]);
+    await fits();
+    await capture('trace-sixth');
+
+    if (name === 'phone') {
+      await page.getByRole('tab', { name: 'Splits' }).click();
+    } else {
+      await press('Splits');
+    }
+
+    await shows(page.locator('.differences'), /choose_custom_plan/u);
+
+    await page.locator('.back-story').click();
+    await page
+      .locator('h1')
+      .filter({ hasText: /6th run/u })
+      .waitFor(patience);
+    await press('Try force_custom_plan');
+    await shows(page.locator('.fix-banner'), /2 pages/u);
+    expect(engine().length).toBeGreaterThan(0);
+  });
+
+  it('runs LIMIT 33 vs 34, tests LIMIT 1 and ORDER BY id DESC, and opens Tracer at line 199', async () => {
+    await go('limit');
+    await fits();
+    await shows(page.locator('.orders'), /98,592 checked/u);
+    await shows(page.locator('.orders'), /1,441 checked/u);
+    await press('Run LIMIT 1');
+    await shows(page.locator('.live-note'), /98,560 orders checked/u);
+    await press('Try ORDER BY id DESC');
+    await shows(page.locator('.live-note.good'), /33 orders checked/u);
+    await page
+      .locator('.code-receipt')
+      .first()
+      .getByRole('link', { name: /Open in C Tracer/u })
+      .click();
+    await currentLine(199);
+    await fits();
+  });
+
+  it('highlights repeated customer IDs on Pagination and removes them with a tie-breaker', async () => {
+    await go('pagination');
+    await fits();
+    await shows(page.locator('.pages'), /12 people/u);
+    await page.locator('.id-cell.dup').first().click();
+    expect(await page.locator('.id-cell.selected').count()).toBe(2);
+    await press('Add , id tie-breaker');
+    await shows(page.locator('.pages'), /20 unique people/u);
+    expect(await page.locator('.id-cell.dup').count()).toBe(0);
+    await page
+      .locator('.code-receipt')
+      .first()
+      .getByRole('link', { name: /Open in C Tracer/u })
+      .click();
+    await currentLine(1139);
+    await fits();
+  });
+
+  it('shows Already true immediately, fixes it with CREATE STATISTICS, and traces line 3432', async () => {
+    await go('already');
+    await fits();
+    await shows(page.locator('.compare'), /673,147/u);
+    await shows(page.locator('.code-receipt').first(), /outer_path_rows > 1/u);
+    await press('Fix with CREATE STATISTICS');
+    await shows(page.locator('.exp-banner'), /2 scans/u);
+    await page
+      .locator('.code-receipt')
+      .first()
+      .getByRole('link', { name: /Open in C Tracer/u })
+      .click();
+    await currentLine(3432);
+    await fits();
+  });
+
+  it('supports Compare presets and persistent Scratchpad tables across navigation in /trace', async () => {
+    await go('trace?preset=lookup');
+
+    if (name === 'phone') {
+      await page.getByRole('tab', { name: 'C Trace' }).click();
+    }
+
+    await currentLine(2023);
+    expect(engine()).toEqual([]);
+    await fits();
+
+    await press('Scratchpad');
+    const draft = page.locator('.editor textarea');
+    await draft.fill(
+      "CREATE TABLE notes (id int PRIMARY KEY, title text); INSERT INTO notes VALUES (1, 'kept'); SELECT * FROM notes;"
+    );
+    await press('Run SQL');
+    await shows(page.locator('.output'), /kept/u);
+
+    await page.getByRole('link', { name: 'How it works' }).click();
+    await page
+      .locator('h1')
+      .filter({ hasText: /inside Postgres/u })
+      .waitFor(patience);
+    await page.getByRole('link', { name: 'Trace SQL' }).click();
+    await press('Scratchpad');
+    await draft.fill('SELECT title FROM notes;');
+    await press('Run SQL');
+    await shows(page.locator('.output'), /kept/u);
+
+    await press('Start empty');
+    await page.getByRole('dialog').getByRole('button', { name: 'Start empty' }).click();
+    await page.getByRole('button', { name: /0 tables/u }).waitFor(patience);
+    await fits();
+  });
+
+  it('keeps highlighted text legible and opens EXPLAIN from How it works', async () => {
     await go('how-it-works#source');
+    await fits();
 
     const article = page
       .locator('#source p')
       .filter({ hasText: 'We give each recording point a number' });
 
-    const code = page.locator('#decision .lit code');
+    await article.scrollIntoViewIfNeeded();
 
-    const selection = async (target: Locator, label: string) => {
-      await target.scrollIntoViewIfNeeded();
+    const colors = await article.evaluate((el) => {
+      const selection = window.getSelection();
+      selection?.selectAllChildren(el);
+      const style = getComputedStyle(el, '::selection');
 
-      const colors = await target.evaluate((el) => {
-        const selection = window.getSelection();
-        selection?.selectAllChildren(el);
-        const style = getComputedStyle(el, '::selection');
+      return [style.color, style.backgroundColor];
+    });
 
-        return [style.color, style.backgroundColor];
-      });
-
-      if (chosen === 'chrome') {
-        expect(colors[0]).toBe('rgb(4, 16, 13)');
-        expect(colors[1]).toMatch(/^rgba?\(146, 237, 206/u);
-      }
-
-      if (captures)
-        await target.screenshot({
-          path: join(captures, chosen + '-' + name + '-' + label + '.png'),
-        });
-    };
-
-    await selection(article, 'selection');
-    await selection(code, 'code-selection');
-    await go('sql');
-    const draft = page.getByLabel('SQL query', { exact: true });
-    await draft.selectText();
-    expect(
-      await draft.evaluate(
-        (el) => el instanceof HTMLTextAreaElement && el.selectionEnd === el.value.length
-      )
-    ).toBe(true);
-
-    if (captures)
-      await page
-        .locator('.editor')
-        .screenshot({ path: join(captures, chosen + '-' + name + '-editor.png') });
-  });
-
-  it('plays real saved comparisons immediately and opens the same event in the source', async () => {
-    await go();
-    await fits();
-    await capture('home');
-    expect(await page.locator('h1').innerText()).toBe(brand);
-    expect(await page.locator('.intro > p').first().textContent()).toBe(tagline);
-    await shows(page.locator('.preview'), /94\.7626/u);
-    expect(await page.locator('.truth').innerText()).toContain('true');
-    await page.getByRole('button', { name: /LIMIT 33.*98,592/u }).click(patience);
-    expect(await page.locator('.truth').innerText()).toContain('false');
-    await press('Watch the code');
-    await press('Pause');
-    await press('Next comparison');
-    await shows(page.locator('.preview'), /93\.5112/u);
-    await press('Previous comparison');
-    await page.getByRole('button', { name: /LIMIT 34.*1,441/u }).click(patience);
-    await press('Next comparison');
-    await press('Next comparison');
-    await shows(page.locator('.preview'), /93\.7986/u);
-    expect(requested.filter((url) => /\/(?:engine|recordings|atlas)\//u.test(url))).toEqual([]);
-    await press('Step through code');
-    await currentLine(97);
-    await shows(page.locator('.desk-heading'), /Saved recording/u);
-    await fits();
-    await capture('source');
-    expect(engine()).toEqual([]);
-    await press('Next line');
-    await currentLine(98);
-    await press('Previous line');
-    await currentLine(97);
-    await press('Expand source');
-    await press('Play function');
-    await currentLine(98);
-    await press('Shrink source');
-    await press('Back');
-    await shows(page.locator('.preview'), /93\.7986/u);
-    expect(engine()).toEqual([]);
-  });
-
-  it('runs both queries from the home page and can return from the player without rerunning them', async () => {
-    await go();
-    await press('Run both queries');
-    await shows(page.locator('.tracks'), /98,592 orders checked/u);
-    await shows(page.locator('.tracks'), /1,441 orders checked/u);
-    expect(engine().length).toBeGreaterThan(0);
-    const before = await page.locator('.tracks').innerText();
-    await fits();
-    await capture('outcome');
-    await press('Watch the code');
-    await currentLine(199);
-    await press('Pause');
-    await shows(page.locator('.desk-heading'), /Recorded in this tab/u);
-    await press('Next highlight');
-    await currentLine(203);
-    await press('Next highlight');
-    await currentLine(97);
-    await press('LIMIT 33');
-    await page.locator('.line.current').first().waitFor(patience);
-    await press('Plan');
-    await shows(page.locator('.tree'), /98,559|98559/u);
-    await press('Back');
-    await page.locator('.tracks').waitFor(patience);
-    expect(await page.locator('.tracks').innerText()).toBe(before);
-    await press('Back');
-    await page.locator('.preview').waitFor(patience);
-    await fits();
-  });
-
-  it('keeps the walkthrough live, distinguishes the estimate and reverses the search', async () => {
-    await go('limit');
-    expect(await page.locator('.stage .choices button').count()).toBe(1);
-    await capture('limit');
-    await press('Compare 33 and 34');
-    await shows(page.locator('.tracks'), /1,441 orders checked/u);
-    await page.locator('.stage .big-action').click();
-    await shows(page.locator('.words'), /98,559/u);
-    await fits();
-    await capture('orders');
-    await press('Why start with old orders?');
-    await shows(page.locator('.words'), /1,323/u);
-    await shows(page.locator('.words'), /2,494/u);
-    await press('See the C code');
-    await press('Inspect line 97');
-    await currentLine(97);
-    await press('Back');
-    await press('Try the other direction');
-    await press('Run newest first');
-    await shows(page.locator('.checks'), /^33 checked$/u);
-    await fits();
-    await press('Try another LIMIT');
-    await press('Run LIMIT 1');
-    await shows(page.locator('.feedback'), /98,560/u);
-    await press('Watch the code');
-    await currentLine(199);
-    await press('Back');
-    await fits();
-  });
-
-  it('offers the recording only after the engine fails, then measures here on retry', async () => {
-    await page.context().route('**/engine/sizes.json*', (route) => route.fulfill({ json: {} }));
-    await go('limit');
-    expect(await button('Use the recorded example').count()).toBe(0);
-    await press('Compare 33 and 34');
-    await page
-      .getByRole('alert')
-      .filter({ hasText: /Postgres/u })
-      .waitFor(patience);
-    await press('Use the recorded example');
-    await shows(page.locator('.words'), /Saved example/u);
-    await shows(page.locator('.tracks'), /98,592 orders checked/u);
-    await page.context().unroute('**/engine/sizes.json*');
-    await press('Measure here');
-    await shows(page.locator('.plate-head'), /Time in this browser/u);
-    expect(await page.locator('.words .origin').count()).toBe(0);
-  });
-
-  it('plays a write without repeating it and resets only this tab’s editable database', async () => {
-    await go('sql');
-    const query = page.getByLabel('SQL query', { exact: true });
-    await query.fill('CREATE TABLE sample (n int); INSERT INTO sample VALUES (7) RETURNING n;');
-    await press('Run SQL');
-    await shows(page.locator('.results'), /statement 2 of 2/u);
-    await press('Watch the code');
-    await page.locator('.line.current').first().waitFor(patience);
-    await press('Back');
-    await query.fill('SELECT count(*) AS kept FROM sample;');
-    await press('Run SQL');
-    await shows(page.locator('.results'), /Run 2/u);
-    expect(await page.locator('.results td').innerText()).toBe('1');
-    await press('Start empty');
-    await press('Cancel');
-    expect(await page.locator('.entry').count()).toBe(2);
-    await press('Start empty');
-    await page.getByRole('dialog').getByRole('button', { name: 'Start empty' }).click();
-    await button('0 tables').waitFor(patience);
-    expect(await page.locator('.entry').count()).toBe(0);
-    await press('Run SQL');
-    await shows(page.locator('.results'), /Hello/u);
-    await fits();
-  });
-
-  it('keeps the query and replay controls on screen as the viewport changes', async () => {
-    await go();
-    const widths = name === 'desktop' ? [1280, 1110, 1024, 925, 900, 768] : [414, 375, 360, 320];
-
-    for (const viewportWidth of widths) {
-      await page.setViewportSize({ width: viewportWidth, height: name === 'phone' ? 667 : 800 });
-      await fits();
-
-      if (viewportWidth === 320 || viewportWidth === 925) await capture('home-' + viewportWidth);
+    if (chosen === 'chrome') {
+      expect(colors[0]).toBe('rgb(4, 16, 13)');
+      expect(colors[1]).toMatch(/^rgba?\(146, 237, 206/u);
     }
 
-    await press('Next comparison');
-    await fits();
-    await press('Next comparison');
-    await fits();
-
-    if (name === 'phone') {
-      await press('View SQL');
-      await shows(page.getByRole('dialog'), /LIMIT 33/u);
-      await shows(page.getByRole('dialog'), /LIMIT 34/u);
-      await press('Close');
-    }
-
-    await press('Step through code');
-    await currentLine(97);
-    await fits();
-    await press('Back');
-    await go('how-it-works');
-    await fits();
-    await go('sql');
-    await fits();
-  });
-
-  it('lets a reader change the ID and see the two real types without learning playback modes', async () => {
-    await go('lookup');
-    await page.getByLabel('Order ID').fill('88');
-    await press('Compare both lookups');
-    await shows(page.locator('.tracks'), /100,000 orders checked/u);
-    await shows(page.locator('.words'), /#88/u);
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await press('Watch the code');
-    await currentLine(2023);
-    await button('Play').waitFor(patience);
-    await shows(page.locator('.description'), /23 != 1700 is true/u);
-    await fits();
-    await press('Back');
-    await press('Why the difference?');
-    await shows(page.locator('.searches'), /88\.0/u);
-    await press('See the C code');
-    await shows(page.locator('.checks'), /23 != 23 is false/u);
-    await fits();
-  });
-
-  it('finds the repeated customer IDs, shows the sort and tries a deterministic order', async () => {
-    await go('pagination');
-    await press('Get both pages');
-    await shows(page.locator('.words'), /12 people/u);
-    await page.locator('.lists button.repeat').first().click();
-    expect(await page.locator('.lists .selected').count()).toBe(2);
-    await fits();
-    await capture('pages');
-    await press('Watch the code');
-    await currentLine(1139);
-    await press('Back');
-    await press('How do I fix it?');
-    await press('Run with a tie-breaker');
-    await shows(page.locator('.words'), /20 people/u);
-    expect(await page.locator('.lists button.repeat').count()).toBe(0);
-    await fits();
-  });
-
-  it('explains the graphs and lets the reader verify the scan using EXPLAIN', async () => {
-    await go('how-it-works#recording');
-    await fits();
-    await press('Read SQL');
-    await shows(page.locator('.readout'), /Postgres reads/u);
-    await press('Plan');
-    await page.locator('.readout a').click();
-    await press('Go to line 98');
-    await shows(page.locator('.answer'), /returned/u);
     await page.locator('#planner summary').click();
-    await press('Open EXPLAIN in Your SQL');
+    await press('Open EXPLAIN in SQL Tracer');
+    await page.locator('.tracer-app').waitFor(patience);
     await press('Run SQL');
-    await shows(page.locator('.results'), /Rows Removed by Filter: 98559/u);
-    await fits();
-  });
-
-  it('keeps the editor database and live run history across examples and the explanation', async () => {
-    await go('sql');
-    const query = page.getByLabel('SQL query', { exact: true });
-    const run = page.getByRole('button', { name: 'Run SQL', exact: true });
-    const results = page.locator('.results');
-
-    const draft = [
-      'CREATE TABLE notes (id int PRIMARY KEY, message text);',
-      "INSERT INTO notes VALUES (1, 'kept this');",
-      'SELECT * FROM notes;',
-    ].join('\n');
-
-    await query.fill(draft);
-    expect(await query.inputValue()).toBe(draft);
-    await run.click();
-    await shows(results, /Showing statement 3 of 3/u);
-    await page.getByRole('link', { name: 'Examples', exact: true }).click();
-    await page.getByRole('link', { name: /Can asking for one more row/u }).click();
-    await page.getByRole('button', { name: 'Compare 33 and 34' }).click();
-    await shows(page.locator('.tracks'), /98,592 orders checked/u);
-    await page.getByRole('button', { name: 'Your SQL', exact: true }).click();
-    expect(await query.inputValue()).toBe(draft);
-
-    await query.fill('SELECT * FROM notes;');
-    await run.click();
-    await shows(results, /Run 2/u);
-    await shows(results, /kept this/u);
-    const compare = page.getByRole('combobox', { name: 'Compare with' });
-    await compare.selectOption('1');
-    await page.getByRole('link', { name: 'How it works' }).click();
-    await page.getByRole('button', { name: 'Go to line 98' }).click();
-    await shows(page.locator('#decision'), /Saved event [\d,]+/u);
-    await page.goBack();
-    expect(await compare.inputValue()).toBe('1');
-    await query.fill('SELECT count(*) FROM notes;');
-    await run.click();
-    await shows(results, /Run 3/u);
-    await shows(page.locator('.comparison'), /Run 3 compared with Run 1/u);
+    await shows(page.locator('.output'), /Rows Removed by Filter: 98559/u);
   });
 });

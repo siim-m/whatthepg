@@ -1,5 +1,5 @@
 <script lang="ts">
-  import * as Atlas from '@wyq/trace/Atlas';
+  import * as Atlas from '@whatthepg/trace/Atlas';
   import Icon from '#lib/controls/Icon.svelte';
   import { count } from '#lib/figures/Format.ts';
   import { phasesOf } from '#lib/run/Phases.ts';

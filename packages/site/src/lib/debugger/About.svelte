@@ -65,7 +65,7 @@
     location when an event has no line of its own.
   </p>
   <p>
-    <strong>{guided ? 'Differences' : 'Diff'}</strong> looks for the same test giving opposite
+    <strong>{guided ? 'Differences' : 'Splits'}</strong> looks for the same test giving opposite
     answers in two recordings. It shows a selection of matches. A difference may be the result of an
     earlier choice.
   </p>
@@ -81,12 +81,12 @@
     </p>
     <p>
       <strong>Earlier timings</strong> come from the computer that built this demo. We ran each
-      query nine times with recording off and kept the middle time. Choose
-      <strong>Measure here</strong> to get your own numbers.
+      query nine times with recording off and kept the middle time. Run live to get your own
+      numbers.
     </p>
     <p>
-      In <strong>Your SQL</strong>, each statement runs once. We time and record the last statement.
-      Recording adds work, so compare those times only with other runs in that editor.
+      In <strong>Scratchpad</strong>, each statement runs once. We time and record the last
+      statement. Recording adds work, so compare those times only with other runs in that editor.
     </p>
   {:else}
     <h3>Why are there two times?</h3>
@@ -102,7 +102,7 @@
       once. Running it an extra time would change the count.
     </p>
     <p>
-      In <strong>Your SQL</strong> each statement runs once, so time includes recording. We record
+      In <strong>Scratchpad</strong> each statement runs once, so time includes recording. We record
       only the last statement of a script. An edited example can also get a separate timing on a
       fresh copy if the last statement is repeatable.
     </p>

@@ -2,5 +2,5 @@
 # Stands in for ar: writes down which object files go into which library.
 command="$PWD	ar"
 for argument; do command="$command	$argument"; done
-printf '%s\n' "$command" >> "$WYQ_COMMANDS"
+printf '%s\n' "$command" >> "$WTPG_COMMANDS"
 : > "$2"

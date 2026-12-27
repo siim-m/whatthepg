@@ -1,7 +1,7 @@
-import type * as Atlas from '@wyq/trace/Atlas';
-import * as Coverage from '@wyq/trace/Coverage';
-import * as Explain from '@wyq/trace/Explain';
-import type * as Fork from '@wyq/trace/Fork';
+import type * as Atlas from '@whatthepg/trace/Atlas';
+import * as Coverage from '@whatthepg/trace/Coverage';
+import * as Explain from '@whatthepg/trace/Explain';
+import type * as Fork from '@whatthepg/trace/Fork';
 import * as Values from '#lib/code/Values.ts';
 import type { FunctionSource } from '#lib/data/AtlasFiles.ts';
 import * as Format from '#lib/figures/Format.ts';

@@ -1,6 +1,6 @@
-import type * as Atlas from '@wyq/trace/Atlas';
-import * as Explain from '@wyq/trace/Explain';
-import type * as Trace from '@wyq/trace/Trace';
+import type * as Atlas from '@whatthepg/trace/Atlas';
+import * as Explain from '@whatthepg/trace/Explain';
+import type * as Trace from '@whatthepg/trace/Trace';
 import type { FunctionSource } from '#lib/data/AtlasFiles.ts';
 
 /** Something the recorder saw at a line: an assignment, or two numbers being compared. */

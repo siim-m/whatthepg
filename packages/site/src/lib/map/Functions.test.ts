@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import * as Atlas from '@wyq/trace/Atlas';
+import * as Atlas from '@whatthepg/trace/Atlas';
 import * as Schema from 'effect/Schema';
 import { describe, expect, it } from 'vitest';
 import * as Recording from '../run/Recording.ts';

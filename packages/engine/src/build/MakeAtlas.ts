@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { gzipSync } from 'node:zlib';
-import type * as Atlas from '@wyq/trace/Atlas';
+import type * as Atlas from '@whatthepg/trace/Atlas';
 import type * as CoverageMap from '../instrument/CoverageMap.ts';
 import { basesFile, buildRoot, outputRoot, sourceRoot, unitRoot } from './Paths.ts';
 import { releaseName } from './ReleaseNames.ts';

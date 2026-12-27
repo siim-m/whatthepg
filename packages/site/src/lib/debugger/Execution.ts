@@ -1,7 +1,7 @@
-import * as Plan from '@wyq/trace/Plan';
+import * as Plan from '@whatthepg/trace/Plan';
 import type { Lab } from '#lib/data/Lab.svelte.ts';
 import { scans } from '#lib/run/Look.ts';
-import { type Run, rows } from '#lib/run/Run.ts';
+import { type Run, pages as pagesOf, rows } from '#lib/run/Run.ts';
 import { middle } from '#lib/run/Runner.ts';
 import * as Script from '#lib/run/Script.ts';
 import type { Session } from '#lib/run/Session.ts';
@@ -24,18 +24,30 @@ export const snapshot = (run: Run, sql: string, side: Side): Result => ({
   number: 0,
 });
 
+const scanTypes = new Set(['Index Scan', 'Seq Scan', 'Index Only Scan', 'Bitmap Heap Scan']);
+
 export const workOf = (run: Run) => {
   const reads = scans(run);
   const one = reads.length === 1 ? reads[0] : undefined;
 
+  const countable = reads.filter((scan) => scanTypes.has(scan['Node Type']));
+
   const checked =
-    one &&
-    one['Actual Loops'] === 1 &&
-    ['Index Scan', 'Seq Scan', 'Index Only Scan'].includes(one['Node Type'])
-      ? (one['Actual Rows'] ?? 0) +
-        (one['Rows Removed by Filter'] ?? 0) +
-        (one['Rows Removed by Index Recheck'] ?? 0)
+    countable.length > 0 && countable.length === reads.length
+      ? Math.round(
+          countable.reduce(
+            (sum, scan) =>
+              sum +
+              ((scan['Actual Rows'] ?? 0) +
+                (scan['Rows Removed by Filter'] ?? 0) +
+                (scan['Rows Removed by Index Recheck'] ?? 0)) *
+                (scan['Actual Loops'] ?? 1),
+            0
+          )
+        )
       : undefined;
+
+  const scanLoops = reads.reduce((sum, scan) => sum + (scan['Actual Loops'] ?? 1), 0);
 
   const operation = one?.['Node Type'] ?? run.plans[0]?.['Node Type'];
 
@@ -59,6 +71,8 @@ export const workOf = (run: Run) => {
 
   return {
     checked,
+    scans: scanLoops,
+    pages: pagesOf(run),
     method: method(),
     plan: run.plans.map(Plan.title).join(', '),
     returned: run.reply.results.at(-1)?.rowCount ?? 0,
@@ -81,6 +95,7 @@ export const trial: Session = { name: 'debugger-experiment', setup: [] };
 
 export const canWarmPair = (scenario: Scenario, pair: readonly [string, string]) =>
   scenario.key !== 'sixth' &&
+  scenario.key !== 'already' &&
   !!variantOf(scenario.key, 0, pair[0]) &&
   !!variantOf(scenario.key, 1, pair[1]);
 
@@ -94,6 +109,8 @@ interface Request {
   readonly stage: (text: string) => void;
   readonly isStopped: () => boolean;
 }
+
+const isExecute = (sql: string) => /^\s*EXECUTE\b/iu.test(sql);
 
 export const runSQL = async (
   lab: Pick<Lab, 'run' | 'split' | 'reset'>,
@@ -137,8 +154,8 @@ export const runSQL = async (
   if (failed) return result(failed);
   check();
 
-  // WARNING: the plan counter is part of the sixth-run experiment. Timing and tracing need independent identical histories.
-  if (fixed && scenario.key === 'sixth') {
+  // WARNING: the plan counter is part of prepared-statement experiments. Timing and tracing need independent identical histories.
+  if (fresh && isExecute(last.sql)) {
     stage('Timing the last execution');
     const timed = await lab.run(session, last.sql, { isRecorded: false });
 
@@ -155,26 +172,32 @@ export const runSQL = async (
     return { ...result(recorded), timing: { ms: timed.milliseconds, samples: 1 } };
   }
 
-  // WARNING: Edited scripts in examples are disposable. In the writable playground run each statement only once.
+  // WARNING: Edited scripts in Compare mode are disposable. In Scratchpad mode run each statement only once.
   if (fresh && Script.canWarmUp(last)) {
     stage('Measuring without the recorder');
     const warm = fixed && allowWarmup;
-    const samples = warm ? 3 : 1;
-    const times = [];
+    const first = await lab.run(session, last.sql, { isRecorded: false });
 
-    for (let i = 0; i < samples; i += 1) {
-      check();
+    if (first.reply.error) return result(first);
+    let times = [first.milliseconds];
 
-      const unrecorded = await lab.run(session, last.sql, {
-        isRecorded: false,
-        warmUps: warm && i === 0 ? 2 : 0,
-      });
+    if (warm && first.milliseconds < 250) {
+      const sampled = [];
 
-      if (unrecorded.reply.error) return result(unrecorded);
-      times.push(unrecorded.milliseconds);
-    }
+      for (let i = 0; i < 3; i += 1) {
+        check();
 
-    if (!warm) {
+        const unrecorded = await lab.run(session, last.sql, {
+          isRecorded: false,
+          warmUps: i === 0 ? 1 : 0,
+        });
+
+        if (unrecorded.reply.error) return result(unrecorded);
+        sampled.push(unrecorded.milliseconds);
+      }
+
+      times = sampled;
+    } else if (!warm) {
       check();
       await lab.reset(session);
       const error = await setup();
@@ -186,7 +209,7 @@ export const runSQL = async (
     stage('Recording the query');
     const trace = await lab.run(session, last.sql);
 
-    return { ...result(trace), timing: { ms: middle(times), samples } };
+    return { ...result(trace), timing: { ms: middle(times), samples: times.length } };
   }
 
   stage('Running and recording');

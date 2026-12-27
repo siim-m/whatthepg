@@ -59,17 +59,16 @@
 <div class="body">
   {#if sheet.sandbox}
     <p>
-      Your SQL uses its own database. Create, change or drop tables here. Changes stay here until
-      you reset or reload this tab. The examples have separate copies.
+      Scratchpad uses its own database. Changes stay until you reset or reload. Compare presets run
+      on fresh copies.
     </p>
     {#if desk.catalogError}<p class="error">{desk.catalogError}</p>{/if}
   {:else}
     <p>
-      We generated 10,000 users and 100,000 orders in SQL. Each order gets the next ID and a
-      timestamp nine minutes after the last one. They’re fictional, and each experiment starts with
-      the same data.
+      10,000 fictional users and 100,000 orders, one every nine minutes. Each comparison starts from
+      a fresh copy.
     </p>
-    <p>To keep tables or indexes between runs, switch to Your SQL.</p>
+    <p>To keep tables or indexes between runs, switch to Scratchpad.</p>
     {#if guide}
       <a
         class="recipe"
@@ -180,7 +179,7 @@
       onclick={playground}
       disabled={desk.busy}
     >
-      Open Your SQL
+      Open Scratchpad
       <Icon
         name="arrow"
         size={15}

@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs';
-import * as Atlas from '@wyq/trace/Atlas';
-import * as Explain from '@wyq/trace/Explain';
-import * as Fork from '@wyq/trace/Fork';
-import * as Plan from '@wyq/trace/Plan';
-import * as Trace from '@wyq/trace/Trace';
-import * as Wire from '@wyq/trace/Wire';
+import * as Atlas from '@whatthepg/trace/Atlas';
+import * as Explain from '@whatthepg/trace/Explain';
+import * as Fork from '@whatthepg/trace/Fork';
+import * as Plan from '@whatthepg/trace/Plan';
+import * as Trace from '@whatthepg/trace/Trace';
+import * as Wire from '@whatthepg/trace/Wire';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { outputRoot } from '../build/Paths.ts';
 import * as NodeServer from './NodeServer.ts';

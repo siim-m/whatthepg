@@ -64,19 +64,19 @@ export interface Module {
   readonly callMain: (words: ReadonlyArray<string>) => number;
   readonly stringToNewUTF8: (text: string) => number;
   readonly _free: (address: number) => void;
-  readonly _wyq_run: (sql: number, flags: number) => void;
-  readonly _wyq_split: (sql: number) => void;
-  readonly _wyq_statements: () => number;
-  readonly _wyq_statements_length: () => number;
-  readonly _wyq_wrote: () => number;
-  readonly _wyq_reply: () => number;
-  readonly _wyq_reply_length: () => number;
-  readonly _wyq_plans: () => number;
-  readonly _wyq_plans_length: () => number;
-  readonly _wyq_trace_events: () => number;
-  readonly _wyq_trace_event_count: () => number;
-  readonly _wyq_trace_counts: () => number;
-  readonly _wyq_trace_site_count: () => number;
+  readonly _wtpg_run: (sql: number, flags: number) => void;
+  readonly _wtpg_split: (sql: number) => void;
+  readonly _wtpg_statements: () => number;
+  readonly _wtpg_statements_length: () => number;
+  readonly _wtpg_wrote: () => number;
+  readonly _wtpg_reply: () => number;
+  readonly _wtpg_reply_length: () => number;
+  readonly _wtpg_plans: () => number;
+  readonly _wtpg_plans_length: () => number;
+  readonly _wtpg_trace_events: () => number;
+  readonly _wtpg_trace_event_count: () => number;
+  readonly _wtpg_trace_counts: () => number;
+  readonly _wtpg_trace_site_count: () => number;
 }
 
 export interface ModuleOptions {
@@ -132,7 +132,7 @@ const decoder = new TextDecoder();
 
 const encoder = new TextEncoder();
 
-/** SYNC: wyq_split() in packages/engine/c/driver.c writes these. */
+/** SYNC: wtpg_split() in packages/engine/c/driver.c writes these. */
 const Statements = Schema.fromJsonString(
   Schema.Array(Schema.Tuple([Schema.Int, Schema.Int, Schema.Boolean]))
 );
@@ -191,8 +191,8 @@ export const boot = async (
     printErr: onLog,
     preRun: [
       ({ ENV }) => {
-        ENV['WYQ_SERVE'] = '1';
-        ENV['WYQ_SEED'] = seed;
+        ENV['WTPG_SERVE'] = '1';
+        ENV['WTPG_SEED'] = seed;
       },
     ],
   });
@@ -210,13 +210,13 @@ export const boot = async (
     split: (script) => {
       const address = module.stringToNewUTF8(script);
 
-      module._wyq_split(address);
+      module._wtpg_split(address);
       module._free(address);
 
       const text = encoder.encode(script);
 
       const statements = Schema.decodeSync(Statements)(
-        `[${decoder.decode(bytes(module._wyq_statements(), module._wyq_statements_length()))}]`
+        `[${decoder.decode(bytes(module._wtpg_statements(), module._wtpg_statements_length()))}]`
       );
 
       return statements.map(([start, length, isRepeatable]) => {
@@ -231,24 +231,24 @@ export const boot = async (
       const address = module.stringToNewUTF8(sql);
       const startedAt = performance.now();
 
-      module._wyq_run(address, flag.countingRows | (recorded ? flag.recorded : 0));
+      module._wtpg_run(address, flag.countingRows | (recorded ? flag.recorded : 0));
       const milliseconds = performance.now() - startedAt;
 
       module._free(address);
 
       return {
         milliseconds,
-        wrote: module._wyq_wrote() !== 0,
-        reply: bytes(module._wyq_reply(), module._wyq_reply_length()),
+        wrote: module._wtpg_wrote() !== 0,
+        reply: bytes(module._wtpg_reply(), module._wtpg_reply_length()),
         plans: decoder
-          .decode(bytes(module._wyq_plans(), module._wyq_plans_length()))
+          .decode(bytes(module._wtpg_plans(), module._wtpg_plans_length()))
           .split(planSeparator)
           .filter((plan) => plan !== ''),
         words: recorded
-          ? words(module._wyq_trace_events(), module._wyq_trace_event_count())
+          ? words(module._wtpg_trace_events(), module._wtpg_trace_event_count())
           : new Uint32Array(),
         counts: recorded
-          ? words(module._wyq_trace_counts(), module._wyq_trace_site_count())
+          ? words(module._wtpg_trace_counts(), module._wtpg_trace_site_count())
           : new Uint32Array(),
       };
     },

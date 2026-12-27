@@ -1,4 +1,4 @@
-import * as Atlas from '@wyq/trace/Atlas';
+import * as Atlas from '@whatthepg/trace/Atlas';
 import type { Run } from './Run.ts';
 
 /** A stretch of a run, from the call that starts it to the call that starts the next. */

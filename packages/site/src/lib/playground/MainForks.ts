@@ -1,13 +1,13 @@
-import * as Atlas from '@wyq/trace/Atlas';
-import * as Explain from '@wyq/trace/Explain';
-import type * as Fork from '@wyq/trace/Fork';
-import type { Trace } from '@wyq/trace/Trace';
+import * as Atlas from '@whatthepg/trace/Atlas';
+import * as Explain from '@whatthepg/trace/Explain';
+import type * as Fork from '@whatthepg/trace/Fork';
+import type { Trace } from '@whatthepg/trace/Trace';
 
 const readingText = [/\/parser\/(?:gram|scan)\.c$/u, /^src\/common\/kwlookup\.c$/u];
 
 const housekeeping = [
   /\/storage\/(?:buffer|lmgr|ipc|file|smgr|aio)\//u,
-  /\/utils\/(?:mmgr|hash|cache|activity|resowner|sort\/sortsupport)/u,
+  /\/utils\/(?:mmgr|hash|cache\/(?!plancache\.c$)|activity|resowner|sort\/sortsupport)/u,
   /\/backend\/(?:nodes|lib|libpq)\//u,
   /\/executor\/instrument\.c$/u,
   /^src\/(?:include|common|port)\//u,

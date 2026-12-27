@@ -1,9 +1,8 @@
-import { savedExample } from '#lib/guide/Saved.server.ts';
+import { storiesData } from '#lib/guide/Stories.server.ts';
 import type { PageServerLoad } from './$types';
 
-export const load = (async ({ parent }) => {
-  const { shop } = await parent();
-  const { previews } = await savedExample(shop);
+export const load = (async () => {
+  const { cards } = await storiesData();
 
-  return { previews };
+  return { cards };
 }) satisfies PageServerLoad;

@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
-import * as Probe from '@wyq/trace/Probe';
-import * as Trace from '@wyq/trace/Trace';
+import * as Probe from '@whatthepg/trace/Probe';
+import * as Trace from '@whatthepg/trace/Trace';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { outputRoot } from '../build/Paths.ts';
 import * as NodeServer from './NodeServer.ts';

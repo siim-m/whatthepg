@@ -1,4 +1,4 @@
-import * as Atlas from '@wyq/trace/Atlas';
+import * as Atlas from '@whatthepg/trace/Atlas';
 import type { FunctionSource } from '#lib/data/AtlasFiles.ts';
 import type { Lab } from '#lib/data/Lab.svelte.ts';
 import * as Call from '#lib/journey/Call.ts';

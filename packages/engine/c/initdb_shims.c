@@ -51,7 +51,7 @@ popen(const char *command, const char *mode)
 	char		path[MAX_PATH_LENGTH];
 	char		full[8192];
 
-	snprintf(path, sizeof(path), "/tmp/wyq-initdb-%d", process_id());
+	snprintf(path, sizeof(path), "/tmp/wtpg-initdb-%d", process_id());
 	if (mode[0] == 'w')
 	{
 		snprintf(write_command, sizeof(write_command), "%s", command);

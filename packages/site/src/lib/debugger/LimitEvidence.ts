@@ -1,5 +1,5 @@
-import * as Atlas from '@wyq/trace/Atlas';
-import * as Explain from '@wyq/trace/Explain';
+import * as Atlas from '@whatthepg/trace/Atlas';
+import * as Explain from '@whatthepg/trace/Explain';
 import { fuzz } from '#lib/chapters/LimitCliff.ts';
 import { formatNumber } from '#lib/code/Values.ts';
 import type { Lab } from '#lib/data/Lab.svelte.ts';

@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
-import { Check } from '@wyq/engine/verify/LineCounts';
-import { Replay } from '@wyq/engine/verify/Statements';
+import { Check } from '@whatthepg/engine/verify/LineCounts';
+import { Replay } from '@whatthepg/engine/verify/Statements';
 import * as Schema from 'effect/Schema';
 import { Summary } from '#lib/chapters/Summary.ts';
 import { publicAddress } from '#lib/guide/Address.server.ts';

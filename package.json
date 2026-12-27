@@ -1,5 +1,5 @@
 {
-  "name": "watch-your-query",
+  "name": "whatthepg",
   "version": "0.1.0",
   "private": true,
   "description": "Real Postgres compiled to WebAssembly. Run a query and trace it to the C line that decided its plan.",
@@ -30,9 +30,7 @@
     "dev": "bun run --filter ./packages/site dev",
     "build": "bun run --filter ./packages/site build",
     "preview": "bun run --filter ./packages/site preview",
-    "release": "SITE_URL=https://whatthepg.com/ VITE_COMPARE=0 bun run reproduce",
-    "archive": "VITE_COMPARE=1 bun run build",
-    "smoke:archive": "VITE_COMPARE=1 bun run smoke",
+    "release": "SITE_URL=https://whatthepg.com/ bun run reproduce",
     "share": "bun run --filter ./packages/site share",
     "typecheck": "effect-tsgo tsc --noEmit && bun run --filter ./packages/site typecheck",
     "lint": "oxlint --type-aware",

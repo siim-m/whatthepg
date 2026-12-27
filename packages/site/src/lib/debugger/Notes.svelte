@@ -1,5 +1,5 @@
 <script lang="ts">
-  import * as Atlas from '@wyq/trace/Atlas';
+  import * as Atlas from '@whatthepg/trace/Atlas';
   import Icon from '#lib/controls/Icon.svelte';
   import IndexRange from '#lib/debugger/IndexRange.svelte';
   import { searchPositions } from '#lib/debugger/IndexSearch.ts';

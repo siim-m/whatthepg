@@ -1,4 +1,4 @@
-import type * as Atlas from '@wyq/trace/Atlas';
+import type * as Atlas from '@whatthepg/trace/Atlas';
 import type { MapData } from '#lib/data/AtlasFiles.ts';
 import type { Lab } from '#lib/data/Lab.svelte.ts';
 import type { Statement } from '#lib/engine/EngineRpc.ts';

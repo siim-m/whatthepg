@@ -3,7 +3,7 @@
  *
  * Postgres' own main() starts the server in single-user mode. When it is ready
  * and asks standard input for the first command, control goes back to the host.
- * From then on wyq_run() does what the loop in PostgresMain() does for a Query
+ * From then on wtpg_run() does what the loop in PostgresMain() does for a Query
  * message. That loop needs functions private to postgres.c, so this file
  * includes the upstream file whole; its line numbers stay as upstream has them.
  */
@@ -191,14 +191,14 @@ on_executor_finish(QueryDesc *query)
 static void
 on_executor_end(QueryDesc *query)
 {
-	int			recording = wyq_recording;
+	int			recording = wtpg_recording;
 
-	if (executor_depth == 0 && query->estate != NULL && (!recording || wyq_trace_can_pause))
+	if (executor_depth == 0 && query->estate != NULL && (!recording || wtpg_trace_can_pause))
 	{
 		MemoryContext previous = MemoryContextSwitchTo(query->estate->es_query_cxt);
 		ExplainState *state;
 
-		wyq_recording = 0;
+		wtpg_recording = 0;
 		state = NewExplainState();
 		state->analyze = query->instrument_options != 0;
 		state->buffers = state->analyze;
@@ -212,7 +212,7 @@ on_executor_end(QueryDesc *query)
 		output_append(&plans, state->str->data, state->str->len);
 		output_append(&plans, "\x1e", 1);
 		MemoryContextSwitchTo(previous);
-		wyq_recording = recording;
+		wtpg_recording = recording;
 	}
 	standard_ExecutorEnd(query);
 }
@@ -222,15 +222,15 @@ on_executor_end(QueryDesc *query)
  * statement_timeout then works as it does on a server.
  */
 void
-wyq_tick(void)
+wtpg_tick(void)
 {
-	int			recording = wyq_recording;
+	int			recording = wtpg_recording;
 
 	if (!running)
 		return;
-	wyq_recording = 0;
+	wtpg_recording = 0;
 	raise(SIGALRM);
-	wyq_recording = recording;
+	wtpg_recording = recording;
 }
 
 static pg_stack_base_t stack_base;
@@ -277,7 +277,7 @@ static void
 mind_the_browsers_stack(void)
 {
 	if (running)
-		restore_stack_base(wyq_depth() > MAX_CALLS ? FAR_AWAY : stack_base);
+		restore_stack_base(wtpg_depth() > MAX_CALLS ? FAR_AWAY : stack_base);
 }
 
 void
@@ -319,11 +319,11 @@ recover_from_error(void)
 
 /* Runs one simple-protocol Query message, as PostgresMain() would. */
 EXPORTED void
-wyq_run(const char *sql, int flags)
+wtpg_run(const char *sql, int flags)
 {
 	sigjmp_buf	on_error;
 	sigjmp_buf *previous = PG_exception_stack;
-	int32_t		depth = wyq_depth();
+	int32_t		depth = wtpg_depth();
 
 	start_running();
 
@@ -349,20 +349,20 @@ wyq_run(const char *sql, int flags)
 		InvalidateCatalogSnapshotConditionally();
 		if (flags & RUN_RECORDED)
 		{
-			wyq_probes_reset();
-			if (!wyq_trace_start())
+			wtpg_probes_reset();
+			if (!wtpg_trace_start())
 				ereport(ERROR,
 						(errcode(ERRCODE_OUT_OF_MEMORY),
 						 errmsg("this browser tab is out of memory")));
 		}
 		SetCurrentStatementStartTimestamp();
 		exec_simple_query(sql);
-		wyq_trace_stop();
+		wtpg_trace_stop();
 	}
 	else
 	{
-		wyq_setjmp(depth, 1);
-		wyq_trace_stop();
+		wtpg_setjmp(depth, 1);
+		wtpg_trace_stop();
 		stop_running();
 		recover_from_error();
 	}
@@ -381,7 +381,7 @@ static const char *const telling_functions[] = {
 	"nextval", "setval", "set_config", "pg_advisory_lock", "pg_try_advisory_lock"
 };
 
-/* Finds what writes or locks; what other functions do only shows in wyq_wrote(). */
+/* Finds what writes or locks; what other functions do only shows in wtpg_wrote(). */
 static bool
 has_side_effects(Node *node, void *context)
 {
@@ -444,11 +444,11 @@ changes_nothing(Node *statement)
  * can't parse is one statement, whose run then reports the error.
  */
 EXPORTED void
-wyq_split(const char *sql)
+wtpg_split(const char *sql)
 {
 	sigjmp_buf	on_error;
 	sigjmp_buf *previous = PG_exception_stack;
-	int32_t		depth = wyq_depth();
+	int32_t		depth = wtpg_depth();
 	bool		parsed = true;
 
 	start_running();
@@ -473,7 +473,7 @@ wyq_split(const char *sql)
 	}
 	else
 	{
-		wyq_setjmp(depth, 1);
+		wtpg_setjmp(depth, 1);
 		error_context_stack = NULL;
 		parsed = false;
 	}
@@ -490,44 +490,44 @@ wyq_split(const char *sql)
 }
 
 EXPORTED const char *
-wyq_statements(void)
+wtpg_statements(void)
 {
 	return statements.data;
 }
 
 EXPORTED uint32_t
-wyq_statements_length(void)
+wtpg_statements_length(void)
 {
 	return statements.length;
 }
 
 /* Whether the last run wrote anything, be it from inside a function. */
 EXPORTED int
-wyq_wrote(void)
+wtpg_wrote(void)
 {
 	return wrote;
 }
 
 EXPORTED const char *
-wyq_reply(void)
+wtpg_reply(void)
 {
 	return reply.data;
 }
 
 EXPORTED uint32_t
-wyq_reply_length(void)
+wtpg_reply_length(void)
 {
 	return reply.length;
 }
 
 EXPORTED const char *
-wyq_plans(void)
+wtpg_plans(void)
 {
 	return plans.data;
 }
 
 EXPORTED uint32_t
-wyq_plans_length(void)
+wtpg_plans_length(void)
 {
 	return plans.length;
 }
@@ -537,7 +537,7 @@ wyq_plans_length(void)
 static int
 read_command_byte(FILE *stream)
 {
-	if (getenv("WYQ_SERVE") == NULL)
+	if (getenv("WTPG_SERVE") == NULL)
 		return fgetc(stream);
 	emscripten_exit_with_live_runtime();
 	return EOF;
@@ -551,7 +551,7 @@ write_output(int number, const char *suffix, const Output *output)
 	char		path[MAXPGPATH];
 	FILE	   *file;
 
-	snprintf(path, sizeof(path), "%s/%d.%s", getenv("WYQ_OUTPUT"), number, suffix);
+	snprintf(path, sizeof(path), "%s/%d.%s", getenv("WTPG_OUTPUT"), number, suffix);
 	file = fopen(path, "wb");
 	if (file == NULL || fwrite(output->data, 1, output->length, file) != output->length)
 		elog(FATAL, "could not write \"%s\": %m", path);
@@ -560,13 +560,13 @@ write_output(int number, const char *suffix, const Output *output)
 
 /*
  * The native build, which src/verify uses, runs each query of the file that
- * WYQ_SERVE names and exits. Queries end with a 0x1e byte; one that starts with
+ * WTPG_SERVE names and exits. Queries end with a 0x1e byte; one that starts with
  * a 0x01 byte is recorded.
  */
 static int
 read_command_byte(FILE *stream)
 {
-	const char *script = getenv("WYQ_SERVE");
+	const char *script = getenv("WTPG_SERVE");
 	StringInfoData query;
 	FILE	   *file;
 	int			byte;
@@ -589,7 +589,7 @@ read_command_byte(FILE *stream)
 			continue;
 		}
 		recorded = query.data[0] == 0x01;
-		wyq_run(query.data + (recorded ? 1 : 0),
+		wtpg_run(query.data + (recorded ? 1 : 0),
 				RUN_COUNTING_ROWS | (recorded ? RUN_RECORDED : 0));
 		write_output(number, "plans", &plans);
 		write_output(number, "reply", &reply);

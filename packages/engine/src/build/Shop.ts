@@ -96,7 +96,7 @@ const runScript = (program: string, dataDirectory: string, script: string, datab
       '-c',
       `${program} --single -j -D ${dataDirectory} ${settingFlags.join(' ')} ${database} < ${script}`,
     ],
-    { environment: { WYQ_SEED: seed } }
+    { environment: { WTPG_SEED: seed } }
   );
 
 const dropDatabase = (name: string): string =>

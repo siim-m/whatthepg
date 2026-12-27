@@ -1,13 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import * as NodeServer from '@wyq/engine/runtime/NodeServer';
+import * as NodeServer from '@whatthepg/engine/runtime/NodeServer';
 import * as Schema from 'effect/Schema';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Summary } from '#lib/chapters/Summary.ts';
 import { comparisonClip } from '#lib/guide/TraceChart.ts';
 import { decode } from '#lib/run/Recording.ts';
-import { make, rows } from '#lib/run/Run.ts';
-import { budget, elapsed, localTime, openRun, remember, timingBetween } from './History.ts';
+import { make } from '#lib/run/Run.ts';
 import {
   analyze,
   evidenceOf,
@@ -133,36 +132,5 @@ describe.skipIf(!existsSync(file) || !existsSync(summary))('saved LIMIT comparis
 
     expect(left?.[0]?.left).toBe('91.9841');
     expect(right?.[0]?.left).toBe('94.7626');
-  });
-
-  it('reopens the original events without marking a saved measurement as local', () => {
-    const a = remember(pair[0], 1, false);
-    const b = remember(pair[1], 2, false);
-    expect(localTime(a)).toBeUndefined();
-    expect(elapsed(b)).toBe('Saved');
-    expect(timingBetween(a, b)).toBeUndefined();
-    const restored = openRun(files.atlas, b, 0);
-
-    if (!restored) throw new Error('Could not reopen the saved LIMIT 34');
-    expect(restored.side).toBe(0);
-    expect(restored.run.isLive).toBe(false);
-    expect(restored.run.trace.eventCount).toBe(pair[1].run.trace.eventCount);
-    expect(rows(restored.run)).toEqual(rows(pair[1].run));
-    expect(restored.sql).toBe(liveLimit(34));
-  });
-
-  it('keeps the pinned and newest recordings when space runs out', () => {
-    const a = remember(pair[0], 1, false);
-    const b = remember(pair[1], 2, false);
-    const c = remember(pair[0], 3, false);
-    const [newest, old, baseline] = budget([c, b, a], 1, 1);
-    expect(newest).toBe(c);
-    expect(baseline).toBe(a);
-    expect(old?.payload).toBeUndefined();
-    expect(old?.work).toEqual(b.work);
-    expect(old?.sql).toBe(b.sql);
-
-    if (!old) throw new Error('Lost the whole record');
-    expect(openRun(files.atlas, old, 1)).toBeUndefined();
   });
 });

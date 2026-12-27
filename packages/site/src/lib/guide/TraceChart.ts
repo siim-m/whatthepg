@@ -1,4 +1,4 @@
-import type { Atlas } from '@wyq/trace/Atlas';
+import type { Atlas } from '@whatthepg/trace/Atlas';
 import type { CostTest, Decision } from '#lib/debugger/LimitEvidence.ts';
 import { planChecks } from '#lib/debugger/PlanChecks.ts';
 import { phasesOf } from '#lib/run/Phases.ts';

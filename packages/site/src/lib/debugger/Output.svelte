@@ -1,5 +1,5 @@
 <script lang="ts">
-  import * as Plan from '@wyq/trace/Plan';
+  import * as Plan from '@whatthepg/trace/Plan';
   import Icon from '#lib/controls/Icon.svelte';
   import { count, plural } from '#lib/figures/Format.ts';
   import { letter, sides, type Desk } from './Desk.svelte.ts';
@@ -57,7 +57,7 @@
   };
 
   const timingNote = (r: Result) => {
-    if (!r.run.isLive) return 'Saved recording. Use Run both to time these queries here.';
+    if (!r.run.isLive) return 'Saved recording. Run both to time here.';
 
     if (!r.timing) return 'Includes recording.';
 
@@ -84,9 +84,9 @@
 
     if (sheet.sandbox || (result?.run.isLive && !result.timing)) return 'Time includes recording.';
 
-    if (!sheet.other) return 'Run both to compare times in this tab.';
+    if (!sheet.other) return 'Run both to compare times.';
 
-    if (!a?.run.isLive || !b?.run.isLive) return 'Run both to time them in this tab.';
+    if (!a?.run.isLive || !b?.run.isLive) return 'Run both to compare times.';
 
     return 'Only the last statement is recorded.';
   });
@@ -104,7 +104,7 @@
     showDiff ? (['work', 'rows', 'plan', 'diff'] as const) : (['work', 'rows', 'plan'] as const)
   );
 
-  const labels = { work: 'Compare', rows: 'Rows', plan: 'Plan', diff: 'Diff' };
+  const labels = { work: 'Compare', rows: 'Rows', plan: 'Plan', diff: 'Splits' };
 </script>
 
 <section
@@ -178,7 +178,7 @@
         {/each}
         <div
           class="label"
-          title="Rows from a single scan, including any it discarded. Multiple scans are broken down under Plan."
+          title="Total rows scanned across all scans, including filtered rows and join loops."
         >
           Rows checked
         </div>
@@ -257,7 +257,7 @@
     </div>
   {:else if !result}
     <div class="empty-output">
-      {sheet.loading ? 'Loading…' : 'Run the SQL to see the result here.'}
+      {sheet.loading ? 'Loading…' : 'Run SQL to see results.'}
     </div>
   {:else if reply?.error}
     <div class="error">

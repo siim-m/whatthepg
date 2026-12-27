@@ -1,5 +1,5 @@
-import type * as Atlas from '@wyq/trace/Atlas';
-import * as Explain from '@wyq/trace/Explain';
+import type * as Atlas from '@whatthepg/trace/Atlas';
+import * as Explain from '@whatthepg/trace/Explain';
 import type { Call } from '#lib/journey/Call.ts';
 import type { Run } from '#lib/run/Run.ts';
 

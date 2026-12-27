@@ -61,7 +61,7 @@ const captureCommands = Effect.gen(function* () {
         'RANLIB=true',
         ...goals,
       ],
-      { directory: buildRoot, environment: { WYQ_COMMANDS: draft } }
+      { directory: buildRoot, environment: { WTPG_COMMANDS: draft } }
     );
 
   yield* files.remove(draft, { force: true });
@@ -132,7 +132,7 @@ const compileUnit = Effect.fnUntraced(function* ({ name }: UnitFiles, base: numb
 
   yield* files.writeFileString(
     `${stem}.final.ll`,
-    ir.replaceAll(/wyq:(\d+)/gu, (_, site: string) => String(base + Number(site)))
+    ir.replaceAll(/wtpg:(\d+)/gu, (_, site: string) => String(base + Number(site)))
   );
   yield* run(['emcc', ...Toolchain.compileFlags, '-c', '-o', `${stem}.o`, `${stem}.final.ll`]);
   yield* files.remove(`${stem}.final.ll`);
@@ -162,7 +162,7 @@ const compilePlain = Effect.fnUntraced(function* (compile: CommandLog.Compile) {
 });
 
 const compileSupport = Effect.fnUntraced(function* (name: string) {
-  const object = `${unitRoot}/wyq_${name}.o`;
+  const object = `${unitRoot}/wtpg_${name}.o`;
 
   yield* run([
     'emcc',
@@ -246,11 +246,11 @@ const buildServer = Effect.fnUntraced(function* (log: CommandLog.CommandLog) {
 
   yield* Effect.log(`${siteCount - firstSite} places in the code report to the recorder`);
   yield* files.writeFileString(
-    `${generatedRoot}/wyq_sites.h`,
-    `#define WYQ_SITE_COUNT ${siteCount}\n`
+    `${generatedRoot}/wtpg_sites.h`,
+    `#define WTPG_SITE_COUNT ${siteCount}\n`
   );
   yield* files.writeFileString(
-    `${generatedRoot}/wyq_modules.h`,
+    `${generatedRoot}/wtpg_modules.h`,
     ModuleTable.moduleTable(
       ModuleTable.modules.map(({ name }) => ({
         name,
@@ -317,7 +317,7 @@ const buildInitdb = Effect.fnUntraced(function* (log: CommandLog.CommandLog) {
     ...objects,
     library,
     `${engineRoot}/c/initdb_shims.c`,
-    `${unitRoot}/wyq_shims.o`,
+    `${unitRoot}/wtpg_shims.o`,
     '-o',
     `${workRoot}/initdb.cjs`,
   ]);

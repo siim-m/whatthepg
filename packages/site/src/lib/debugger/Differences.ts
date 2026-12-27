@@ -1,5 +1,5 @@
-import type { Atlas } from '@wyq/trace/Atlas';
-import { compare } from '@wyq/trace/Fork';
+import type { Atlas } from '@whatthepg/trace/Atlas';
+import { compare } from '@whatthepg/trace/Fork';
 import { notesOf, type Note } from '#lib/code/Values.ts';
 import type { Lab } from '#lib/data/Lab.svelte.ts';
 import { overview, type Place } from '#lib/playground/Places.ts';

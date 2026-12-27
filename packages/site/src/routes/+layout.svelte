@@ -1,38 +1,19 @@
 <script lang="ts">
   import '../app.css';
   import { browser } from '$app/env';
-  import { goto } from '$app/navigation';
-  import { page } from '$app/state';
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy } from 'svelte';
   import { Lab, setLab } from '#lib/data/Lab.svelte.ts';
-  import { Guide, setGuide } from '#lib/guide/Guide.ts';
+  import { SiteSession, setSession } from '#lib/guide/Session.svelte.ts';
   import '#lib/debugger/theme.css';
-  import '#lib/limit/limit.css';
+  import '#lib/guide/story.css';
 
-  const { data, children } = $props();
+  const { children } = $props();
   const lab = new Lab();
+  const session = new SiteSession(lab);
 
   setLab(lab);
 
-  const guide = untrack(
-    () =>
-      new Guide(lab, data.shop, data.lookup, {
-        push(position) {
-          void goto(page.url.href, {
-            shallow: true,
-            state: { lesson: position, opened: performance.timeOrigin },
-          });
-        },
-        back(distance) {
-          window.history.go(-distance);
-        },
-        openEditor() {
-          void goto('sql', { state: { fromExample: true } });
-        },
-      })
-  );
-
-  setGuide(guide);
+  setSession(session);
 
   if (browser) onDestroy(lab.dispose);
 </script>

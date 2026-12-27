@@ -4,14 +4,12 @@
 
 Real Postgres compiled to WebAssembly. Run a query and trace it to the C line that decided its plan.
 
-Start with a shop that assigns increasing order IDs. Ask for the first 33 recent orders by ID and
-Postgres walks past almost the whole table. Ask for 34 and it switches indexes. You can step through
-the comparisons that led to each choice, then change the query yourself.
-
-Two more experiments look at what a decimal point does to an ID lookup and why the same customer can
-appear on two pages. The [shop](packages/engine/sql/seed.sql) is fictional. Its data distribution,
-statistics and settings explain where the plan changes. There’s nothing special about 34 in another
-database.
+Four interactive stories walk through surprising PostgreSQL behaviors — a prepared statement that
+slows down on its 6th run, `LIMIT 33` vs `LIMIT 34`, repeating rows across `OFFSET` pages, and
+adding a redundant `WHERE` condition that makes a join 50× slower. Each story opens straight into
+the SQL Tracer (`/trace`), where you can compare two queries, see every C branch where Postgres
+split, or write your own SQL on a fresh database. The [shop](packages/engine/sql/seed.sql) is
+fictional; its data distribution, statistics and settings explain where each plan changes.
 
 ## Build from a fresh clone
 

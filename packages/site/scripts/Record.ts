@@ -1,8 +1,8 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
-import * as NodeServer from '@wyq/engine/runtime/NodeServer';
-import type { Postgres } from '@wyq/engine/runtime/Postgres';
-import { Sessions, sessionsFile } from '@wyq/engine/verify/Statements';
+import * as NodeServer from '@whatthepg/engine/runtime/NodeServer';
+import type { Postgres } from '@whatthepg/engine/runtime/Postgres';
+import { Sessions, sessionsFile } from '@whatthepg/engine/verify/Statements';
 import * as Schema from 'effect/Schema';
 import * as AlreadyTrue from '#lib/chapters/AlreadyTrue.ts';
 import * as Breeding from '#lib/chapters/Breeding.ts';

@@ -1,5 +1,5 @@
-import type { Check } from '@wyq/engine/verify/LineCounts';
-import type { Replay } from '@wyq/engine/verify/Statements';
+import type { Check } from '@whatthepg/engine/verify/LineCounts';
+import type { Replay } from '@whatthepg/engine/verify/Statements';
 
 export const summarize = (checks: Check, replay: Replay) => {
   const seen = checks.reduce((sum, c) => sum + c.ran, 0);

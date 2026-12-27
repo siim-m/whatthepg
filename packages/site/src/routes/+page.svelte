@@ -1,37 +1,26 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import Icon from '#lib/controls/Icon.svelte';
-  import ExampleSQL from '#lib/guide/ExampleSQL.svelte';
   import Metadata from '#lib/guide/Metadata.svelte';
-  import Preview from '#lib/guide/Preview.svelte';
   import { brand, tagline } from '#lib/guide/Site.ts';
-  import Walkthrough from '#lib/limit/Walkthrough.svelte';
+  import TopBar from '#lib/guide/TopBar.svelte';
 
   const { data } = $props();
-  let position = $state(0);
+  let ready = $state(false);
 
-  const examples = [
-    {
-      href: 'limit',
-      question: 'Can asking for one more row make a query faster?',
-      sql: 'LIMIT',
-      before: '33',
-      after: '34',
-    },
-    {
-      href: 'lookup',
-      question: 'Can a decimal point change a lookup?',
-      sql: 'WHERE id =',
-      before: '42',
-      after: '42.0',
-    },
-    {
-      href: 'pagination',
-      question: 'Why does the same person appear on two pages?',
-      sql: 'OFFSET',
-      before: '0',
-      after: '10',
-    },
-  ];
+  onMount(() => {
+    ready = true;
+  });
+
+  const extraQuirks = [
+    { key: 'lookup', label: '42 vs 42.0' },
+    { key: 'bigint', label: 'Max bigint + 1' },
+    { key: 'ninth-value', label: '8 vs 9 IN values' },
+    { key: 'cte', label: 'Dead-branch CTE' },
+    { key: 'work-mem', label: '1 KB short of work_mem' },
+    { key: 'index-only', label: 'Almost index-only' },
+    { key: 'hot-update', label: 'Four indexes or none' },
+  ] as const;
 </script>
 
 <Metadata
@@ -40,443 +29,379 @@
   title={brand + ' · Trace a query through PostgreSQL'}
   description={tagline}
 />
-<Walkthrough
-  name="home"
-  verification={data.verification}
+
+<div
+  class="studio site-page"
+  data-ready={ready ? '' : undefined}
 >
-  {#snippet children(demo)}
-    <main>
-      <div class="intro">
+  <TopBar current="home" />
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
         <h1 tabindex="-1">What the <span>PG?</span></h1>
         <p>{tagline}</p>
-        <div class="sql">
-          <ExampleSQL sql={data.previews[demo.side].sql} />
-        </div>
-        <div class="run">
-          {#if demo.stage && !demo.openingExample}
-            <div
-              class="busy"
-              role="status"
-            >
-              <span class="spinner"></span>{demo.progress}
-              <button
-                class="quiet"
-                onclick={demo.stop}
-              >
-                Stop
-              </button>
-            </div>
-          {:else}
-            <button
-              class="big-action"
-              onclick={() => demo.compare()}
-              disabled={demo.busy}
-            >
-              Run both queries
-              <Icon
-                name="arrow"
-                size={18}
-              />
-            </button>
-            <div class="local">
-              <button
-                onclick={() => (demo.panel = 'query')}
-                disabled={demo.busy}
-              >
-                View SQL
-                <Icon
-                  name="code"
-                  size={14}
-                />
-              </button>
-              <span>LIMIT 33 vs 34</span>
-              {#if demo.lab.engine._tag === 'Asleep'}
-                <span>9 MB on first run</span>
-              {:else}
-                <span>Runs in this tab</span>
-              {/if}
-            </div>
-          {/if}
-        </div>
-        {#if demo.error && !demo.openingExample}
-          <p
-            class="alert"
-            role="alert"
+      </div>
+      <div class="hero-actions">
+        <a
+          class="cta"
+          href="trace"
+        >
+          Open SQL Tracer
+          <Icon
+            name="arrow"
+            size={17}
+          />
+        </a>
+      </div>
+    </section>
+
+    <section
+      class="stories"
+      aria-label="Featured PostgreSQL mysteries"
+    >
+      <div class="grid">
+        {#each data.cards as card (card.slug)}
+          <a
+            class="card"
+            href={card.slug}
           >
-            {demo.error}
-          </p>
-          {#if demo.offerExample}
-            <button
-              class="text-link"
-              onclick={() => demo.compare(true)}
-            >
-              Use the recorded example
-            </button>
-          {/if}
-        {/if}
-      </div>
-      <div class="detail">
-        <Preview
-          {demo}
-          runs={data.previews}
-          bind:position
-        />
-      </div>
-      <section class="examples-area">
-        <h2>Try an experiment</h2>
-        <div class="examples">
-          {#each examples as example (example.href)}
-            <a
-              class="example"
-              href={example.href}
-            >
-              <h3>{example.question}</h3>
-              <code>
-                {example.sql} <span class="first">{example.before}</span>
+            <div class="card-top">
+              <span class="card-name">{card.title}</span>
+              <span
+                class="go"
+                aria-hidden="true"
+              >
                 <Icon
                   name="arrow"
-                  size={16}
-                />
-                <span class="second">{example.after}</span>
-              </code>
-              <span class="go">
-                <Icon
-                  name="right"
-                  size={23}
+                  size={17}
                 />
               </span>
-            </a>
-          {/each}
-        </div>
-        <div class="own">
-          Have a query in mind?
-          <a href="sql">
-            Write your own SQL
-            <Icon
-              name="arrow"
-              size={17}
-            />
+            </div>
+            <h2>{card.question}</h2>
+            <code class="sql-hint">{card.sqlLabel}</code>
+            <div class="metrics">
+              <div>
+                <span class="m-label">{card.metricA.label}</span>
+                <strong class={card.metricA.slow ? 'tag-warn' : ''}>{card.metricA.value}</strong>
+              </div>
+              <div>
+                <span class="m-label">{card.metricB.label}</span>
+                <strong class={card.metricB.slow ? 'tag-warn' : ''}>{card.metricB.value}</strong>
+              </div>
+            </div>
+            <div class="receipt">
+              <div class="receipt-loc">{card.receipt.file}:{card.receipt.line}</div>
+              <code class="receipt-code">{card.receipt.code}</code>
+              <div class="receipt-vals">
+                <code class="tag-a">{card.receipt.valueA}</code>
+                <span aria-hidden="true">→</span>
+                <code class="tag-b">{card.receipt.valueB}</code>
+              </div>
+            </div>
           </a>
-        </div>
-      </section>
+        {/each}
+      </div>
+    </section>
 
-      <footer>
-        <a href="how-it-works#shop">Where the data comes from</a>
-        <a href="how-it-works#verification">How we checked the results</a>
-        <a href="how-it-works#licenses">Licenses</a>
-      </footer>
-    </main>
-  {/snippet}
-</Walkthrough>
+    <section class="launchpad">
+      <div class="launch-head">
+        <h2>Trace your own SQL</h2>
+        <a
+          class="cta-secondary"
+          href="trace?mode=scratch&empty=1"
+        >
+          Start empty
+          <Icon
+            name="arrow"
+            size={15}
+          />
+        </a>
+      </div>
+      <div class="quirks">
+        {#each extraQuirks as quirk (quirk.key)}
+          <a
+            class="quirk"
+            href={'trace?preset=' + quirk.key}
+          >
+            {quirk.label}
+          </a>
+        {/each}
+      </div>
+    </section>
+
+    <footer>
+      <a href="how-it-works">How it works</a>
+      <a href="how-it-works#shop">Sample data</a>
+      <a href="how-it-works#verification">Verification</a>
+      <a href="how-it-works#licenses">Licenses</a>
+    </footer>
+  </main>
+</div>
 
 <style>
   main {
-    width: min(100%, 1440px);
-    padding: clamp(42px, 7vh, 85px) var(--outer) 34px;
-    margin: auto;
-    display: grid;
-    grid-template-columns: minmax(0, 0.83fr) minmax(0, 1.17fr);
-    gap: clamp(39px, 6.7vh, 82px) clamp(36px, 5.2vw, 94px);
-    grid-template-areas: 'intro detail' 'list list' 'footer footer';
-    align-items: center;
+    width: min(100%, 1320px);
+    padding: clamp(22px, 3.2vh, 36px) var(--outer) 40px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(20px, 2.8vh, 32px);
   }
-  .intro {
-    grid-area: intro;
-    min-width: 0;
+  .hero {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px 36px;
+    flex-wrap: wrap;
   }
-  .detail {
-    grid-area: detail;
-    min-width: 0;
+  .hero-copy {
+    max-width: 68ch;
   }
   h1 {
-    font-size: clamp(54px, 5.6vw, 84px);
-    font-weight: 690;
-    line-height: 1;
-    letter-spacing: -0.063em;
-    text-wrap: balance;
+    font-size: clamp(40px, 4.4vw, 62px);
+    font-weight: 700;
+    line-height: 0.98;
+    letter-spacing: -0.055em;
   }
   h1 span {
     color: var(--accent);
   }
-  .intro > p:not(.alert) {
+  .hero-copy p {
     color: var(--body-text);
-    font-size: clamp(19px, 1.63vw, 25px);
-    line-height: 1.45;
-    letter-spacing: -0.38px;
-    margin-top: 16px;
-    max-width: 38ch;
-    text-wrap: pretty;
+    font-size: clamp(16px, 1.32vw, 19px);
+    line-height: 1.44;
+    letter-spacing: -0.22px;
+    margin-top: 9px;
+    max-width: 56ch;
   }
-  .sql {
-    margin: clamp(22px, 3.8vh, 38px) 0 0;
-    padding-left: 22px;
-    border-left: 2px solid var(--rule);
-    --sql-size: clamp(16px, 1.3vw, 20px);
+  .hero-actions {
+    flex: none;
+    padding-bottom: 4px;
   }
-  .run {
-    display: flex;
-    align-items: center;
-    gap: 12px 19px;
-    margin-top: clamp(24px, 4vh, 40px);
-    min-height: 50px;
-  }
-  .local {
-    color: var(--muted);
-    font-size: 14px;
-    line-height: 1.36;
-    letter-spacing: -0.2px;
-  }
-  .local span {
-    display: block;
-  }
-  .local button {
-    display: none;
-  }
-  .alert {
-    margin-top: 13px;
-  }
-  .examples-area {
-    grid-area: list;
-  }
-  h2 {
-    font-size: 17px;
-    font-weight: 510;
-    color: var(--muted);
-    margin-bottom: 10px;
-    letter-spacing: -0.2px;
-  }
-  .own a {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    font-weight: 550;
-  }
-  .examples {
-    border-top: 1px solid var(--stroke);
-  }
-  .example {
-    padding-block: clamp(18px, 2.4vh, 28px);
+
+  .grid {
     display: grid;
-    grid-template-columns: 1fr auto auto;
-    gap: clamp(18px, 3.8vw, 72px);
-    align-items: center;
-    border-bottom: 1px solid var(--rule);
-    transition: color 0.12s;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 15px;
   }
-  h3 {
-    font-size: clamp(21px, 1.77vw, 27px);
-    font-weight: 575;
-    line-height: 1.25;
-    letter-spacing: -0.85px;
-    text-wrap: pretty;
+  .card {
+    display: flex;
+    flex-direction: column;
+    background: var(--shade);
+    border: 1px solid var(--stroke);
+    border-radius: 12px;
+    padding: 18px 22px 0;
+    text-decoration: none;
+    color: var(--ink);
+    overflow: clip;
+    transition:
+      border-color 0.14s,
+      background 0.14s;
   }
-  code {
-    color: var(--muted);
+  .card:hover,
+  .card:focus-visible {
+    border-color: var(--accent);
+    background: #151a21;
+  }
+  .card:hover .go {
+    color: var(--accent);
+    transform: translateX(3px);
+  }
+  .card-top {
     display: flex;
     align-items: center;
-    gap: 11px;
-    font-size: clamp(15px, 1.19vw, 18px);
-    letter-spacing: -0.4px;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 7px;
+  }
+  .card-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: -0.1px;
   }
   .go {
     color: var(--soft);
-    padding-right: 7px;
-    transition: transform 0.15s;
+    transition:
+      transform 0.14s,
+      color 0.14s;
   }
-  .example:hover,
-  .example:hover .go,
-  .example:focus-visible {
-    color: var(--accent);
+  .card h2 {
+    font-size: clamp(19px, 1.52vw, 22px);
+    font-weight: 630;
+    line-height: 1.2;
+    letter-spacing: -0.03em;
+    text-wrap: pretty;
   }
-  .example:hover .go {
-    transform: translateX(4px);
+  .sql-hint {
+    margin-top: 7px;
+    font-size: 12.5px;
+    color: var(--soft);
+    overflow-wrap: anywhere;
   }
-  .own {
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 13px;
+    padding-top: 11px;
+    border-top: 1px solid var(--hair);
+  }
+  .metrics div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .m-label {
+    font-size: 12px;
+    color: var(--soft);
+  }
+  .metrics strong {
+    font: 600 14px/1.3 var(--mono);
+    letter-spacing: -0.35px;
+    color: var(--ink);
+  }
+  .metrics strong.tag-warn {
+    color: var(--warn);
+  }
+
+  .receipt {
+    margin: 13px -22px 0;
+    padding: 12px 22px 13px 19px;
+    background: var(--base);
+    border-top: 1px solid var(--hair);
+    border-left: 3px solid var(--gold);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: auto;
+  }
+  .card .metrics {
+    margin-bottom: 13px;
+  }
+  .receipt-loc {
+    font: 500 12px var(--mono);
+    color: var(--soft);
+  }
+  .receipt-code {
+    font-size: 13.5px;
+    line-height: 1.4;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .receipt-vals {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--soft);
+    margin-top: 2px;
+  }
+
+  .launchpad {
+    border-top: 1px solid var(--rule);
+    padding-top: 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .launch-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px 28px;
+    flex-wrap: wrap;
+  }
+  .launch-head h2 {
+    font-size: 21px;
+    font-weight: 640;
+    letter-spacing: -0.03em;
+  }
+  .quirks {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 11px;
-    margin-top: 23px;
+    gap: 9px;
+  }
+  .quirk {
+    display: inline-flex;
     align-items: center;
-    font-size: 16px;
-    line-height: 1.4;
-    color: var(--muted);
+    min-height: 38px;
+    padding: 0 14px;
+    border-radius: 7px;
+    background: var(--surface);
+    border: 1px solid var(--stroke);
+    color: var(--body-text);
+    font-size: 14px;
+    font-weight: 520;
+    text-decoration: none;
+    transition:
+      border-color 0.12s,
+      color 0.12s,
+      background 0.12s;
   }
-  .own a {
-    color: var(--accent);
-    min-height: 37px;
-  }
-  .own a:hover {
-    text-decoration: underline;
-    text-underline-offset: 4px;
+  .quirk:hover {
+    border-color: var(--accent);
+    color: var(--ink);
+    background: var(--raised);
   }
 
   footer {
-    grid-area: footer;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 8px 26px;
-    color: var(--soft);
     border-top: 1px solid var(--hair);
-    padding-top: 17px;
+    padding-top: 18px;
     font-size: 14px;
+    color: var(--soft);
   }
   footer a {
     display: inline-flex;
     align-items: center;
     min-height: 36px;
+    text-decoration: none;
+    color: inherit;
   }
   footer a:hover {
     color: var(--accent);
   }
-  @media (max-width: 1110px) {
-    main {
-      grid-template-columns: minmax(0, 0.79fr) minmax(0, 1.21fr);
-      column-gap: 35px;
-    }
-    .run {
-      gap: 13px;
-    }
-    .run .big-action {
-      font-size: 15px;
-      gap: 12px;
-      padding: 3px 14px;
-    }
-    .local {
-      font-size: 12.5px;
-    }
-  }
-  @media (max-width: 900px) {
-    main {
+
+  @media (max-width: 880px) {
+    .grid {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-areas: 'intro' 'detail' 'list' 'footer';
-      width: min(100%, 682px);
-      padding-top: 36px;
-      row-gap: 32px;
     }
-    h1 {
-      font-size: clamp(43px, 8.5vw, 62px);
-    }
-    .intro > p:not(.alert) {
-      font-size: 19px;
-      margin-top: 11px;
-      max-width: 53ch;
-    }
-    .sql {
-      display: none;
-    }
-    .local button {
-      display: inline-flex;
-      align-items: center;
-      color: var(--ink);
-      font-weight: 550;
-      gap: 6px;
-      min-height: 44px;
-      padding-inline: 8px;
-    }
-    .local span {
-      display: none;
-    }
-    .local button:hover {
-      color: var(--accent);
-    }
-    .run {
-      flex-wrap: wrap;
-    }
-
-    .run {
-      margin-top: 19px;
-      min-height: 44px;
-    }
-    .run .big-action {
-      min-height: 44px;
-    }
-    .local {
-      font-size: 14px;
-    }
-    .example {
-      grid-template-columns: 1fr auto;
-      grid-template-areas: 'q arrow' 'code arrow';
-      gap: 9px 16px;
-      padding: 19px 0;
-    }
-    h3 {
-      grid-area: q;
-      max-width: 40ch;
-    }
-    code {
-      grid-area: code;
-    }
-    .go {
-      grid-area: arrow;
-    }
-
-    .own {
-      margin-top: 15px;
+    .hero {
+      align-items: flex-start;
     }
   }
-  @media (max-width: 520px) {
+  @media (max-width: 560px) {
     main {
-      padding-block: 27px 19px;
-      row-gap: 25px;
+      padding-top: 24px;
+      gap: 24px;
     }
-    h1 {
-      font-size: clamp(40px, 11.8vw, 56px);
+    .card {
+      padding: 18px 16px 0;
     }
-    .intro > p:not(.alert) {
-      font-size: 17px;
-      margin-top: 9px;
-      line-height: 1.4;
-      letter-spacing: -0.2px;
+    .receipt {
+      margin-inline: -16px;
+      padding: 12px 16px 14px 13px;
     }
-    .run {
-      gap: 13px;
-      margin-top: 16px;
-    }
-    .local {
-      font-size: 13px;
-    }
-    h2 {
-      font-size: 15px;
-      margin-bottom: 9px;
-    }
-    .example {
-      padding-block: 16px;
-      gap: 8px 8px;
-    }
-    h3 {
-      font-size: 20px;
-      letter-spacing: -0.6px;
-      max-width: 27ch;
-    }
-    code {
-      font-size: 14px;
-      gap: 8px;
-    }
-    .go {
-      padding: 0;
-    }
-    .own {
-      font-size: 15px;
-      gap: 0 6px;
-    }
-
-    footer {
-      font-size: 13px;
-      gap: 0 20px;
-    }
-  }
-  @media (max-width: 370px) {
-    .run {
+    .metrics {
+      grid-template-columns: minmax(0, 1fr);
       gap: 9px;
     }
-    .run .big-action {
-      font-size: 14px;
-      padding-inline: 12px;
+    .metrics div {
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: baseline;
       gap: 8px;
     }
-    .local {
-      font-size: 11.5px;
+    .receipt-code {
+      font-size: 12.5px;
     }
   }
 </style>

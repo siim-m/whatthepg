@@ -1,4 +1,4 @@
-import type * as Atlas from '@wyq/trace/Atlas';
+import type * as Atlas from '@whatthepg/trace/Atlas';
 import * as Schema from 'effect/Schema';
 import * as Look from '#lib/run/Look.ts';
 import * as Run from '#lib/run/Run.ts';

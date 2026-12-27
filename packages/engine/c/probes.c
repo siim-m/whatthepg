@@ -35,7 +35,7 @@ static int	path_reports;
 static Path *offered;
 
 void
-wyq_probes_reset(void)
+wtpg_probes_reset(void)
 {
 	path_reports = 0;
 	offered = NULL;
@@ -81,7 +81,7 @@ report_text(uint32_t kind)
 
 	memset(words, 0, count * sizeof(uint32_t));
 	memcpy(words, report, report_length);
-	wyq_trace_probe(kind, words, count);
+	wtpg_trace_probe(kind, words, count);
 }
 
 static void
@@ -100,14 +100,14 @@ append_relids(Relids relids)
 }
 
 void
-wyq_after_build_simple_rel(RelOptInfo *result, PlannerInfo *root, int relid, RelOptInfo *parent)
+wtpg_after_build_simple_rel(RelOptInfo *result, PlannerInfo *root, int relid, RelOptInfo *parent)
 {
-	int			recording = wyq_recording;
+	int			recording = wtpg_recording;
 	RangeTblEntry *entry;
 
 	if (!recording)
 		return;
-	wyq_recording = 0;
+	wtpg_recording = 0;
 	entry = root->simple_rte_array[relid];
 	report_length = 0;
 	append("{\"rel\":%zu,\"relids\":[%d],\"alias\":", (size_t) result, relid);
@@ -115,24 +115,24 @@ wyq_after_build_simple_rel(RelOptInfo *result, PlannerInfo *root, int relid, Rel
 	append(",\"rows\":%.17g,\"pages\":%u,\"tuples\":%.17g}", result->rows, result->pages,
 		   result->tuples);
 	report_text(PROBE_PLANNER_REL);
-	wyq_recording = recording;
+	wtpg_recording = recording;
 }
 
 void
-wyq_after_fetch_upper_rel(RelOptInfo *result, PlannerInfo *root, UpperRelationKind kind,
+wtpg_after_fetch_upper_rel(RelOptInfo *result, PlannerInfo *root, UpperRelationKind kind,
 						  Relids relids)
 {
-	int			recording = wyq_recording;
+	int			recording = wtpg_recording;
 
 	if (!recording || result->pathlist != NIL)
 		return;
-	wyq_recording = 0;
+	wtpg_recording = 0;
 	report_length = 0;
 	append("{\"rel\":%zu,\"relids\":", (size_t) result);
 	append_relids(relids);
 	append(",\"upper\":%d}", kind);
 	report_text(PROBE_PLANNER_REL);
-	wyq_recording = recording;
+	wtpg_recording = recording;
 }
 
 static void
@@ -189,32 +189,32 @@ append_path(RelOptInfo *rel, Path *path)
 }
 
 void
-wyq_before_add_path(RelOptInfo *rel, Path *path)
+wtpg_before_add_path(RelOptInfo *rel, Path *path)
 {
-	int			recording = wyq_recording;
+	int			recording = wtpg_recording;
 
 	if (!recording || path_reports >= MAX_PATH_REPORTS)
 		return;
 	path_reports++;
 	offered = path;
-	wyq_recording = 0;
+	wtpg_recording = 0;
 	report_length = 0;
 	append_path(rel, path);
 	report_text(PROBE_PATH);
-	wyq_recording = recording;
+	wtpg_recording = recording;
 }
 
 void
-wyq_after_add_path(RelOptInfo *rel, Path *path)
+wtpg_after_add_path(RelOptInfo *rel, Path *path)
 {
-	int			recording = wyq_recording;
+	int			recording = wtpg_recording;
 	ListCell   *cell;
 	bool		first = true;
 
 	if (!recording || offered != path)
 		return;
 	offered = NULL;
-	wyq_recording = 0;
+	wtpg_recording = 0;
 	report_length = 0;
 	append("{\"rel\":%zu,\"path\":%zu,\"kept\":[", (size_t) rel, (size_t) path);
 	foreach(cell, rel->pathlist)
@@ -224,20 +224,20 @@ wyq_after_add_path(RelOptInfo *rel, Path *path)
 	}
 	append("]}");
 	report_text(PROBE_PATHS_KEPT);
-	wyq_recording = recording;
+	wtpg_recording = recording;
 }
 
 void
-wyq_after_set_cheapest(RelOptInfo *rel)
+wtpg_after_set_cheapest(RelOptInfo *rel)
 {
-	int			recording = wyq_recording;
+	int			recording = wtpg_recording;
 
 	if (!recording)
 		return;
-	wyq_recording = 0;
+	wtpg_recording = 0;
 	report_length = 0;
 	append("{\"rel\":%zu,\"total\":%zu,\"startup\":%zu,\"rows\":%.17g}", (size_t) rel,
 		   (size_t) rel->cheapest_total_path, (size_t) rel->cheapest_startup_path, rel->rows);
 	report_text(PROBE_CHEAPEST);
-	wyq_recording = recording;
+	wtpg_recording = recording;
 }

@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import * as Atlas from '@wyq/trace/Atlas';
-import * as Coverage from '@wyq/trace/Coverage';
+import * as Atlas from '@whatthepg/trace/Atlas';
+import * as Coverage from '@whatthepg/trace/Coverage';
 import * as Schema from 'effect/Schema';
 import { outputRoot } from './Paths.ts';
 

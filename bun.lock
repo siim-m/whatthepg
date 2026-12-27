@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "watch-your-query",
+      "name": "whatthepg",
       "devDependencies": {
         "@effect/tsgo": "^0.79.0",
         "@effect/vitest": "catalog:",
@@ -19,21 +19,21 @@
       },
     },
     "packages/engine": {
-      "name": "@wyq/engine",
+      "name": "@whatthepg/engine",
       "version": "0.0.0",
       "dependencies": {
         "@effect/platform-node": "catalog:",
-        "@wyq/trace": "workspace:*",
+        "@whatthepg/trace": "workspace:*",
         "effect": "catalog:",
       },
     },
     "packages/site": {
-      "name": "@wyq/site",
+      "name": "@whatthepg/site",
       "version": "0.0.0",
       "dependencies": {
         "@effect/platform-browser": "catalog:",
-        "@wyq/engine": "workspace:*",
-        "@wyq/trace": "workspace:*",
+        "@whatthepg/engine": "workspace:*",
+        "@whatthepg/trace": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -56,7 +56,7 @@
       },
     },
     "packages/trace": {
-      "name": "@wyq/trace",
+      "name": "@whatthepg/trace",
       "version": "0.0.0",
       "dependencies": {
         "effect": "catalog:",
@@ -464,11 +464,11 @@
 
     "@vitest/spy": ["@vitest/spy@5.1.2", "", {}, "sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA=="],
 
-    "@wyq/engine": ["@wyq/engine@workspace:packages/engine"],
+    "@whatthepg/engine": ["@whatthepg/engine@workspace:packages/engine"],
 
-    "@wyq/site": ["@wyq/site@workspace:packages/site"],
+    "@whatthepg/site": ["@whatthepg/site@workspace:packages/site"],
 
-    "@wyq/trace": ["@wyq/trace@workspace:packages/trace"],
+    "@whatthepg/trace": ["@whatthepg/trace@workspace:packages/trace"],
 
     "acorn": ["acorn@8.19.2", "", { "bin": { "acorn": "bin/acorn" } }, "sha512-UlXz1bm+5jr58+6wbIbp2doUeFW8j+aQzLQjdP5o3jymYJ4GzQcYgqEKrMXG+4GSaQ3UB6pF6TmtxQwLmLq6gA=="],
 

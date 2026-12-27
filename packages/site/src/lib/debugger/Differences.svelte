@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Atlas } from '@wyq/trace/Atlas';
+  import type { Atlas } from '@whatthepg/trace/Atlas';
   import { sides, type Desk } from './Desk.svelte.ts';
   import { differences } from './Differences.ts';
   import type { Result } from './Execution.ts';

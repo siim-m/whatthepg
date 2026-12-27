@@ -1,4 +1,4 @@
-import type * as Site from '@wyq/trace/Site';
+import type * as Site from '@whatthepg/trace/Site';
 import * as CoverageMap from './CoverageMap.ts';
 import * as DebugInfo from './DebugInfo.ts';
 
@@ -41,7 +41,7 @@ export interface ComparisonSite {
 }
 
 export interface Unit {
-  /** The rewritten IR. Each site reads `wyq:<n>`, counted from the unit's first site. */
+  /** The rewritten IR. Each site reads `wtpg:<n>`, counted from the unit's first site. */
   readonly ir: string;
   readonly siteCount: number;
   readonly functions: ReadonlyArray<InstrumentedFunction>;
@@ -49,21 +49,21 @@ export interface Unit {
 }
 
 const declarations = [
-  'declare void @wyq_enter(i32)',
-  'declare void @wyq_region(i32)',
-  'declare void @wyq_region_if(i32, i64)',
-  'declare void @wyq_exit(i32)',
-  'declare void @wyq_exit_i32(i32, i32)',
-  'declare void @wyq_exit_i64(i32, i64)',
-  'declare void @wyq_exit_f64(i32, double)',
-  'declare void @wyq_value_i32(i32, i32)',
-  'declare void @wyq_value_i64(i32, i64)',
-  'declare void @wyq_value_f64(i32, double)',
-  'declare void @wyq_compare_i32(i32, i32, i32)',
-  'declare void @wyq_compare_i64(i32, i64, i64)',
-  'declare void @wyq_compare_f64(i32, double, double)',
-  'declare i32 @wyq_depth()',
-  'declare void @wyq_setjmp(i32, i32)',
+  'declare void @wtpg_enter(i32)',
+  'declare void @wtpg_region(i32)',
+  'declare void @wtpg_region_if(i32, i64)',
+  'declare void @wtpg_exit(i32)',
+  'declare void @wtpg_exit_i32(i32, i32)',
+  'declare void @wtpg_exit_i64(i32, i64)',
+  'declare void @wtpg_exit_f64(i32, double)',
+  'declare void @wtpg_value_i32(i32, i32)',
+  'declare void @wtpg_value_i64(i32, i64)',
+  'declare void @wtpg_value_f64(i32, double)',
+  'declare void @wtpg_compare_i32(i32, i32, i32)',
+  'declare void @wtpg_compare_i64(i32, i64, i64)',
+  'declare void @wtpg_compare_f64(i32, double, double)',
+  'declare i32 @wtpg_depth()',
+  'declare void @wtpg_setjmp(i32, i32)',
 ];
 
 const incrementPattern =
@@ -353,7 +353,7 @@ export const instrument = (ir: string, options: Options): Unit => {
     const temporary = (): string => {
       nextValue += 1;
 
-      return `%wyq${nextValue}`;
+      return `%wtpg${nextValue}`;
     };
 
     const widen = (
@@ -410,7 +410,7 @@ export const instrument = (ir: string, options: Options): Unit => {
       );
 
       values.push({ ...described, site: site - base });
-      emit(`  call void @wyq_value_${width}(i32 wyq:${site}, ${llvmType[width]} ${operand})`);
+      emit(`  call void @wtpg_value_${width}(i32 wtpg:${site}, ${llvmType[width]} ${operand})`);
     };
 
     const emitBody = (line: string): void => {
@@ -426,19 +426,19 @@ export const instrument = (ir: string, options: Options): Unit => {
 
         if (match[1] !== undefined) {
           output.push(
-            `  call void @wyq_region_if(i32 wyq:${base + region}, i64 ${match[6] ?? '1'})`
+            `  call void @wtpg_region_if(i32 wtpg:${base + region}, i64 ${match[6] ?? '1'})`
           );
 
           return;
         }
 
         if (region !== 0) {
-          output.push(`  call void @wyq_region(i32 wyq:${base + region})`);
+          output.push(`  call void @wtpg_region(i32 wtpg:${base + region})`);
 
           return;
         }
 
-        output.push(`  call void @wyq_enter(i32 wyq:${base})`);
+        output.push(`  call void @wtpg_enter(i32 wtpg:${base})`);
         hasEntered = true;
         output.push(...parameterValues);
 
@@ -447,15 +447,15 @@ export const instrument = (ir: string, options: Options): Unit => {
 
           output.push(
             `  ${depthSlot} = alloca i32, align 4`,
-            `  ${depth} = call i32 @wyq_depth()`,
+            `  ${depth} = call i32 @wtpg_depth()`,
             `  store volatile i32 ${depth}, ptr ${depthSlot}, align 4`
           );
         }
 
         if (probe?.before === true) {
-          output.push(`  call void @wyq_before_${subprogram.name}(${parameters.join(', ')})`);
+          output.push(`  call void @wtpg_before_${subprogram.name}(${parameters.join(', ')})`);
           probeDeclarations.add(
-            `declare void @wyq_before_${subprogram.name}(${typesOf(parameters).join(', ')})`
+            `declare void @wtpg_before_${subprogram.name}(${typesOf(parameters).join(', ')})`
           );
         }
 
@@ -473,9 +473,9 @@ export const instrument = (ir: string, options: Options): Unit => {
               ? parameters
               : [`${type} ${value}`, ...parameters];
 
-          output.push(`  call void @wyq_after_${subprogram.name}(${passed.join(', ')})`);
+          output.push(`  call void @wtpg_after_${subprogram.name}(${passed.join(', ')})`);
           probeDeclarations.add(
-            `declare void @wyq_after_${subprogram.name}(${typesOf(passed).join(', ')})`
+            `declare void @wtpg_after_${subprogram.name}(${typesOf(passed).join(', ')})`
           );
         }
 
@@ -484,7 +484,7 @@ export const instrument = (ir: string, options: Options): Unit => {
             ? undefined
             : widen(type, value, subprogram.returnType?.isUnsigned !== true, emitBody);
 
-        if (widened === undefined) output.push(`  call void @wyq_exit(i32 wyq:${exitSite})`);
+        if (widened === undefined) output.push(`  call void @wtpg_exit(i32 wtpg:${exitSite})`);
         else {
           const [width, operand] = widened;
           const { returnType } = subprogram;
@@ -496,7 +496,7 @@ export const instrument = (ir: string, options: Options): Unit => {
                 ? 'B'
                 : exitKinds[width][signOf(returnType?.isUnsigned)];
           output.push(
-            `  call void @wyq_exit_${width}(i32 wyq:${exitSite}, ${llvmType[width]} ${operand})`
+            `  call void @wtpg_exit_${width}(i32 wtpg:${exitSite}, ${llvmType[width]} ${operand})`
           );
         }
 
@@ -515,7 +515,7 @@ export const instrument = (ir: string, options: Options): Unit => {
 
           output.push(
             `  ${depth} = load volatile i32, ptr ${depthSlot}, align 4`,
-            `  call void @wyq_setjmp(i32 ${depth}, i32 ${match[1] ?? '0'})`
+            `  call void @wtpg_setjmp(i32 ${depth}, i32 ${match[1] ?? '0'})`
           );
         }
 
@@ -665,7 +665,7 @@ export const instrument = (ir: string, options: Options): Unit => {
           column: location.column,
         });
         output.push(
-          `  call void @wyq_compare_${width}(i32 wyq:${site}, ${llvmType[width]} ${leftOperand}, ${llvmType[width]} ${widenedRight[1]})`
+          `  call void @wtpg_compare_${width}(i32 wtpg:${site}, ${llvmType[width]} ${leftOperand}, ${llvmType[width]} ${widenedRight[1]})`
         );
       }
     };
@@ -766,7 +766,7 @@ const memberNames = (name: string): ReadonlyArray<string> => {
   return Array.from({ length: digits + 1 }, (_, count) => name.slice(0, name.length - count));
 };
 
-const depthSlot = '%wyq_depth';
+const depthSlot = '%wtpg_depth';
 
 const maxSwitchLines = 2000;
 

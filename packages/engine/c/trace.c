@@ -17,7 +17,7 @@
 #include "trace.h"
 
 /* Build.ts writes this file: how many sites the build has. */
-#include "wyq_sites.h"
+#include "wtpg_sites.h"
 
 #define MAX_DEPTH 8192
 #define MAX_REPEATED (1 << 16)
@@ -52,23 +52,23 @@ typedef struct Saved
 	uint32_t	hits;
 } Saved;
 
-int			wyq_recording = 0;
-const int	wyq_trace_can_pause = 1;
+int			wtpg_recording = 0;
+const int	wtpg_trace_can_pause = 1;
 
 /* The browser reads these three through the exported getters below. */
-static uint32_t counts[WYQ_SITE_COUNT];
+static uint32_t counts[WTPG_SITE_COUNT];
 static uint32_t *events = NULL;
 static uint32_t event_count = 0;
 
 /* For each site, the activation that ran it last and how often it has. */
-static uint32_t serial_of[WYQ_SITE_COUNT];
-static uint32_t hits_of[WYQ_SITE_COUNT];
+static uint32_t serial_of[WTPG_SITE_COUNT];
+static uint32_t hits_of[WTPG_SITE_COUNT];
 
 /* For each function's first site, how many activations it has on the stack. */
-static uint32_t active[WYQ_SITE_COUNT];
+static uint32_t active[WTPG_SITE_COUNT];
 
 /* For each function's first site, how many activations the log holds. */
-static uint32_t logged_calls[WYQ_SITE_COUNT];
+static uint32_t logged_calls[WTPG_SITE_COUNT];
 
 static Frame frames[MAX_DEPTH];
 static int32_t depth = 0;
@@ -105,7 +105,7 @@ mark_cut(void)
 	if (is_cut || !has_room_for(MAX_EVENT_WORDS))
 		return;
 	is_cut = true;
-	put(WYQ_EVENT_CUT);
+	put(WTPG_EVENT_CUT);
 	put(0);
 }
 
@@ -124,7 +124,7 @@ flush_skipped(Frame *frame)
 {
 	if (frame->skipped > 0 && frame->logged)
 	{
-		put(WYQ_EVENT_SKIPPED);
+		put(WTPG_EVENT_SKIPPED);
 		put(frame->skipped);
 		frame->skipped = 0;
 	}
@@ -143,7 +143,7 @@ log_frames(int32_t last)
 	flush_skipped(&frames[first]);
 	for (int32_t i = first + 1; i <= last; i++)
 	{
-		put(WYQ_EVENT_RESUMED);
+		put(WTPG_EVENT_RESUMED);
 		put(frames[i].function_site);
 		frames[i].logged = true;
 	}
@@ -216,7 +216,7 @@ pop(void)
 		flush_skipped(frame);
 		for (uint32_t i = frame->first_repeated; i < repeated_count; i++)
 		{
-			put(WYQ_EVENT_REPEATED);
+			put(WTPG_EVENT_REPEATED);
 			put(repeated[i]);
 			put(hits_of[repeated[i]]);
 		}
@@ -243,7 +243,7 @@ unwind(int32_t target)
 	{
 		if (pop()->logged)
 		{
-			put(WYQ_EVENT_UNWOUND);
+			put(WTPG_EVENT_UNWOUND);
 			put(1);
 		}
 	}
@@ -257,12 +257,12 @@ mark_gap(Frame *frame)
 		return;
 	frame->has_gap = true;
 	flush_skipped(frame);
-	put(WYQ_EVENT_GAP);
+	put(WTPG_EVENT_GAP);
 	put(0);
 }
 
 void
-wyq_enter(uint32_t site)
+wtpg_enter(uint32_t site)
 {
 	Frame	   *caller;
 	Frame	   *frame;
@@ -271,8 +271,8 @@ wyq_enter(uint32_t site)
 
 	entered++;
 	if ((++ticks & TICK_MASK) == 0)
-		wyq_tick();
-	if (!wyq_recording)
+		wtpg_tick();
+	if (!wtpg_recording)
 		return;
 
 	first_time = counts[site]++ == 0;
@@ -321,18 +321,18 @@ wyq_enter(uint32_t site)
 }
 
 void
-wyq_region(uint32_t site)
+wtpg_region(uint32_t site)
 {
-	if (wyq_recording && admit(site))
+	if (wtpg_recording && admit(site))
 		put(site);
 }
 
 /* A region that a branchless expression, such as `a ? 1 : 0`, may have run. */
 void
-wyq_region_if(uint32_t site, uint64_t ran)
+wtpg_region_if(uint32_t site, uint64_t ran)
 {
 	if (ran != 0)
-		wyq_region(site);
+		wtpg_region(site);
 }
 
 static inline void
@@ -352,9 +352,9 @@ double_bits(double value)
 }
 
 void
-wyq_value_i32(uint32_t site, uint32_t value)
+wtpg_value_i32(uint32_t site, uint32_t value)
 {
-	if (wyq_recording && admit(site))
+	if (wtpg_recording && admit(site))
 	{
 		put(site);
 		put(value);
@@ -362,9 +362,9 @@ wyq_value_i32(uint32_t site, uint32_t value)
 }
 
 void
-wyq_value_i64(uint32_t site, uint64_t value)
+wtpg_value_i64(uint32_t site, uint64_t value)
 {
-	if (wyq_recording && admit(site))
+	if (wtpg_recording && admit(site))
 	{
 		put(site);
 		put_i64(value);
@@ -372,15 +372,15 @@ wyq_value_i64(uint32_t site, uint64_t value)
 }
 
 void
-wyq_value_f64(uint32_t site, double value)
+wtpg_value_f64(uint32_t site, double value)
 {
-	wyq_value_i64(site, double_bits(value));
+	wtpg_value_i64(site, double_bits(value));
 }
 
 void
-wyq_compare_i32(uint32_t site, uint32_t left, uint32_t right)
+wtpg_compare_i32(uint32_t site, uint32_t left, uint32_t right)
 {
-	if (wyq_recording && admit(site))
+	if (wtpg_recording && admit(site))
 	{
 		put(site);
 		put(left);
@@ -389,9 +389,9 @@ wyq_compare_i32(uint32_t site, uint32_t left, uint32_t right)
 }
 
 void
-wyq_compare_i64(uint32_t site, uint64_t left, uint64_t right)
+wtpg_compare_i64(uint32_t site, uint64_t left, uint64_t right)
 {
-	if (wyq_recording && admit(site))
+	if (wtpg_recording && admit(site))
 	{
 		put(site);
 		put_i64(left);
@@ -400,9 +400,9 @@ wyq_compare_i64(uint32_t site, uint64_t left, uint64_t right)
 }
 
 void
-wyq_compare_f64(uint32_t site, double left, double right)
+wtpg_compare_f64(uint32_t site, double left, double right)
 {
-	wyq_compare_i64(site, double_bits(left), double_bits(right));
+	wtpg_compare_i64(site, double_bits(left), double_bits(right));
 }
 
 /* Leaves the current frame; true when its exit belongs in the log. */
@@ -418,18 +418,18 @@ leave(void)
 }
 
 void
-wyq_exit(uint32_t site)
+wtpg_exit(uint32_t site)
 {
 	entered--;
-	if (wyq_recording && leave())
+	if (wtpg_recording && leave())
 		put(site);
 }
 
 void
-wyq_exit_i32(uint32_t site, uint32_t value)
+wtpg_exit_i32(uint32_t site, uint32_t value)
 {
 	entered--;
-	if (wyq_recording && leave())
+	if (wtpg_recording && leave())
 	{
 		put(site);
 		put(value);
@@ -437,10 +437,10 @@ wyq_exit_i32(uint32_t site, uint32_t value)
 }
 
 void
-wyq_exit_i64(uint32_t site, uint64_t value)
+wtpg_exit_i64(uint32_t site, uint64_t value)
 {
 	entered--;
-	if (wyq_recording && leave())
+	if (wtpg_recording && leave())
 	{
 		put(site);
 		put_i64(value);
@@ -448,30 +448,30 @@ wyq_exit_i64(uint32_t site, uint64_t value)
 }
 
 void
-wyq_exit_f64(uint32_t site, double value)
+wtpg_exit_f64(uint32_t site, double value)
 {
-	wyq_exit_i64(site, double_bits(value));
+	wtpg_exit_i64(site, double_bits(value));
 }
 
 int32_t
-wyq_depth(void)
+wtpg_depth(void)
 {
 	return entered;
 }
 
 /* setjmp returned to the function at `target`; the second time, an error jumped there. */
 void
-wyq_setjmp(int32_t target, int32_t returned)
+wtpg_setjmp(int32_t target, int32_t returned)
 {
 	if (returned == 0)
 		return;
 	entered = target;
-	if (wyq_recording && target - entered_before < MAX_DEPTH)
+	if (wtpg_recording && target - entered_before < MAX_DEPTH)
 		unwind(target - entered_before);
 }
 
 void
-wyq_trace_probe(uint32_t kind, const uint32_t *words, uint32_t count)
+wtpg_trace_probe(uint32_t kind, const uint32_t *words, uint32_t count)
 {
 	if (!has_room_for(count + 3))
 		return;
@@ -479,7 +479,7 @@ wyq_trace_probe(uint32_t kind, const uint32_t *words, uint32_t count)
 		log_frames(depth);
 	else
 		flush_skipped(&frames[depth]);
-	put(WYQ_EVENT_PROBE);
+	put(WTPG_EVENT_PROBE);
 	put(kind);
 	put(count);
 	memcpy(events + event_count, words, count * sizeof(uint32_t));
@@ -487,7 +487,7 @@ wyq_trace_probe(uint32_t kind, const uint32_t *words, uint32_t count)
 }
 
 bool
-wyq_trace_start(void)
+wtpg_trace_start(void)
 {
 	if (events == NULL)
 		events = malloc(EVENT_CAPACITY * sizeof(uint32_t));
@@ -506,44 +506,44 @@ wyq_trace_start(void)
 	is_cut = false;
 	entered_before = entered;
 	frames[0] = (Frame) {.serial = next_serial++, .logged = true};
-	wyq_recording = 1;
+	wtpg_recording = 1;
 	return true;
 }
 
 void
-wyq_trace_stop(void)
+wtpg_trace_stop(void)
 {
-	if (!wyq_recording)
+	if (!wtpg_recording)
 		return;
 	unwind(0);
-	wyq_recording = 0;
+	wtpg_recording = 0;
 }
 
-const uint32_t *wyq_trace_events(void);
-const uint32_t *wyq_trace_counts(void);
-uint32_t	wyq_trace_event_count(void);
-uint32_t	wyq_trace_site_count(void);
+const uint32_t *wtpg_trace_events(void);
+const uint32_t *wtpg_trace_counts(void);
+uint32_t	wtpg_trace_event_count(void);
+uint32_t	wtpg_trace_site_count(void);
 
 const uint32_t *
-wyq_trace_events(void)
+wtpg_trace_events(void)
 {
 	return events;
 }
 
 uint32_t
-wyq_trace_event_count(void)
+wtpg_trace_event_count(void)
 {
 	return event_count;
 }
 
 const uint32_t *
-wyq_trace_counts(void)
+wtpg_trace_counts(void)
 {
 	return counts;
 }
 
 uint32_t
-wyq_trace_site_count(void)
+wtpg_trace_site_count(void)
 {
-	return WYQ_SITE_COUNT;
+	return WTPG_SITE_COUNT;
 }

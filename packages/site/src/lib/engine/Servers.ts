@@ -1,7 +1,7 @@
-import createModule from '@wyq/engine/postgres.mjs';
-import * as Archive from '@wyq/engine/runtime/Archive';
-import * as Postgres from '@wyq/engine/runtime/Postgres';
-import * as Wire from '@wyq/trace/Wire';
+import createModule from '@whatthepg/engine/postgres.mjs';
+import * as Archive from '@whatthepg/engine/runtime/Archive';
+import * as Postgres from '@whatthepg/engine/runtime/Postgres';
+import * as Wire from '@whatthepg/trace/Wire';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -53,7 +53,7 @@ export class Servers extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<Statement>, EngineFailed>;
     readonly close: (name: string) => Effect.Effect<void>;
   }
->()('@wyq/site/lib/engine/Servers') {}
+>()('@whatthepg/site/lib/engine/Servers') {}
 
 const copyBytes = (words: Uint32Array): Uint8Array<ArrayBuffer> =>
   new Uint8Array(new Uint8Array(words.buffer, words.byteOffset, words.byteLength));

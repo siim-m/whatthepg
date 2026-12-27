@@ -1,7 +1,7 @@
-import * as Atlas from '@wyq/trace/Atlas';
-import * as Explain from '@wyq/trace/Explain';
-import * as Plan from '@wyq/trace/Plan';
-import type * as Trace from '@wyq/trace/Trace';
+import * as Atlas from '@whatthepg/trace/Atlas';
+import * as Explain from '@whatthepg/trace/Explain';
+import * as Plan from '@whatthepg/trace/Plan';
+import type * as Trace from '@whatthepg/trace/Trace';
 import type { Run } from './Run.ts';
 
 /** Calls of the named function that the log holds, in order. */

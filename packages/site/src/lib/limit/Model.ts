@@ -1,4 +1,4 @@
-import type { Atlas } from '@wyq/trace/Atlas';
+import type { Atlas } from '@whatthepg/trace/Atlas';
 import type { Facts } from '#lib/chapters/LimitCliff.ts';
 import type { Lab } from '#lib/data/Lab.svelte.ts';
 import { snapshot, workOf, type Result } from '#lib/debugger/Execution.ts';

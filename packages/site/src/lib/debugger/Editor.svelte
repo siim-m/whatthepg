@@ -14,7 +14,7 @@
     readonly desk: Desk;
     readonly reset: (empty: boolean) => void;
     readonly showTables: () => void;
-    readonly single?: () => void;
+    readonly single?: (() => void) | undefined;
   } = $props();
 
   const sheet = $derived(desk.sheet);
@@ -168,7 +168,7 @@
         wrap="off"
         readonly={desk.busy || !editor}
         value={statement}
-        placeholder="Write your query here…"
+        placeholder="Write SQL…"
         oninput={(e) => {
           sheet.sql = e.currentTarget.value;
         }}
@@ -237,12 +237,14 @@
           Undo edits
         </button>
       {:else if sheet.sandbox}
-        <button
-          class="quiet info"
-          onclick={showTables}
-        >
-          {single ? 'Changes last until reload' : 'Saved until reload'}
-        </button>
+        {#if !single}
+          <button
+            class="quiet info"
+            onclick={showTables}
+          >
+            Saved until reload
+          </button>
+        {/if}
       {:else if variant?.kind === 'limit' && sheet.comparable}
         <div class="tune">
           <button
@@ -272,9 +274,7 @@
           class="quiet info"
           onclick={resize}
         >
-          {5 + sheet.side} calls · {enlarged ? 'Shrink' : 'Expand'}<span class="complete">
-            {' script'}
-          </span>
+          {enlarged ? 'Shrink script' : `Expand ${5 + sheet.side}-call script`}
         </button>
       {:else}
         <span class="message hint">Fresh shop each run</span>
@@ -337,12 +337,6 @@
   }
   .input-area:focus-within {
     box-shadow: inset 2px 0 0 var(--accent);
-  }
-
-  @media (max-width: 1090px) {
-    .complete {
-      display: none;
-    }
   }
   .tune {
     display: flex;

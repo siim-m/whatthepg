@@ -1,5 +1,5 @@
-import * as Atlas from '@wyq/trace/Atlas';
-import * as Explain from '@wyq/trace/Explain';
+import * as Atlas from '@whatthepg/trace/Atlas';
+import * as Explain from '@whatthepg/trace/Explain';
 import type { Lab } from '#lib/data/Lab.svelte.ts';
 import { count } from '#lib/figures/Format.ts';
 import * as Call from '#lib/journey/Call.ts';

@@ -1,4 +1,4 @@
-import type * as Atlas from '@wyq/trace/Atlas';
+import type * as Atlas from '@whatthepg/trace/Atlas';
 import type { Lab } from '#lib/data/Lab.svelte.ts';
 import { percentOf } from '#lib/data/Progress.ts';
 import { catalog, initialCatalog, selectFrom, type Relation } from './Catalog.ts';
@@ -14,6 +14,7 @@ import {
   type Scenario,
   type Side,
 } from './Experiments.ts';
+import { eventAt } from './Tour.ts';
 
 export const sides = [0, 1] as const;
 export const letter = (side: Side) => (side === 0 ? 'A' : 'B');
@@ -66,7 +67,10 @@ class Sheet {
   }
 
   label(side: Side, sql = this.text[side]) {
-    return variantOf(this.scenario.key, side, sql)?.label ?? 'Query ' + letter(side);
+    return (
+      variantOf(this.scenario.key, side, sql)?.label ??
+      (sql === this.scenario.sql[side] ? this.scenario.labels[side] : 'Query ' + letter(side))
+    );
   }
 
   put(result: Result) {
@@ -140,23 +144,74 @@ export class Desk {
     void this.load(sheet);
   };
 
-  readonly load = async (sheet = this.sheet) => {
-    const side = sheet.side;
+  readonly openAt = async (
+    name: string | null,
+    opts?: {
+      readonly side?: Side | undefined;
+      readonly at?: string | undefined;
+      readonly results?: Pair<Result> | undefined;
+      readonly sql?: Pair<string> | undefined;
+      readonly atlas?: Atlas.Atlas | undefined;
+    }
+  ) => {
+    if (this.busy) return;
+    const sheet = this.sheets.find((s) => s.scenario.key === name) ?? this.sheets[0];
 
-    if (sheet.result || sheet.sandbox || sheet.sql !== sheet.scenario.sql[side]) return;
+    if (!sheet) return;
+    this.sheet = sheet;
+
+    if (opts?.sql) sheet.text = [...opts.sql];
+
+    if (opts?.side !== undefined) sheet.side = opts.side;
+
+    if (opts?.results) {
+      if (opts.atlas) this.atlas = opts.atlas;
+      sheet.results = opts.results;
+      sheet.text = [opts.results[0].sql, opts.results[1].sql];
+    } else {
+      await this.load(sheet);
+    }
+
+    if (opts?.at && this.atlas) {
+      const active = sheet.results[sheet.side];
+
+      if (active) {
+        const event = await eventAt(this.lab, this.atlas, active.run, opts.at);
+
+        if (event !== undefined) this.target = { result: active, event };
+      }
+    }
+  };
+
+  readonly load = async (sheet = this.sheet) => {
     const scenario = sheet.scenario;
 
-    if (scenario.key === 'sql') return;
+    if (sheet.sandbox || !scenario.recording) return;
+
+    const missing = sides.filter(
+      (side) => !sheet.results[side] && sheet.text[side] === scenario.sql[side]
+    );
+
+    if (!missing.length) return;
     const revision = ++sheet.revision;
     sheet.loading = true;
     sheet.problem = '';
 
     try {
-      const [atlas, runs] = await Promise.all([this.lab.atlas(), this.lab.recording(scenario.key)]);
+      const [atlas, runs] = await Promise.all([
+        this.lab.atlas(),
+        this.lab.recording(scenario.recording),
+      ]);
+
       this.atlas = atlas;
 
-      if (sheet.revision !== revision || sheet.results[side]) return;
-      sheet.put(snapshot(savedRun(scenario, side, runs), scenario.sql[side], side));
+      if (sheet.revision !== revision) return;
+
+      for (const side of missing) {
+        if (!sheet.results[side]) {
+          sheet.put(snapshot(savedRun(scenario, side, runs), scenario.sql[side], side));
+        }
+      }
     } catch (error) {
       if (sheet.revision === revision)
         sheet.problem = error instanceof Error ? error.message : 'Postgres could not run that SQL.';
