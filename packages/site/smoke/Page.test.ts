@@ -82,6 +82,20 @@ describe.each([
     });
 
     expect(overflow).toEqual([]);
+
+    if (name === 'phone') {
+      const tiny = await page.evaluate(() =>
+        [...document.querySelectorAll('input:not([type="range"]), textarea, select')]
+          .filter((el) => {
+            const style = getComputedStyle(el);
+
+            return style.display !== 'none' && parseFloat(style.fontSize) < 16;
+          })
+          .map((el) => el.tagName + ':' + getComputedStyle(el).fontSize)
+      );
+
+      expect(tiny).toEqual([]);
+    }
   };
 
   const capture = async (label: string) => {

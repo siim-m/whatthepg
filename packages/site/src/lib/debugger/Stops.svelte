@@ -380,8 +380,10 @@
       flex: none;
       height: 205px;
     }
+  }
+  @media (max-width: 860px), (hover: none) and (pointer: coarse) {
     input {
-      font-size: 16px;
+      font-size: 1rem;
       height: 36px;
     }
   }

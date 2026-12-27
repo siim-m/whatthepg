@@ -770,6 +770,11 @@
     margin-top: 20px;
   }
 
+  @media (max-width: 860px), (hover: none) and (pointer: coarse) {
+    .preset-picker select {
+      font-size: 1rem;
+    }
+  }
   @media (max-width: 860px) {
     .controls-inner {
       padding: 8px 12px;

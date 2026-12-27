@@ -378,8 +378,10 @@
       inset: 8px;
       --code-font: 13px;
     }
+  }
+  @media (max-width: 860px), (hover: none) and (pointer: coarse) {
     .find input {
-      font-size: 16px;
+      font-size: 1rem;
     }
   }
 </style>

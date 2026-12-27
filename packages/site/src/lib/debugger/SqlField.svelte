@@ -179,18 +179,26 @@
   @media (max-width: 860px) {
     .input-area {
       grid-template-columns: 32px minmax(0, 1fr);
-      min-height: calc(var(--rows, 4) * 23px + 18px);
     }
     .gutter,
     .paint,
     textarea {
       padding: 9px 12px 9px 6px;
-      font-size: 14.5px;
-      line-height: 1.52;
     }
     .gutter {
       width: 32px;
       padding-right: 6px;
+    }
+  }
+  @media (max-width: 860px), (hover: none) and (pointer: coarse) {
+    .input-area {
+      min-height: calc(var(--rows, 4) * 1.5rem + 18px);
+    }
+    .gutter,
+    .paint,
+    textarea {
+      font-size: 1rem;
+      line-height: 1.5;
     }
   }
   @media (forced-colors: active) {
