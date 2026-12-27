@@ -256,18 +256,31 @@
           #{count(reel.event + 1)}
         {/if}
       </span>
-      <label class="speed">
-        <select
-          aria-label="Playback speed"
-          bind:value={reel.speed}
-        >
-          {#each speeds as speed (speed)}<option value={speed}>{speed}×</option>{/each}
-        </select>
+      {#if reel.playing}
+        <label class="speed">
+          <select
+            aria-label="Playback speed"
+            bind:value={reel.speed}
+          >
+            {#each speeds as speed (speed)}<option value={speed}>{speed}×</option>{/each}
+          </select>
+          <Icon
+            name="down"
+            size={14}
+          />
+        </label>
+      {/if}
+      <button
+        class="square help-btn"
+        title="How to read this recording"
+        aria-label="How to read this recording"
+        onclick={explain}
+      >
         <Icon
-          name="down"
-          size={14}
+          name="info"
+          size={15}
         />
-      </label>
+      </button>
     </div>
 
     {#if highlights && reel.call}
@@ -284,10 +297,7 @@
     class="timeline-wrap"
     inert={reel.expanded}
   >
-    <Timeline
-      {reel}
-      {explain}
-    />
+    <Timeline {reel} />
   </div>
 
   <div class="inspection">
@@ -296,7 +306,6 @@
       <Notes
         {reel}
         {desk}
-        {explain}
       />
       <Source {reel} />
     </div>
@@ -314,9 +323,9 @@
     position: relative;
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 8px 16px;
-    min-height: 50px;
+    gap: 10px;
+    padding: 5px 14px;
+    min-height: 42px;
     background: #12171c;
     border-bottom: 1px solid var(--hair);
     flex: none;
@@ -370,6 +379,9 @@
   }
   .controls .square {
     color: var(--muted);
+  }
+  .controls .help-btn {
+    color: var(--soft);
   }
   .play {
     position: relative;

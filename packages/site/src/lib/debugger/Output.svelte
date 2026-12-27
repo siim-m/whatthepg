@@ -47,20 +47,23 @@
     return 'B took ' + duration(Math.abs(delta)) + (delta > 0 ? ' longer' : ' less');
   });
 
-  const runLabel = (r: Result) => (r.number === 0 ? 'Saved run' : 'Live run ' + r.number);
+  const runLabel = (r: Result) => (r.number === 0 ? 'Saved trace' : 'Live run ' + r.number);
 
   const titleOf = (side: Side) => sheet.label(side, sheet.results[side]?.sql);
+
+  const hasTime = $derived(!!(a?.run.isLive || b?.run.isLive));
+  const multi = $derived((a?.statements ?? 0) > 1 || (b?.statements ?? 0) > 1);
 
   const time = (r: Result) => {
     if (r.timing) return duration(r.timing.ms);
 
-    if (!r.run.isLive) return 'Saved · untimed';
+    if (!r.run.isLive) return '—';
 
     return duration(r.run.milliseconds);
   };
 
   const timingNote = (r: Result) => {
-    if (!r.run.isLive) return 'Saved recording. Run both to time here.';
+    if (!r.run.isLive) return 'Saved trace. Click Run both to measure live timings.';
 
     if (!r.timing) return 'Includes recording.';
 
@@ -85,10 +88,7 @@
     if (a?.run.isLive && b?.run.isLive && !!a.timing !== !!b.timing)
       return (a.timing ? 'B' : 'A') + ' includes recording. Times aren’t directly comparable.';
 
-    if (!sheet.other || !a?.run.isLive || !b?.run.isLive)
-      return 'Run both to measure live timings.';
-
-    return 'Only the last statement is recorded.';
+    return '';
   });
 
   const showDiff = $derived(
@@ -163,7 +163,7 @@
         class={['origin', result.run.isLive && 'live', sheet.changed && 'stale']}
         title={result.sql}
       >
-        <i></i>{sheet.changed ? 'Earlier SQL' : runLabel(result)}
+        {sheet.changed ? 'Earlier SQL' : runLabel(result)}
       </span>
     {/if}
   </div>
@@ -194,7 +194,7 @@
   {#if activeView === 'work'}
     <div class="comparison">
       <div class="matrix">
-        <div class="label head">Last statement</div>
+        <div class="label head">{multi ? 'Last statement' : ''}</div>
         {#each sides as side (side)}
           {const entry = $derived(sheet.results[side])}
           <button
@@ -208,30 +208,32 @@
             {#if entry && entry.sql !== sheet.text[side]}<span class="small">Earlier</span>{/if}
           </button>
         {/each}
-        <button
-          class="label timing"
-          onclick={explain}
-          title="How timing works"
-        >
-          Time
-          <Icon
-            name="info"
-            size={13}
-          />
-        </button>
-        {#each sides as side (side)}
-          {const entry = $derived(sheet.results[side])}
-          {#if entry}
-            <div
-              class={['metric', !entry.timing && 'untimed']}
-              title={timingNote(entry)}
-            >
-              {entry.run.reply.error ? 'Error' : time(entry)}
-            </div>
-          {:else}
-            <div class="metric blank">—</div>
-          {/if}
-        {/each}
+        {#if hasTime}
+          <button
+            class="label timing"
+            onclick={explain}
+            title="How timing works"
+          >
+            Time
+            <Icon
+              name="info"
+              size={13}
+            />
+          </button>
+          {#each sides as side (side)}
+            {const entry = $derived(sheet.results[side])}
+            {#if entry}
+              <div
+                class={['metric', !entry.timing && 'untimed']}
+                title={timingNote(entry)}
+              >
+                {entry.run.reply.error ? 'Error' : time(entry)}
+              </div>
+            {:else}
+              <div class="metric blank">—</div>
+            {/if}
+          {/each}
+        {/if}
         <div
           class="label"
           title="Total rows scanned across all scans, including filtered rows and join loops."
@@ -259,7 +261,7 @@
             {/if}
           </div>
         {/each}
-        <div class="label">Function calls</div>
+        <div class="label">C calls</div>
         {#each sides as side (side)}
           {const entry = $derived(sheet.results[side])}
           <div class="metric">
@@ -276,31 +278,35 @@
           </div>
         {/each}
       </div>
-      <div class="foot">
-        {#if repeated && !sheet.changed}
-          <button
-            class="link"
-            onclick={() => (sheet.view = 'rows')}
-          >
-            {plural(repeated.size, 'ID appears', 'IDs appear')} on both pages
-            <Icon
-              name="arrow"
-              size={14}
-            />
-          </button>
-        {:else}
-          <span class={sheet.changed ? 'warn' : ''}>{note}</span>
-        {/if}
-        {#if result?.timing && !sheet.changed}
-          <button
-            class="link extra"
-            title="How timing works"
-            onclick={explain}
-          >
-            {letter(result.side)} with recording {duration(result.run.milliseconds)}
-          </button>
-        {/if}
-      </div>
+      {#if (repeated && !sheet.changed) || note || (result?.timing && !sheet.changed)}
+        <div class="foot">
+          {#if repeated && !sheet.changed}
+            <button
+              class="link"
+              onclick={() => (sheet.view = 'rows')}
+            >
+              {plural(repeated.size, 'ID appears', 'IDs appear')} on both pages
+              <Icon
+                name="arrow"
+                size={14}
+              />
+            </button>
+          {:else if note}
+            <span class={sheet.changed ? 'warn' : ''}>{note}</span>
+          {:else}
+            <span></span>
+          {/if}
+          {#if result?.timing && !sheet.changed}
+            <button
+              class="link extra"
+              title="How timing works"
+              onclick={explain}
+            >
+              {letter(result.side)} with recording {duration(result.run.milliseconds)}
+            </button>
+          {/if}
+        </div>
+      {/if}
     </div>
   {:else if !result}
     <div class="empty-output">
@@ -350,9 +356,9 @@
           <span>
             {set.rowCount > set.rows.length
               ? 'First ' + count(set.rows.length) + ' of '
-              : ''}{plural(set.rowCount, 'row', 'rows')}{result.statements > 1
-              ? ' · Last statement only'
-              : ''}
+              : ''}{plural(set.rowCount, 'row', 'rows')}{#if result.statements > 1}
+              {' · Last statement only'}
+            {/if}
           </span>
           {#if repeated}
             <span class="warn">{repeated.size} repeated IDs</span>
@@ -426,6 +432,7 @@
   .output > .toolbar {
     flex-shrink: 0;
     gap: 6px;
+    min-height: 36px;
   }
   .row-total {
     font: 500 11px var(--mono);
@@ -480,24 +487,17 @@
   }
   .origin {
     display: flex;
-    gap: 7px;
     align-items: center;
     margin-right: 6px;
-    color: var(--muted);
-    font-size: 12.5px;
+    color: var(--soft);
+    font-size: 12px;
     flex-shrink: 0;
   }
-  .origin i {
-    width: 7px;
-    height: 7px;
-    border-radius: 99px;
-    background: var(--soft);
+  .origin.live {
+    color: var(--accent);
   }
-  .live i {
-    background: var(--accent);
-  }
-  .stale i {
-    background: var(--gold);
+  .origin.stale {
+    color: var(--gold);
   }
   .comparison {
     flex: 1;
@@ -509,14 +509,14 @@
   .matrix {
     display: grid;
     grid-template-columns: minmax(120px, 24%) minmax(0, 1fr) minmax(0, 1fr);
-    padding: 4px 18px 6px;
-    font-size: 13.5px;
+    padding: 2px 16px 4px;
+    font-size: 13px;
     column-gap: 14px;
   }
   .matrix > * {
     display: flex;
     align-items: center;
-    min-height: 36px;
+    min-height: 30px;
     min-width: 0;
     border-bottom: 1px solid var(--hair);
     gap: 7px;

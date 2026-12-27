@@ -1,7 +1,5 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import Icon from '#lib/controls/Icon.svelte';
-  import { plural } from '#lib/figures/Format.ts';
   import CodeReceipt from '#lib/guide/CodeReceipt.svelte';
   import Metadata from '#lib/guide/Metadata.svelte';
   import { getSession } from '#lib/guide/Session.svelte.ts';
@@ -50,11 +48,6 @@
     class="panel-box"
     aria-label="Page 1 and Page 2 customer IDs"
   >
-    <div class="panel-head">
-      <strong>ORDER BY country</strong>
-      <span class="status tag-warn">{plural(repeated.size, 'ID repeats', 'IDs repeat')}</span>
-    </div>
-
     <div class="sql-block">
       <code><b>SELECT</b> id, name, country <b>FROM</b> users</code>
       <code><b>ORDER BY</b> country</code>
@@ -99,20 +92,6 @@
         {/if}
       </p>
     </div>
-
-    <div class="panel-foot controls">
-      <a
-        class="cta-secondary"
-        href={traceHref}
-        onclick={handoff}
-      >
-        Edit &amp; run in SQL Tracer
-        <Icon
-          name="arrow"
-          size={15}
-        />
-      </a>
-    </div>
   </section>
 
   <section class="prose">
@@ -145,9 +124,6 @@
 </StoryShell>
 
 <style>
-  .status {
-    font-weight: 620;
-  }
   .sql-block {
     padding: 16px 22px;
     background: var(--base);
@@ -235,9 +211,6 @@
   }
   .pick-info strong {
     color: var(--ink);
-  }
-  .controls {
-    padding-block: 14px;
   }
   @media (max-width: 720px) {
     .id-grid {

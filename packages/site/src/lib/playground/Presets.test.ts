@@ -201,22 +201,22 @@ describe.skipIf(!existsSync(`${outputRoot}/postgres.wasm`))('the playground', ()
     expect(asides).toContain('Expression');
   });
 
-  it('One too big: only the second reads the whole table, and neither finds an order', () => {
-    const pair = pairOf('One too big');
+  it('Max bigint + 1: only the second reads the whole table, and neither finds an order', () => {
+    const pair = pairOf('Max bigint + 1');
 
     expect(pair.map((run) => topOf(run)?.['Node Type'])).toEqual(['Index Scan', 'Seq Scan']);
     expect(pair.map((run) => Run.rows(run).length)).toEqual([0, 0]);
   });
 
-  it('The ninth value: only nine are looked up in a hash table', () => {
-    const [hashed, compared] = callsOf(pairOf('The ninth value'), 'ExecEvalHashedScalarArrayOp');
+  it('8 vs 9 IN values: only nine are looked up in a hash table', () => {
+    const [hashed, compared] = callsOf(pairOf('8 vs 9 IN values'), 'ExecEvalHashedScalarArrayOp');
 
     expect(hashed).toBe(tables[1]?.rows);
     expect(compared).toBe(0);
   });
 
-  it('Say it twice: the whole table is read and copied for one order', () => {
-    const [direct, copied] = pairOf('Say it twice').map(topOf);
+  it('Dead-branch CTE: the whole table is read and copied for one order', () => {
+    const [direct, copied] = pairOf('Dead-branch CTE').map(topOf);
 
     expect(direct?.['Node Type']).toBe('Index Scan');
     expect(copied?.['Actual Rows']).toBe(1);
@@ -224,8 +224,8 @@ describe.skipIf(!existsSync(`${outputRoot}/postgres.wasm`))('the playground', ()
     expect(copied?.Plans?.[0]?.['Actual Rows']).toBe(tables[1]?.rows);
   });
 
-  it('A kilobyte short: the last order is the one too many', () => {
-    const pair = pairOf('A kilobyte short');
+  it('1 KB short of work_mem: the last order is the one too many', () => {
+    const pair = pairOf('1 KB short of work_mem');
     const [memory, disk] = pair.map(topOf);
 
     expect(memory?.['Sort Space Type']).toBe('Memory');

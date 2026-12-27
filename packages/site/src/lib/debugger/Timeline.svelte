@@ -1,11 +1,10 @@
 <script lang="ts">
   import * as Atlas from '@whatthepg/trace/Atlas';
-  import Icon from '#lib/controls/Icon.svelte';
   import { count } from '#lib/figures/Format.ts';
   import { phasesOf } from '#lib/run/Phases.ts';
   import type { Reel } from './Reel.svelte.ts';
 
-  const { reel, explain }: { readonly reel: Reel; readonly explain: () => void } = $props();
+  const { reel }: { readonly reel: Reel } = $props();
   const trace = $derived(reel.trace);
   const phases = $derived(phasesOf(reel.atlas, reel.result.run));
 
@@ -91,41 +90,8 @@
       {/each}
     </div>
     <div class="counter">
-      <button
-        class="info"
-        title="What does this graph show?"
-        onclick={explain}
-      >
-        <Icon
-          name="info"
-          size={14}
-        /><span class="long">{cut ? 'Partial recording' : 'Recorded events'}</span>
-      </button>
-      <button
-        class="square"
-        title="Previous event"
-        aria-label="Previous event"
-        disabled={reel.event === 0}
-        onclick={() => reel.seek(reel.event - 1)}
-      >
-        <Icon
-          name="left"
-          size={16}
-        />
-      </button>
-      <span class="at">{count(reel.event + 1)}<span>{' / ' + count(trace.eventCount)}</span></span>
-      <button
-        class="square"
-        title="Next event"
-        aria-label="Next event"
-        disabled={reel.event === reel.last}
-        onclick={() => reel.seek(reel.event + 1)}
-      >
-        <Icon
-          name="right"
-          size={16}
-        />
-      </button>
+      {#if cut}<span class="partial">Partial</span>{/if}
+      <span class="at">#{count(reel.event + 1)}<span>{' / ' + count(trace.eventCount)}</span></span>
     </div>
   </div>
   <div
@@ -180,14 +146,13 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    padding: 3px 16px 9px;
-    gap: 3px;
+    padding: 2px 14px 7px;
+    gap: 2px;
   }
   .key,
   .counter,
   .legend,
   .legend button,
-  .info,
   .tip {
     display: flex;
     align-items: center;
@@ -195,18 +160,17 @@
   .key {
     justify-content: space-between;
     gap: 7px;
-    min-height: 31px;
+    min-height: 24px;
   }
   .legend {
-    gap: 16px;
+    gap: 14px;
   }
-  .legend button,
-  .info {
+  .legend button {
     gap: 6px;
     color: var(--muted);
     font-size: 12px;
     line-height: 1;
-    height: 28px;
+    height: 24px;
   }
   .legend button:hover {
     color: var(--paint);
@@ -218,33 +182,26 @@
     background: var(--paint);
     margin-bottom: 1px;
   }
-  .info {
-    color: var(--soft);
-    gap: 5px;
-    margin-right: 5px;
+  .counter {
+    gap: 8px;
   }
-  .info:hover {
-    color: var(--ink);
-  }
-  .counter .square {
-    width: 24px;
-    height: 26px;
-    min-height: 26px;
+  .partial {
+    font-size: 11px;
+    font-weight: 560;
+    color: var(--gold);
   }
   .at {
-    font: 500 12px/1 var(--mono);
+    font: 500 11.5px/1 var(--mono);
     letter-spacing: -0.3px;
     color: var(--gold);
     white-space: nowrap;
-    min-width: 12ch;
-    text-align: center;
   }
   .at span {
-    color: var(--muted);
+    color: var(--soft);
   }
   .chart {
     position: relative;
-    height: 42px;
+    height: 34px;
     background-size: 5% 100%;
     background-image: linear-gradient(to right, #ffffff0b 1px, transparent 1px);
     isolation: isolate;
@@ -340,17 +297,14 @@
     color: var(--gold);
   }
   @media (max-width: 1000px) {
-    .long {
-      display: none;
-    }
     .legend {
       gap: 10px;
     }
   }
   @media (max-width: 860px) {
     .graph {
-      padding: 1px 14px 10px;
-      gap: 0;
+      padding: 2px 12px 8px;
+      gap: 2px;
     }
     .legend {
       gap: 9px;
@@ -363,20 +317,11 @@
       width: 6px;
       height: 6px;
     }
-    .info {
-      display: none;
-    }
-    .counter .square {
-      width: 20px;
-    }
     .at {
       font-size: 11px;
     }
     .chart {
-      min-height: 49px;
-    }
-    .counter {
-      margin-right: -6px;
+      height: 40px;
     }
   }
   @media (max-width: 365px) {

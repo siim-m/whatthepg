@@ -4,13 +4,11 @@
   import { onMount, untrack } from 'svelte';
   import Icon from '#lib/controls/Icon.svelte';
   import About from '#lib/debugger/About.svelte';
-  import Differences from '#lib/debugger/Differences.svelte';
   import Editor from '#lib/debugger/Editor.svelte';
   import {
     compareBlank,
-    experiments,
-    extraPresets,
     featuredExperiments,
+    moreQuirkPresets,
     options,
     type PresetKey,
     type Side,
@@ -30,15 +28,15 @@
   const desk = session.desk;
 
   const featured = featuredExperiments;
-  const moreQuirks = [experiments[0], ...extraPresets];
+  const moreQuirks = moreQuirkPresets;
 
   const validPreset = (raw: string | null): PresetKey | undefined =>
     options.find((item) => item.key === raw)?.key;
 
   let ready = $state(false);
-  let lastCompare = $state<PresetKey>('sixth');
+  let lastCompare = $state<PresetKey>('limit');
   let fromStory = $state<{ readonly slug: string; readonly title: string }>();
-  let mobileTab = $state<'sql' | 'splits' | 'trace'>('sql');
+  let mobileTab = $state<'sql' | 'trace'>('sql');
   let popup = $state<'about' | 'tables' | 'reset' | 'empty'>();
   let help = $state<Topic>('graph');
   let copied = $state(false);
@@ -50,15 +48,16 @@
   const a = $derived(sheet.results[0]);
   const b = $derived(sheet.results[1]);
 
-  const hasSplits = $derived(
-    !single &&
-      !!a &&
-      !!b &&
-      !a.run.reply.error &&
-      !b.run.reply.error &&
-      !!a.run.trace.eventCount &&
-      !!b.run.trace.eventCount
+  const canRun = $derived(
+    single ? sheet.sql.trim().length > 0 : sheet.text.every((sql) => sql.trim().length > 0)
   );
+
+  const showOutput = $derived(single || !!a || !!b || sheet.loading);
+
+  const runSql = () => {
+    if (desk.busy || !canRun) return;
+    void desk.execute(!single);
+  };
 
   $effect(() => {
     if (desk.target && typeof window !== 'undefined' && window.innerWidth <= 860) {
@@ -298,7 +297,57 @@
             size={14}
           />
         </label>
-      {:else}
+      {/if}
+
+      <button
+        class="primary run-btn"
+        disabled={desk.busy || !canRun}
+        title={(single ? 'Run SQL' : 'Run both queries') + ' (Ctrl or ⌘ + Enter)'}
+        onclick={runSql}
+      >
+        {#if desk.busy}
+          <span class="spinner dark"></span>Running…
+        {:else}
+          <Icon
+            name="play"
+            size={13}
+          />{single ? 'Run SQL' : 'Run both'}
+        {/if}
+      </button>
+
+      {#if desk.busy}
+        <button
+          class="secondary stop-btn"
+          onclick={desk.stop}
+        >
+          <Icon
+            name="stop"
+            size={13}
+          />Stop
+        </button>
+        <span
+          class="run-status"
+          role="status"
+        >
+          {desk.progress}
+        </span>
+      {/if}
+
+      <span class="spacer"></span>
+
+      {#if !single && !sheet.pristine}
+        <button
+          class="quiet tool-btn"
+          disabled={desk.busy}
+          title="Restore the original queries"
+          onclick={() => requestReset(desk.empty)}
+        >
+          <Icon
+            name="run"
+            size={14}
+          />Reset SQL
+        </button>
+      {:else if single}
         <div class="single-tools">
           <button
             class="quiet tool-btn"
@@ -307,20 +356,20 @@
           >
             {desk.empty ? 'Load sample tables' : 'Start empty'}
           </button>
-          <button
-            class="quiet tool-btn"
-            disabled={desk.busy}
-            onclick={() => requestReset(desk.empty)}
-          >
-            <Icon
-              name="run"
-              size={14}
-            />Reset
-          </button>
+          {#if desk.edited || !sheet.pristine}
+            <button
+              class="quiet tool-btn"
+              disabled={desk.busy}
+              onclick={() => requestReset(desk.empty)}
+            >
+              <Icon
+                name="run"
+                size={14}
+              />Reset
+            </button>
+          {/if}
         </div>
       {/if}
-
-      <span class="spacer"></span>
 
       <button
         class="quiet tool-btn"
@@ -356,16 +405,6 @@
     >
       SQL &amp; Results
     </button>
-    {#if !single}
-      <button
-        role="tab"
-        class={['tab', mobileTab === 'splits' && 'active']}
-        aria-selected={mobileTab === 'splits'}
-        onclick={() => (mobileTab = 'splits')}
-      >
-        Splits
-      </button>
-    {/if}
     <button
       role="tab"
       class={['tab', mobileTab === 'trace' && 'active']}
@@ -380,44 +419,22 @@
     <section class={['query-card', single && 'is-single', mobileTab !== 'sql' && 'mobile-hidden']}>
       <Editor
         {desk}
-        reset={requestReset}
         {single}
       />
-      <Output
-        {desk}
-        explain={() => explain('time')}
-      />
+      {#if showOutput}
+        <Output
+          {desk}
+          explain={() => explain('time')}
+        />
+      {/if}
     </section>
 
-    {#if !single && mobileTab === 'splits'}
-      <section
-        class="mobile-splits"
-        aria-label="Where Postgres split"
-      >
-        {#if hasSplits && a && b && desk.atlas}
-          <Differences
-            {desk}
-            {a}
-            {b}
-            atlas={desk.atlas}
-          />
-        {:else}
-          <div class="trace-empty">
-            <p>Run both queries to compare branches.</p>
-            <button
-              class="primary"
-              disabled={desk.busy}
-              onclick={() => desk.execute(true)}
-            >
-              Run both
-            </button>
-          </div>
-        {/if}
-      </section>
-    {/if}
-
     <section
-      class={['trace-pane', mobileTab !== 'trace' && 'mobile-hidden']}
+      class={[
+        'trace-pane',
+        !active && !sheet.loading && 'is-empty',
+        mobileTab !== 'trace' && (single || showOutput) && 'mobile-hidden',
+      ]}
       aria-label="Postgres C execution trace"
     >
       {#if active && desk.atlas && active.run.trace.eventCount > 0}
@@ -447,18 +464,9 @@
             {single ? 'Run SQL above to record a C trace.' : sheet.scenario.question}
           </p>
           {#if !single}
-            <div class="empty-actions">
-              <button
-                class="secondary"
-                disabled={desk.busy}
-                onclick={() => desk.execute(true)}
-              >
-                <Icon
-                  name="play"
-                  size={14}
-                />Run both
-              </button>
-            </div>
+            <p class="empty-hint">
+              Click <strong>Run both</strong> above to compare plans and record C traces.
+            </p>
           {/if}
         </div>
       {/if}
@@ -481,7 +489,7 @@
           {:else if popup === 'empty'}
             Start with an empty database?
           {:else if popup === 'reset'}
-            Reset the sample tables?
+            Reset sample tables?
           {:else if help === 'time'}
             Measuring query time
           {:else}
@@ -523,10 +531,7 @@
           </div>
         </div>
       {:else}
-        <About
-          verification={data.verification}
-          topic={help}
-        />
+        <About topic={help} />
       {/if}
     </dialog>
   {/if}
@@ -640,16 +645,46 @@
     line-height: 1;
     padding: 0 10px;
   }
+  .run-btn {
+    height: 34px;
+    min-height: 34px;
+    min-width: 108px;
+    padding: 0 13px;
+    font-size: 13.5px;
+    line-height: 1;
+  }
+  .stop-btn {
+    height: 34px;
+    min-height: 34px;
+    padding: 0 11px;
+    font-size: 13px;
+    line-height: 1;
+    color: var(--danger);
+  }
+  .spinner.dark {
+    width: 13px;
+    height: 13px;
+    border-color: #08241b44;
+    border-right-color: #08241b;
+  }
+  .run-status {
+    font-size: 12.5px;
+    color: var(--soft);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
   .mobile-tabs {
     display: none;
   }
   .workspace {
     width: min(100%, 1440px);
     margin: 0 auto;
-    padding: 16px var(--outer, clamp(18px, 4vw, 64px)) 36px;
+    padding: 12px var(--outer, clamp(18px, 4vw, 64px)) 32px;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 12px;
     flex: 1;
     min-height: 0;
   }
@@ -675,8 +710,8 @@
   .trace-pane {
     display: flex;
     flex-direction: column;
-    min-height: 520px;
-    height: clamp(540px, 68vh, 720px);
+    min-height: 540px;
+    height: clamp(560px, 72vh, 760px);
     background: var(--surface);
     border: 1px solid var(--stroke);
     border-radius: 12px;
@@ -688,7 +723,7 @@
     align-items: center;
     justify-content: center;
     text-align: center;
-    gap: 10px;
+    gap: 8px;
     padding: 40px 24px;
     flex: 1;
     color: var(--muted);
@@ -703,8 +738,12 @@
     font-size: 15px;
     line-height: 1.5;
   }
-  .empty-actions {
-    margin-top: 6px;
+  .empty-hint {
+    font-size: 13.5px;
+    color: var(--soft);
+  }
+  .empty-hint strong {
+    color: var(--ink);
   }
 
   .modal {
@@ -747,9 +786,6 @@
     gap: 10px;
     margin-top: 20px;
   }
-  .mobile-splits {
-    display: none;
-  }
 
   @media (max-width: 860px) {
     .controls-inner {
@@ -757,7 +793,7 @@
       gap: 7px;
     }
     .preset-picker {
-      flex: 1 1 170px;
+      flex: 1 1 150px;
     }
     .preset-picker select {
       width: 100%;
@@ -792,14 +828,8 @@
       height: auto;
       min-height: 60dvh;
     }
-    .mobile-splits {
-      display: flex;
-      flex-direction: column;
-      min-height: 60dvh;
-      background: var(--surface);
-      border: 1px solid var(--stroke);
-      border-radius: 12px;
-      overflow: hidden;
+    .trace-pane.is-empty {
+      min-height: 200px;
     }
     .mobile-hidden {
       display: none !important;

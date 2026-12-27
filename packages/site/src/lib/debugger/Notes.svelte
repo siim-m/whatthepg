@@ -8,11 +8,7 @@
   import type { Reel } from './Reel.svelte.ts';
   import { tourOf, type Tour } from './Tour.ts';
 
-  const {
-    reel,
-    desk,
-    explain,
-  }: { readonly reel: Reel; readonly desk: Desk; readonly explain: () => void } = $props();
+  const { reel, desk }: { readonly reel: Reel; readonly desk: Desk } = $props();
 
   const sheet = $derived(desk.sheet);
   const stop = $derived(reel.stop);
@@ -82,17 +78,6 @@
       {#if stop}
         <div class="head-row">
           <h2>{stop.title}</h2>
-          <button
-            class="square help-btn"
-            title="How to read this recording"
-            aria-label="How to read this recording"
-            onclick={explain}
-          >
-            <Icon
-              name="info"
-              size={15}
-            />
-          </button>
         </div>
         <p class="body">{stop.text}{#if stop.detail}{' ' + stop.detail}{/if}</p>
         {#if stop.value}
@@ -123,17 +108,6 @@
       {:else if branch}
         <div class="head-row">
           <h2>This check went opposite ways.</h2>
-          <button
-            class="square help-btn"
-            title="How to read this recording"
-            aria-label="How to read this recording"
-            onclick={explain}
-          >
-            <Icon
-              name="info"
-              size={15}
-            />
-          </button>
         </div>
         <p class="body">
           Both queries reached line {branch.line} and got opposite answers. Pick the other value to
@@ -177,17 +151,6 @@
       {:else if current}
         <div class="head-row">
           <h2>Which half still fits?</h2>
-          <button
-            class="square help-btn"
-            title="How to read this recording"
-            aria-label="How to read this recording"
-            onclick={explain}
-          >
-            <Icon
-              name="info"
-              size={15}
-            />
-          </button>
         </div>
         <p class="body">
           Postgres checks the middle key on this index page to rule out half the remaining slots.
@@ -196,18 +159,6 @@
         <div class="head-row">
           <h2 class="fn-name">{reel.name}</h2>
           {#if reel.value}<code class="inline-val">{reel.value}</code>{/if}
-          <span class="spacer"></span>
-          <button
-            class="square help-btn"
-            title="How to read this recording"
-            aria-label="How to read this recording"
-            onclick={explain}
-          >
-            <Icon
-              name="info"
-              size={15}
-            />
-          </button>
         </div>
         <p class="body">
           {#if partial}
@@ -304,13 +255,13 @@
   .callout {
     background: #141920;
     border-bottom: 1px solid var(--rule);
-    padding: 13px 18px;
+    padding: 10px 16px;
     flex: none;
   }
   .callout-inner {
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 5px;
   }
   .head-row {
     display: flex;
@@ -319,7 +270,7 @@
     min-width: 0;
   }
   h2 {
-    font-size: 16.5px;
+    font-size: 15.5px;
     font-weight: 630;
     letter-spacing: -0.35px;
     line-height: 1.25;
@@ -342,14 +293,9 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .help-btn {
-    margin-left: auto;
-    color: var(--soft);
-    flex: none;
-  }
   .body {
-    font-size: 14px;
-    line-height: 1.48;
+    font-size: 13.5px;
+    line-height: 1.44;
     color: var(--muted);
     max-width: 82ch;
   }

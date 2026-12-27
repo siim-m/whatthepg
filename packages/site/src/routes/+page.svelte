@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Icon from '#lib/controls/Icon.svelte';
+  import { moreQuirkPresets } from '#lib/debugger/Experiments.ts';
   import Metadata from '#lib/guide/Metadata.svelte';
   import { brand, tagline } from '#lib/guide/Site.ts';
   import TopBar from '#lib/guide/TopBar.svelte';
@@ -11,16 +12,6 @@
   onMount(() => {
     ready = true;
   });
-
-  const extraQuirks = [
-    { key: 'lookup', label: '42 vs 42.0' },
-    { key: 'bigint', label: 'Max bigint + 1' },
-    { key: 'ninth-value', label: '8 vs 9 IN values' },
-    { key: 'cte', label: 'Dead-branch CTE' },
-    { key: 'work-mem', label: '1 KB short of work_mem' },
-    { key: 'index-only', label: 'Almost index-only' },
-    { key: 'hot-update', label: 'Four indexes or none' },
-  ] as const;
 </script>
 
 <Metadata
@@ -105,12 +96,12 @@
 
     <section class="launchpad">
       <div class="launch-head">
-        <h2>Trace your own SQL</h2>
+        <h2>More Postgres quirks</h2>
         <a
           class="cta-secondary"
-          href="trace?mode=single&empty=1"
+          href="trace?mode=single"
         >
-          Start empty
+          Write your own SQL
           <Icon
             name="arrow"
             size={15}
@@ -118,12 +109,12 @@
         </a>
       </div>
       <div class="quirks">
-        {#each extraQuirks as quirk (quirk.key)}
+        {#each moreQuirkPresets as quirk (quirk.key)}
           <a
             class="quirk"
             href={'trace?preset=' + quirk.key}
           >
-            {quirk.label}
+            {quirk.name}
           </a>
         {/each}
       </div>

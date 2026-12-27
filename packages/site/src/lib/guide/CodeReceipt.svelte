@@ -60,7 +60,7 @@
       href={traceHref}
       onclick={() => onTrace?.()}
     >
-      Open in C Tracer
+      Open in SQL Tracer
       <Icon
         name="arrow"
         size={15}

@@ -4,7 +4,6 @@
   import Icon from '#lib/controls/Icon.svelte';
   import { count } from '#lib/figures/Format.ts';
   import BuildDiagram from '#lib/guide/BuildDiagram.svelte';
-  import ExampleSQL from '#lib/guide/ExampleSQL.svelte';
   import Metadata from '#lib/guide/Metadata.svelte';
   import RecordedCalls from '#lib/guide/RecordedCalls.svelte';
   import { getSession } from '#lib/guide/Session.svelte.ts';
@@ -34,7 +33,7 @@
 
   const sections = [
     ['browser', 'Postgres in a tab'],
-    ['planner', 'Choosing a plan'],
+    ['planner', 'Checking with EXPLAIN'],
     ['source', 'From C to a recording'],
     ['recording', 'Reading the graph'],
     ['timing', 'Measuring time'],
@@ -96,9 +95,9 @@
         {/each}
         <a
           class="try"
-          href="limit"
+          href="trace"
         >
-          Run the example
+          Open SQL Tracer
           <Icon
             name="arrow"
             size={16}
@@ -109,22 +108,9 @@
     <article>
       <h1>How can you see inside <span>Postgres?</span></h1>
       <p class="lead">
-        Start with one query. Ask for the first 34 orders since September 8. Why does Postgres use a
-        different index if you ask for 33?
+        A real copy of PostgreSQL 19.0 runs in your browser tab, instrumented at compile time so
+        every branch and comparison points back to its C source line.
       </p>
-      <figure class="intro">
-        <div class="query"><ExampleSQL sql={example.sql} /></div>
-        <figcaption>
-          We’ll follow a saved run.
-          <a href="limit">
-            Try the same query here
-            <Icon
-              name="arrow"
-              size={15}
-            />
-          </a>
-        </figcaption>
-      </figure>
       <details class="contents">
         <summary>
           On this page
@@ -161,90 +147,26 @@
       </section>
 
       <section id="planner">
-        <h2>How does Postgres pick a plan?</h2>
+        <h2>Checking a query in your own app</h2>
         <p>
-          Your query says which rows you want. A <strong>query plan</strong> is the set of steps
-          Postgres chooses to get them.
+          Before running SQL, the Postgres <strong>planner</strong> uses table statistics to price
+          each candidate plan and pick the cheapest estimate. See
+          <a href="limit">LIMIT 33 vs 34</a> for a concrete case where a single-row change flips the
+          winning index.
         </p>
         <p>
-          The <code>orders</code> table has two useful indexes. Think of an index as a sorted list
-          of values, each pointing to a row.
-        </p>
-        <dl class="routes">
-          <div>
-            <dt class="first">By ID</dt>
-            <dd>
-              Start with the smallest ID. Check each order’s date. Stop as soon as enough match. The
-              rows are already in the right order.
-            </dd>
-          </div>
-          <div>
-            <dt class="second">By date</dt>
-            <dd>
-              Skip to September 8. Find all {count(example.matches)} matching orders, then sort by
-              ID and take the first few.
-            </dd>
-          </div>
-        </dl>
-        <p>
-          Before running the query, Postgres uses statistics about the table to estimate the work
-          for each option. The part that does this is called the <strong>planner</strong>.
+          To check your own queries, put <code>EXPLAIN</code> in front of the SQL to inspect the
+          chosen plan and estimated costs (cost scores let Postgres compare alternatives; they are
+          not milliseconds). Put <code>EXPLAIN ANALYZE</code> in front of a read-only query on test
+          data to run it and compare estimates against actual work.
         </p>
         <p>
-          It estimated {count(example.estimate)} matches among {count(data.shop.orders)} orders. If
-          matches were evenly spread through the IDs, it could find 33 by checking about
-          {count(example.expected)} orders.
+          Watch for wide gaps between estimated and actual rows, and for high
+          <code>Rows Removed by Filter</code>. On our sample table, LIMIT 33 discards
+          {count(example.checked - 33)} older orders before finding 33 matches; changing 33 to 34
+          switches to the date index.
         </p>
-        <figure class="estimate">
-          <h3>Orders checked for LIMIT 33</h3>
-          <div class="legend">If evenly spread <strong>≈ {count(example.expected)}</strong></div>
-          <div class="track">
-            <div style:width={(100 * example.expected) / data.shop.orders + '%'}></div>
-          </div>
-          <div class="legend">
-            Actual ID search <strong class="first">{count(example.checked)}</strong>
-          </div>
-          <div class="track">
-            <div
-              class="actual"
-              style:width={(100 * example.checked) / data.shop.orders + '%'}
-            ></div>
-          </div>
-          <figcaption>
-            We calculated the first bar from the planner’s estimate. The second comes from the
-            actual scan.
-          </figcaption>
-        </figure>
-        <p>
-          In this table, every newer order gets a higher ID. The first match is at ID
-          {count(data.shop.firstMatch)}. The estimate misses where the matches are.
-        </p>
-        <p>
-          Asking for one more match raises the estimated cost of reading in ID order. The date
-          search already finds every match. Its score barely changes.
-        </p>
-        <p>
-          At 34, the date search looks cheaper and wins.
-          <strong>34 is specific to this table and these settings.</strong> Other data or indexes
-          can move the switch or remove it.
-        </p>
-        <details>
-          <summary>How do I check a query in my app? <Icon name="down" /></summary>
-          <p>
-            Start with <code>EXPLAIN</code> in front of your SQL to see the proposed plan and its
-            estimated costs. Cost scores let Postgres compare alternatives. They don’t translate
-            into milliseconds.
-          </p>
-          <p>
-            <code>EXPLAIN ANALYZE</code> actually runs the query. Use it with a read-only query on
-            test data. Look for large differences between estimated and actual rows, and for rows
-            removed by a filter.
-          </p>
-          <p>
-            Try it on this table. Look for <code>Rows Removed by Filter</code>. At LIMIT 33,
-            Postgres passed over {count(example.checked - 33)} old orders. Change 33 to 34 and look
-            for the new index name.
-          </p>
+        <div class="explain-actions">
           <button
             class="explain"
             onclick={openExplain}
@@ -255,16 +177,16 @@
               size={17}
             />
           </button>
-          {#if session.desk.empty || session.desk.edited}
-            <p>
-              This will use your current Single query database. The example needs the original
-              sample tables.
-            </p>
-          {/if}
           <a href="https://www.postgresql.org/docs/19/using-explain.html">
             PostgreSQL’s guide to EXPLAIN ↗
           </a>
-        </details>
+        </div>
+        {#if session.desk.empty || session.desk.edited}
+          <p class="explain-note">
+            This uses your current Single query database. The example expects the original sample
+            tables.
+          </p>
+        {/if}
       </section>
 
       <section id="source">
@@ -422,8 +344,8 @@
       <section id="timing">
         <h2>What do the times measure?</h2>
         <p>
-          Recording every step takes work. For a guided comparison we time the query first and
-          record its steps in a separate run.
+          Recording every step takes work. In Compare mode we time the query first and record its
+          steps in a separate run.
         </p>
         <figure class="timing">
           <ol>
@@ -676,11 +598,7 @@
     margin: 25px 0;
     background: var(--shade);
   }
-  .intro {
-    margin-top: 32px;
-  }
-  pre,
-  .query {
+  pre {
     margin: 0;
     padding: 24px 28px;
     background: var(--base);
@@ -689,42 +607,12 @@
     color: var(--ink);
     overflow: auto;
   }
-  .intro figcaption a {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-  }
   figcaption {
     padding: 15px 26px;
     color: var(--muted);
     font-size: 16px;
     line-height: 1.5;
     border-top: 1px solid var(--rule);
-  }
-  .routes {
-    margin: 23px 0;
-  }
-  .routes div {
-    display: grid;
-    grid-template-columns: 95px minmax(0, 1fr);
-    gap: 18px;
-    padding: 13px 0;
-    border-top: 1px solid var(--rule);
-  }
-  .routes div:last-child {
-    border-bottom: 1px solid var(--rule);
-  }
-  dt {
-    font-weight: 620;
-    color: var(--ink);
-  }
-  .estimate {
-    padding: 22px 26px 0;
-  }
-  .estimate h3 {
-    font-size: 20px;
-    letter-spacing: -0.45px;
-    margin: 0 0 19px;
   }
   .legend {
     display: flex;
@@ -736,22 +624,16 @@
   .legend strong {
     font: 600 16px var(--mono);
   }
-  .track {
-    height: 13px;
-    background: var(--raised);
-    border-radius: 3px;
-    margin: 6px 0 15px;
-    overflow: hidden;
+  .explain-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px 22px;
+    margin-top: 22px;
   }
-  .track div {
-    height: 100%;
-    background: var(--muted);
-  }
-  .track .actual {
-    background: var(--first);
-  }
-  .estimate figcaption {
-    margin: 24px -26px 0;
+  .explain-note {
+    font-size: 15px;
+    color: var(--muted);
   }
   details {
     border-block: 1px solid var(--rule);
@@ -798,7 +680,6 @@
     font-weight: 580;
     font-size: 16px;
     background: var(--shade);
-    margin-bottom: 16px;
     min-height: 44px;
   }
   .explain:hover {
@@ -1023,10 +904,6 @@
     section p {
       margin-top: 15px;
     }
-    .routes div {
-      grid-template-columns: 1fr;
-      gap: 5px;
-    }
     section h3 {
       font-size: 23px;
     }
@@ -1034,8 +911,7 @@
     .checks {
       margin: 20px 0;
     }
-    pre,
-    .query {
+    pre {
       font-size: clamp(12.5px, 3.65vw, 16px);
       padding: 15px;
     }
@@ -1070,12 +946,6 @@
     .legend strong,
     .timing li {
       font-size: 14px;
-    }
-    .estimate {
-      padding: 17px 15px 0;
-    }
-    .estimate figcaption {
-      margin: 17px -15px 0;
     }
     .timing ol {
       padding-block: 15px;

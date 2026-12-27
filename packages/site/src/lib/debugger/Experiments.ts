@@ -52,11 +52,11 @@ export interface Experiment {
 }
 
 const slugByName = new Map<string, PresetKey>([
-  ['One too big', 'bigint'],
+  ['Max bigint + 1', 'bigint'],
   ['Almost index-only', 'index-only'],
-  ['The ninth value', 'ninth-value'],
-  ['A kilobyte short', 'work-mem'],
-  ['Say it twice', 'cte'],
+  ['8 vs 9 IN values', 'ninth-value'],
+  ['1 KB short of work_mem', 'work-mem'],
+  ['Dead-branch CTE', 'cte'],
   ['Four indexes or none', 'hot-update'],
 ]);
 
@@ -168,10 +168,11 @@ export const featuredExperiments: readonly Experiment[] = featuredOrder.flatMap(
   return found ? [found] : [];
 });
 
+export const moreQuirkPresets: readonly Experiment[] = [experiments[0], ...extraPresets];
+
 export const tracerPresets: readonly Experiment[] = [
   ...featuredExperiments,
-  experiments[0],
-  ...extraPresets,
+  ...moreQuirkPresets,
   compareBlank,
 ];
 

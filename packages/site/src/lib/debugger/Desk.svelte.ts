@@ -33,6 +33,7 @@ class Sheet {
 
   constructor(scenario: Scenario) {
     this.scenario = scenario;
+    this.side = scenario.key === 'sql' ? 0 : 1;
     this.text = [...scenario.sql];
   }
 
@@ -81,7 +82,7 @@ class Sheet {
     this.highlight = '';
     this.branch = undefined;
     this.revision++;
-    this.side = 0;
+    this.side = this.sandbox ? 0 : 1;
     this.text = [...text];
     this.results = [undefined, undefined];
     this.view = this.sandbox ? 'rows' : 'work';
@@ -96,8 +97,10 @@ export class Desk {
   names: Pair<string> | undefined;
   readonly positions = new WeakMap<Result, number>();
   readonly tag = (side: Side) => this.names?.[side] ?? letter(side);
-  readonly initial = new Sheet(options[0]);
-  readonly sheets = [this.initial, ...options.slice(1).map((scenario) => new Sheet(scenario))];
+  readonly initial = new Sheet(options[1]);
+  readonly sheets = options.map((scenario, index) =>
+    index === 1 ? this.initial : new Sheet(scenario)
+  );
   sheet = $state.raw(this.initial);
   atlas = $state.raw<Atlas.Atlas>();
   tables = $state.raw<readonly Relation[]>(initialCatalog);

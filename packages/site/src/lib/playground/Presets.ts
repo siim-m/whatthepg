@@ -23,11 +23,11 @@ const updateAfter = (id: number): string =>
 UPDATE orders SET total = total + 1 WHERE id = 50000`;
 
 const first: Preset = {
-  name: 'One too big',
+  name: 'Max bigint + 1',
   story:
     'The largest bigint, and the number after it. Neither order exists. An index says so for the first. For the second, Postgres reads the whole table.',
-  a: 'SELECT * FROM orders WHERE id = 9223372036854775807',
-  b: 'SELECT * FROM orders WHERE id = 9223372036854775808',
+  a: 'SELECT * FROM orders\nWHERE id = 9223372036854775807',
+  b: 'SELECT * FROM orders\nWHERE id = 9223372036854775808',
   fork: { functionName: 'pg_strtoint64_safe', line: 721 },
 };
 
@@ -43,7 +43,7 @@ export const presets: readonly [Preset, ...ReadonlyArray<Preset>] = [
     fork: { functionName: 'IndexOnlyNext', line: 165 },
   },
   {
-    name: 'The ninth value',
+    name: '8 vs 9 IN values',
     story:
       'A repeats the last value of the list, which makes nine. No index covers total, so each row is checked against the list. From nine values on, Postgres does that with a hash table. With eight it goes through the list one by one.',
     a: 'SELECT count(*) FROM orders\nWHERE total IN (7.23, 19.99, 42.50, 99.95, 12.34, 55.55, 63.21, 150.01, 150.01)',
@@ -51,7 +51,7 @@ export const presets: readonly [Preset, ...ReadonlyArray<Preset>] = [
     fork: { functionName: 'convert_saop_to_hashed_saop_walker', line: 2674 },
   },
   {
-    name: 'A kilobyte short',
+    name: '1 KB short of work_mem',
     story:
       'Just enough memory to sort the orders, and a kilobyte less. In B the last order is one too many, so Postgres writes all of them to disk and reads them back.',
     a: sortWith('7709kB'),
@@ -59,7 +59,7 @@ export const presets: readonly [Preset, ...ReadonlyArray<Preset>] = [
     fork: { functionName: 'tuplesort_performsort', line: 1270 },
   },
   {
-    name: 'Say it twice',
+    name: 'Dead-branch CTE',
     story:
       'A second mention of the CTE, in a branch that can never return a row, makes Postgres read and copy the whole table to find one order.',
     a: 'WITH o AS (SELECT * FROM orders)\nSELECT * FROM o WHERE id = 42',

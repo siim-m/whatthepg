@@ -6,11 +6,9 @@
 
   const {
     desk,
-    reset,
     single = false,
   }: {
     readonly desk: Desk;
-    readonly reset: (empty: boolean) => void;
     readonly single?: boolean;
   } = $props();
 
@@ -20,6 +18,14 @@
   const canRun = $derived(
     single ? sheet.sql.trim().length > 0 : sheet.text.every((sql) => sql.trim().length > 0)
   );
+
+  const visibleRows = $derived.by(() => {
+    const count = single
+      ? sheet.sql.split('\n').length
+      : Math.max(sheet.text[0].split('\n').length, sheet.text[1].split('\n').length);
+
+    return single ? Math.max(6, Math.min(10, count)) : Math.max(3, Math.min(9, count));
+  });
 
   const run = () => {
     if (desk.busy || !canRun) return;
@@ -39,6 +45,7 @@
 
 <section
   class={['editor-shell', single && 'is-single']}
+  style:--rows={visibleRows}
   aria-label={single ? 'SQL editor' : 'SQL queries to compare'}
 >
   {#if single}
@@ -104,64 +111,14 @@
     </div>
   {/if}
 
-  <div class="command">
-    <button
-      class="primary run-btn"
-      disabled={desk.busy || !canRun}
-      title={(single ? 'Run SQL' : 'Run both queries') + ' (Ctrl or ⌘ + Enter)'}
-      onclick={run}
+  {#if sheet.problem && !desk.busy}
+    <div
+      class="problem"
+      role="alert"
     >
-      {#if desk.busy}
-        <span class="spinner dark"></span>Running…
-      {:else}
-        <Icon
-          name="play"
-          size={13}
-        />{single ? 'Run SQL' : 'Run both'}
-      {/if}
-    </button>
-
-    {#if desk.busy}
-      <button
-        class="secondary stop"
-        onclick={desk.stop}
-      >
-        <Icon
-          name="stop"
-          size={13}
-        />Stop
-      </button>
-      <span
-        class="message"
-        role="status"
-      >
-        {desk.progress}
-      </span>
-    {:else if sheet.problem}
-      <span
-        class="message err"
-        role="alert"
-      >
-        {sheet.problem}
-      </span>
-    {/if}
-
-    <span class="spacer"></span>
-
-    {#if !single && !sheet.pristine}
-      <button
-        class="quiet reset"
-        disabled={desk.busy}
-        title="Restore the original queries"
-        onclick={() => reset(desk.empty)}
-      >
-        <Icon
-          name="run"
-          size={14}
-        />Reset SQL
-      </button>
-    {/if}
-  </div>
+      {sheet.problem}
+    </div>
+  {/if}
 </section>
 
 {#if expanded !== undefined}
@@ -189,14 +146,13 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    min-height: 176px;
-    max-height: 230px;
+    min-height: 0;
+    max-height: 245px;
     background: var(--base);
   }
   .is-single .pane {
     flex: 1;
-    min-height: 196px;
-    max-height: 260px;
+    max-height: 270px;
   }
   .pair-grid .pane + .pane {
     border-left: 1px solid var(--rule);
@@ -215,55 +171,27 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 40px;
-    padding: 0 8px 0 14px;
+    min-height: 34px;
+    padding: 0 6px 0 12px;
     background: var(--surface);
     border-bottom: 1px solid var(--hair);
     flex: none;
   }
   .pane-head strong {
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 600;
     color: var(--ink);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .command {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 9px 14px;
-    min-height: 54px;
+  .problem {
+    padding: 8px 14px;
+    font-size: 13px;
+    color: var(--danger);
     background: var(--surface);
     border-top: 1px solid var(--rule);
     flex: none;
-  }
-  .run-btn {
-    min-width: 112px;
-  }
-  .spinner.dark {
-    width: 13px;
-    height: 13px;
-    border-color: #08241b44;
-    border-right-color: #08241b;
-  }
-  .stop {
-    color: var(--danger);
-  }
-  .message {
-    font-size: 13px;
-    color: var(--soft);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
-  }
-  .message.err {
-    color: var(--danger);
-  }
-  .reset {
-    font-size: 13px;
   }
   .shade {
     position: fixed;
@@ -281,22 +209,15 @@
       border-top: 1px solid var(--rule);
     }
     .pane {
-      min-height: 146px;
-      max-height: 196px;
+      max-height: 205px;
     }
     .is-single .pane {
-      min-height: 170px;
-      max-height: 220px;
+      max-height: 230px;
     }
     .pane.enlarged {
       inset: 10px;
       bottom: auto;
       height: calc(100dvh - 20px);
-    }
-    .command {
-      padding: 8px 12px;
-      gap: 8px;
-      flex-wrap: wrap;
     }
   }
 </style>

@@ -207,9 +207,7 @@
     {#if reel.missing !== undefined}
       Count only
     {:else}
-      <span class={reel.expanded ? 'full' : ''}>
-        Step {nth} / {reel.steps.length} <span class="full">in this call</span>
-      </span>
+      <span class={reel.expanded ? 'full' : ''}>Step {nth} / {reel.steps.length}</span>
     {/if}
     {#if playing}
       {#key reel.event + '-' + reel.speed}
@@ -274,7 +272,8 @@
   }
   .toolbar {
     gap: 4px;
-    padding-left: 17px;
+    padding-left: 16px;
+    min-height: 36px;
     flex-shrink: 0;
   }
   strong,
@@ -321,8 +320,8 @@
     flex-shrink: 0;
   }
   .steps {
-    min-height: 42px;
-    padding: 3px 15px 3px 8px;
+    min-height: 36px;
+    padding: 2px 14px 2px 8px;
     gap: 2px;
     position: relative;
     border-top: 1px solid var(--hair);

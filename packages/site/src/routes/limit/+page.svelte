@@ -1,6 +1,5 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import Icon from '#lib/controls/Icon.svelte';
   import { count } from '#lib/figures/Format.ts';
   import CodeReceipt from '#lib/guide/CodeReceipt.svelte';
   import Metadata from '#lib/guide/Metadata.svelte';
@@ -106,20 +105,6 @@
           recent rows, and sorts by ID.
         </p>
       </div>
-    </div>
-
-    <div class="panel-foot controls">
-      <a
-        class="cta-secondary"
-        href={traceHref}
-        onclick={handoff}
-      >
-        Edit &amp; run in SQL Tracer
-        <Icon
-          name="arrow"
-          size={15}
-        />
-      </a>
     </div>
   </section>
 
@@ -235,9 +220,6 @@
   }
   .fill.right {
     margin-left: auto;
-  }
-  .controls {
-    padding-block: 14px;
   }
   @media (max-width: 640px) {
     .sql-block,

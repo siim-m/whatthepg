@@ -159,7 +159,7 @@ describe.each([
     await page
       .locator('.code-receipt')
       .first()
-      .getByRole('link', { name: /Open in C Tracer/u })
+      .getByRole('link', { name: /Open in SQL Tracer/u })
       .click();
     await currentLine(1212);
     await shows(page.locator('.callout'), /Consider a reusable plan/u);
@@ -168,11 +168,10 @@ describe.each([
     await capture('trace-sixth');
 
     if (name === 'phone') {
-      await page.getByRole('tab', { name: 'Splits' }).click();
-    } else {
-      await press('Splits');
+      await page.getByRole('tab', { name: 'SQL & Results' }).click();
     }
 
+    await press('Splits');
     await shows(page.locator('.differences'), /choose_custom_plan/u);
 
     await page.locator('.back-story').click();
@@ -192,7 +191,7 @@ describe.each([
     await page
       .locator('.code-receipt')
       .first()
-      .getByRole('link', { name: /Open in C Tracer/u })
+      .getByRole('link', { name: /Open in SQL Tracer/u })
       .click();
     await currentLine(199);
     await shows(page.locator('.stop.current'), /Compare the costs/u);
@@ -201,6 +200,9 @@ describe.each([
 
     if (name === 'desktop') {
       expect(await page.locator('.editor-shell textarea').count()).toBe(2);
+      const lineBox = await page.locator('.line.current[data-line="199"]').boundingBox();
+      expect(lineBox).not.toBeNull();
+      expect((lineBox?.y ?? 9999) + (lineBox?.height ?? 0)).toBeLessThanOrEqual(height);
     }
 
     await fits();
@@ -216,7 +218,7 @@ describe.each([
     await page
       .locator('.code-receipt')
       .first()
-      .getByRole('link', { name: /Open in C Tracer/u })
+      .getByRole('link', { name: /Open in SQL Tracer/u })
       .click();
     await currentLine(1139);
     await shows(page.locator('.stop.current'), /Check the 21st row/u);
@@ -232,12 +234,31 @@ describe.each([
     await page
       .locator('.code-receipt')
       .first()
-      .getByRole('link', { name: /Open in C Tracer/u })
+      .getByRole('link', { name: /Open in SQL Tracer/u })
       .click();
     await currentLine(3432);
     await shows(page.locator('.stop.current'), /Expect 119 rows or 1/u);
     await shows(page.locator('.callout'), /1 > 1 is false/u);
     await fits();
+  });
+
+  it('defaults /trace to LIMIT 33 vs 34 and keeps unrecorded quirks clean before running', async () => {
+    await go('trace');
+
+    if (name === 'phone') {
+      await page.getByRole('tab', { name: 'C Trace' }).click();
+    }
+
+    await currentLine(199);
+    expect(engine()).toEqual([]);
+    await fits();
+
+    await go('trace?preset=bigint');
+    await shows(page.locator('.trace-empty'), /Max bigint \+ 1/u);
+    expect(await page.getByRole('button', { name: 'Run both', exact: true }).count()).toBe(1);
+    expect(await page.locator('.output .matrix').count()).toBe(0);
+    await fits();
+    await capture('trace-bigint');
   });
 
   it('keeps Single query mode free of Compare/A/B UI and preserves tables across navigation', async () => {
@@ -254,6 +275,7 @@ describe.each([
     await press('Single query');
     expect(await page.locator('.output').getByRole('button', { name: 'Compare' }).count()).toBe(0);
     expect(await page.locator('.editor-shell textarea').count()).toBe(1);
+    expect(await page.getByRole('button', { name: 'Reset', exact: true }).count()).toBe(0);
 
     const draft = page.locator('.editor-shell textarea');
     await draft.fill(
@@ -275,7 +297,7 @@ describe.each([
       .locator('h1')
       .filter({ hasText: /inside Postgres/u })
       .waitFor(patience);
-    await page.getByRole('link', { name: 'Trace SQL' }).click();
+    await page.getByRole('link', { name: 'SQL Tracer', exact: true }).click();
     await press('Single query');
     await draft.fill('SELECT title FROM notes;');
     await press('Run SQL');
@@ -290,6 +312,7 @@ describe.each([
   it('keeps highlighted text legible and opens EXPLAIN from How it works', async () => {
     await go('how-it-works#source');
     await fits();
+    await capture('how-it-works');
 
     const article = page
       .locator('#source p')
@@ -310,7 +333,6 @@ describe.each([
       expect(colors[1]).toMatch(/^rgba?\(146, 237, 206/u);
     }
 
-    await page.locator('#planner summary').click();
     await press('Open EXPLAIN in SQL Tracer');
     await page.locator('.tracer-app').waitFor(patience);
     await press('Run SQL');

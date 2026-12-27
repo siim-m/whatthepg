@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Icon from '#lib/controls/Icon.svelte';
   import { brand } from './Site.ts';
 
   const {
@@ -41,14 +40,11 @@
         How it works
       </a>
       <a
-        class={['tracer-link', current === 'trace' && 'active']}
+        class={['nav-link', current === 'trace' && 'active']}
         href="trace"
         aria-current={current === 'trace' ? 'page' : undefined}
       >
-        <Icon
-          name="code"
-          size={16}
-        /><span>Trace SQL</span>
+        SQL Tracer
       </a>
     </nav>
   </div>
@@ -108,29 +104,6 @@
   .nav-link.active {
     color: var(--ink);
   }
-  .tracer-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    min-height: 36px;
-    padding: 0 14px;
-    margin-left: 4px;
-    border-radius: 7px;
-    background: var(--surface);
-    border: 1px solid var(--rule);
-    color: var(--ink);
-    font-size: 14px;
-    font-weight: 600;
-    text-decoration: none;
-  }
-  .tracer-link :global(svg) {
-    color: var(--accent);
-  }
-  .tracer-link:hover,
-  .tracer-link.active {
-    border-color: var(--accent);
-    background: var(--raised);
-  }
   @media (max-width: 720px) {
     .inner {
       height: 58px;
@@ -148,17 +121,9 @@
       padding: 0 8px;
       font-size: 13.5px;
     }
-    .tracer-link {
-      padding: 0 10px;
-      font-size: 13px;
-      gap: 5px;
-    }
   }
   @media (max-width: 440px) {
     .nav-link:first-child {
-      display: none;
-    }
-    .tracer-link :global(svg) {
       display: none;
     }
     .brand {

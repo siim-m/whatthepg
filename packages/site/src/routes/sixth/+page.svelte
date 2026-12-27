@@ -1,6 +1,5 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import Icon from '#lib/controls/Icon.svelte';
   import { count } from '#lib/figures/Format.ts';
   import CodeReceipt from '#lib/guide/CodeReceipt.svelte';
   import Metadata from '#lib/guide/Metadata.svelte';
@@ -118,20 +117,6 @@
         </div>
       </div>
     {/if}
-
-    <div class="panel-foot controls">
-      <a
-        class="cta-secondary"
-        href={traceHref}
-        onclick={handoff}
-      >
-        Edit &amp; run in SQL Tracer
-        <Icon
-          name="arrow"
-          size={15}
-        />
-      </a>
-    </div>
   </section>
 
   <section class="prose">
@@ -278,9 +263,6 @@
   .detail-strip strong,
   .detail-strip code {
     font: 600 13.5px var(--mono);
-  }
-  .controls {
-    padding-block: 14px;
   }
   @media (max-width: 680px) {
     .sql-block {

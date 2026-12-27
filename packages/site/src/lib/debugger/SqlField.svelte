@@ -90,9 +90,9 @@
   .input-area {
     flex: 1;
     display: grid;
-    grid-template-columns: 40px minmax(0, 1fr);
+    grid-template-columns: 38px minmax(0, 1fr);
     overflow: hidden;
-    min-height: 124px;
+    min-height: calc(var(--rows, 4) * 21.5px + 18px);
     position: relative;
     isolation: isolate;
     background: var(--base);
@@ -108,7 +108,7 @@
   .gutter,
   .paint,
   textarea {
-    font: 500 clamp(13.5px, 1.02vw, 15.5px)/1.58 var(--mono);
+    font: 500 clamp(13px, 0.98vw, 14.5px)/1.52 var(--mono);
     letter-spacing: 0;
     font-variant-ligatures: none;
     font-feature-settings: 'liga' 0;
@@ -116,7 +116,7 @@
     text-align: left;
     tab-size: 2;
     margin: 0;
-    padding: 12px 14px 12px 8px;
+    padding: 9px 14px 9px 8px;
     border: none;
     overflow-wrap: normal;
     word-break: normal;
@@ -132,7 +132,7 @@
   .gutter {
     color: #71808e;
     text-align: right;
-    width: 40px;
+    width: 38px;
     padding-right: 8px;
     font-weight: 400;
   }
@@ -179,14 +179,14 @@
   @media (max-width: 860px) {
     .input-area {
       grid-template-columns: 32px minmax(0, 1fr);
-      min-height: 112px;
+      min-height: calc(var(--rows, 4) * 23px + 18px);
     }
     .gutter,
     .paint,
     textarea {
-      padding: 10px 12px 10px 6px;
-      font-size: 15px;
-      line-height: 1.55;
+      padding: 9px 12px 9px 6px;
+      font-size: 14.5px;
+      line-height: 1.52;
     }
     .gutter {
       width: 32px;

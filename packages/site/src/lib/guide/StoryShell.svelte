@@ -23,7 +23,11 @@
   });
 
   const index = $derived(storyNav.findIndex((item) => item.slug === slug));
-  const next = $derived(storyNav[(index + 1) % storyNav.length]);
+
+  const next = $derived(
+    index >= 0 && index < storyNav.length - 1 ? storyNav[index + 1] : undefined
+  );
+
   const prev = $derived(index > 0 ? storyNav[index - 1] : undefined);
 </script>
 
@@ -97,6 +101,20 @@
             />
           </strong>
         </a>
+      {:else}
+        <a
+          class="next"
+          href="trace"
+        >
+          <span>Try your own</span>
+          <strong>
+            Open SQL Tracer
+            <Icon
+              name="arrow"
+              size={16}
+            />
+          </strong>
+        </a>
       {/if}
     </nav>
   </main>
@@ -109,13 +127,13 @@
     margin: 0 auto;
   }
   .crumb {
-    display: flex;
+    display: none;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
     font-size: 13.5px;
     color: var(--soft);
-    margin-bottom: 18px;
+    margin-bottom: 14px;
   }
   .crumb a {
     display: inline-flex;
@@ -229,6 +247,11 @@
   }
   .pager .next strong {
     color: var(--accent);
+  }
+  @media (max-width: 440px) {
+    .crumb {
+      display: flex;
+    }
   }
   @media (max-width: 560px) {
     .pager {
