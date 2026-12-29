@@ -3,7 +3,6 @@ import type * as Coverage from '@whatthepg/trace/Coverage';
 import type * as Trace from '@whatthepg/trace/Trace';
 import * as Format from '#lib/figures/Format.ts';
 
-/** Finds functions by their place in the source. */
 export interface Functions {
   /** The functions that a line is in. A line of a header can be in many, one for each name its macros give it. */
   readonly at: (file: number, line: number) => ReadonlyArray<number>;
@@ -78,7 +77,6 @@ export const timesOf = ([a = 0, b]: ReadonlyArray<number>): string =>
     ? Format.plural(a, 'time', 'times')
     : `${Format.count(a)} and ${Format.plural(b, 'time', 'times')}`;
 
-/** A function that ran, and how often each run called it. */
 export interface Called {
   readonly functionIndex: number;
   readonly calls: ReadonlyArray<number>;

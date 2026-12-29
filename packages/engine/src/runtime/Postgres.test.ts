@@ -11,10 +11,12 @@ import * as NodeServer from './NodeServer.ts';
 import type { Postgres } from './Postgres.ts';
 
 describe.skipIf(!existsSync(`${outputRoot}/postgres.wasm`))('the built server', () => {
-  const { atlas, detailOf } = NodeServer.openAtlas();
+  let atlas: Atlas.Atlas;
+  let detailOf: ReturnType<typeof NodeServer.openAtlas>['detailOf'];
   let server: Postgres;
 
   beforeAll(async () => {
+    ({ atlas, detailOf } = NodeServer.openAtlas());
     server = await NodeServer.boot();
   });
 

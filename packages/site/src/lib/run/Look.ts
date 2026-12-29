@@ -43,7 +43,6 @@ export const comparisonsIn = (
     })
   );
 
-/** Plan nodes that read a table or an index. */
 export const scans = (run: Run): ReadonlyArray<Plan.PlanNode> =>
   run.plans
     .flatMap(Plan.nodes)

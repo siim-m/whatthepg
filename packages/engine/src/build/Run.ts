@@ -16,7 +16,6 @@ export interface RunOptions {
   readonly environment?: Readonly<Record<string, string>>;
 }
 
-/** Runs a program and returns what it printed; fails with that output if it exits with an error. */
 export const run = Effect.fnUntraced(function* (
   words: ReadonlyArray<string>,
   options: RunOptions = {}
@@ -63,7 +62,6 @@ export const blankLineDirectives = (directory: string) =>
     '+',
   ]);
 
-/** Logs a step of the build and how long it took. */
 export const step = <A, E, R>(
   title: string,
   effect: Effect.Effect<A, E, R>
@@ -76,7 +74,6 @@ export const step = <A, E, R>(
     Effect.map(([, result]) => result)
   );
 
-/** Prints a failed command with its output before the program ends. */
 export const reportFailure = <A, E extends { readonly _tag: string }, R>(
   effect: Effect.Effect<A, E | CommandFailed, R>
 ) =>

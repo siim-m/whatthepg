@@ -4,6 +4,8 @@ node_modules/
 .svelte-kit/
 packages/site/build/
 dist/
+.alchemy/
+engine.tar.gz
 *.log
 .work/
 packages/site/static/atlas/

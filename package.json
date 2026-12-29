@@ -23,6 +23,8 @@
     "prepare": "husky",
     "reproduce": "bun run engine && bun run record && bun run verify && bun run assets && bun run check && bun run build",
     "engine": "bun packages/engine/src/build/InContainer.ts build/Build.ts",
+    "engine:fetch": "gh release download \"engine-$(node packages/infra/src/Fingerprint.ts)\" --pattern engine.tar.gz --clobber && tar -xzf engine.tar.gz",
+    "engine:pack": "tar -czf engine.tar.gz packages/engine/dist packages/site/static/recordings",
     "verify": "bun packages/engine/src/build/InContainer.ts verify/Gcov.ts && node packages/engine/src/verify/Compare.ts && bun packages/engine/src/build/InContainer.ts verify/Replay.ts",
     "record": "cd packages/site && node scripts/Record.ts",
     "assets": "node packages/site/scripts/Assets.ts",
@@ -55,7 +57,7 @@
     "vitest": "catalog:"
   },
   "engines": {
-    "node": "^22.18.0 || >=24"
+    "node": ">=24"
   },
-  "packageManager": "bun@1.4.5"
+  "packageManager": "bun@1.5.0"
 }

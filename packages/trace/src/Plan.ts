@@ -87,7 +87,6 @@ const Explained = Schema.fromJsonString(Schema.NonEmptyArray(Schema.Struct({ Pla
 
 const decodeExplained = Schema.decodeSync(Explained);
 
-/** Reads one statement's EXPLAIN output. */
 export const parse = (json: string): PlanNode => decodeExplained(json)[0].Plan;
 
 /** The node and everything under it, outermost first. */

@@ -10,7 +10,6 @@ const cutoff = '2025-09-08';
 
 export const maxLimit = 80;
 
-/** The query without its LIMIT. */
 export const sql = `SELECT * FROM orders WHERE placed_at >= '${cutoff}' ORDER BY id`;
 
 export const sqlFor = (limit: number): string => `${sql} LIMIT ${limit}`;

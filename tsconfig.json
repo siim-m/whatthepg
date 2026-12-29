@@ -18,6 +18,7 @@
   "include": [
     "packages/engine/**/*.ts",
     "packages/engine/**/*.mts",
+    "packages/infra/**/*.ts",
     "packages/trace/**/*.ts",
     "*.mts",
     "*.ts"

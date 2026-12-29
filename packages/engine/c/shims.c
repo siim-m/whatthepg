@@ -19,7 +19,7 @@
 #include <unistd.h>
 
 #define MAX_SEGMENTS 64
-#define POSTGRES_UID 1000
+#define BROWSER_UID 1000
 
 typedef struct Segment
 {
@@ -128,16 +128,19 @@ shmctl(int id, int command, struct shmid_ds *status)
 	return 0;
 }
 
+/* Under Node.js the files are real, and Postgres insists on owning them. */
 uid_t
 getuid(void)
 {
-	return POSTGRES_UID;
+	const char *uid = getenv("WTPG_UID");
+
+	return uid == NULL ? BROWSER_UID : (uid_t) strtoul(uid, NULL, 10);
 }
 
 uid_t
 geteuid(void)
 {
-	return POSTGRES_UID;
+	return getuid();
 }
 
 /* Emscripten's version finds no users. */
@@ -146,11 +149,11 @@ wtpg_getpwuid(uid_t uid)
 {
 	static struct passwd user = {
 		.pw_name = "postgres",
-		.pw_uid = POSTGRES_UID,
 		.pw_dir = "/",
 		.pw_shell = "/bin/sh"
 	};
 
+	user.pw_uid = uid;
 	return &user;
 }
 

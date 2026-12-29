@@ -17,7 +17,6 @@ export class EngineFailed extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()('EngineFailed', { message: Schema.String }) {}
 
-/** One statement of a script. */
 export const Statement = Schema.Struct({
   sql: Schema.String,
   /** Whether running it again changes nothing and gives the same, so that it can warm caches up. */

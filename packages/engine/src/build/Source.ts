@@ -40,7 +40,6 @@ const download = Effect.fnUntraced(function* (archive: string) {
   yield* files.rename(draft, archive);
 });
 
-/** Fetches the release from postgresql.org, checks it against the published checksum and unpacks it. */
 export const fetchSource = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem;
 

@@ -119,5 +119,4 @@ const make = Effect.fnUntraced(function* (onMapBytes: OnBytes) {
   });
 });
 
-/** Reports the bytes of the map's files as they arrive. */
 export const layer = (onMapBytes: OnBytes) => Layer.effect(AtlasFiles, make(onMapBytes));

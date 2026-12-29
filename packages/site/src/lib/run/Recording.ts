@@ -33,7 +33,6 @@ const reachedSites = (counts: Uint32Array): Uint32Array => {
 const bytesOf = (words: Uint32Array): Uint8Array =>
   new Uint8Array(words.buffer, words.byteOffset, words.byteLength);
 
-/** Packs runs made when the site is built into one file. */
 export const encode = (runs: ReadonlyArray<Omit<Parts, 'isLive'>>): Uint8Array => {
   const parts = runs.map((run) => ({ run, counts: reachedSites(run.counts) }));
 
@@ -71,7 +70,6 @@ export const encode = (runs: ReadonlyArray<Omit<Parts, 'isLive'>>): Uint8Array =
   return bytes;
 };
 
-/** Unpacks what `encode` packed. */
 export const decode = (bytes: Uint8Array<ArrayBuffer>): ReadonlyArray<Parts> => {
   const headerLength = new Uint32Array(bytes.buffer, 0, 1)[0] ?? 0;
 

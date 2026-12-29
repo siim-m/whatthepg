@@ -22,7 +22,14 @@ const docker = Effect.fnUntraced(function* (...words: ReadonlyArray<string>) {
 });
 
 const runInPinnedToolchain = Effect.gen(function* () {
-  yield* docker('build', '--quiet', '--tag', image, `${engineRoot}/docker`);
+  yield* docker(
+    'build',
+    '--quiet',
+    `--build-arg=WTPG_UID=${uid}`,
+    '--tag',
+    image,
+    `${engineRoot}/docker`
+  );
   yield* docker(
     'run',
     '--rm',

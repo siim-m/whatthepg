@@ -45,11 +45,9 @@ export const make = (atlas: Atlas.Atlas, parts: Parts): Run => {
   };
 };
 
-/** Every path the planner weighed during the run. */
 export const paths = (atlas: Atlas.Atlas, run: Run): ReadonlyArray<Probe.PathOffer> =>
   Probe.paths(atlas, run.trace);
 
-/** The rows of the run's last statement. */
 export const rows = (run: Run): ReadonlyArray<ReadonlyArray<string | null>> =>
   run.reply.results.at(-1)?.rows ?? [];
 

@@ -1,5 +1,4 @@
 // WARNING: `Map.groupBy` does the same, but iPhones that stop at iOS 16 don't have it.
-/** Sorts notes by the line of code that they are about. */
 export const byLine = <A extends { readonly line: number }>(
   notes: Iterable<A>
 ): ReadonlyMap<number, ReadonlyArray<A>> => {
