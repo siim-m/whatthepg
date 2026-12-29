@@ -42,7 +42,7 @@
   address={data.address}
   path="already"
   title="Why adding a true WHERE condition can make Postgres 50× slower · What the PG?"
-  description="Adding AND country = 'Iceland' when you already filtered city = 'Reykjavik' returns the exact same 79 rows, but turns 2 table scans into 120."
+  description="Adding AND country = 'Iceland' when you already filtered city = 'Reykjavik' returns the same 79 rows, but turns 2 table scans into 120."
 />
 
 <StoryShell
@@ -120,7 +120,7 @@
     <p>
       Postgres stores statistics for each column separately. It knows that <strong>1.19%</strong> of
       users live in Reykjavik and <strong>1.19%</strong> live in Iceland, but it doesn’t know those
-      are the exact same people. To estimate how many match both, it multiplies:
+      are the same people. To estimate how many match both, it multiplies:
       <code>0.0119 × 0.0119 = 0.00014161</code>. Out of 10,000 users, that is <strong>1.4</strong>,
       which rounds down to <strong>1 row</strong>.
     </p>

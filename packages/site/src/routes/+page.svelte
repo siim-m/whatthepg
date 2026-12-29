@@ -132,24 +132,24 @@
 <style>
   main {
     width: min(100%, 1320px);
-    padding: clamp(22px, 3.2vh, 36px) var(--outer) 40px;
+    padding: clamp(14px, 2vh, 24px) var(--outer) 24px;
     margin: 0 auto;
     display: flex;
     flex-direction: column;
-    gap: clamp(20px, 2.8vh, 32px);
+    gap: clamp(14px, 1.9vh, 22px);
   }
   .hero {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
-    gap: 16px 36px;
+    gap: 12px 32px;
     flex-wrap: wrap;
   }
   .hero-copy {
     max-width: 68ch;
   }
   h1 {
-    font-size: clamp(40px, 4.4vw, 62px);
+    font-size: clamp(34px, 3.8vw, 50px);
     font-weight: 700;
     line-height: 0.98;
     letter-spacing: -0.055em;
@@ -159,21 +159,21 @@
   }
   .hero-copy p {
     color: var(--body-text);
-    font-size: clamp(16px, 1.32vw, 19px);
-    line-height: 1.44;
+    font-size: clamp(15px, 1.2vw, 17.5px);
+    line-height: 1.4;
     letter-spacing: -0.22px;
-    margin-top: 9px;
+    margin-top: 6px;
     max-width: 56ch;
   }
   .hero-actions {
     flex: none;
-    padding-bottom: 4px;
+    padding-bottom: 2px;
   }
 
   .grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 15px;
+    gap: 12px;
   }
   .card {
     display: flex;
@@ -181,7 +181,7 @@
     background: var(--shade);
     border: 1px solid var(--stroke);
     border-radius: 12px;
-    padding: 18px 22px 0;
+    padding: 15px 18px 0;
     text-decoration: none;
     color: var(--ink);
     overflow: clip;
@@ -213,14 +213,14 @@
       color 0.14s;
   }
   .card h2 {
-    font-size: clamp(19px, 1.52vw, 22px);
+    font-size: clamp(18px, 1.42vw, 20.5px);
     font-weight: 630;
     line-height: 1.2;
     letter-spacing: -0.03em;
     text-wrap: pretty;
   }
   .sql-hint {
-    margin-top: 7px;
+    margin-top: 5px;
     font-size: 12.5px;
     color: var(--soft);
     overflow-wrap: anywhere;
@@ -229,8 +229,8 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
-    margin-top: 13px;
-    padding-top: 11px;
+    margin-top: 10px;
+    padding-top: 9px;
     border-top: 1px solid var(--hair);
   }
   .metrics div {
@@ -253,17 +253,17 @@
   }
 
   .receipt {
-    margin: 13px -22px 0;
-    padding: 12px 22px 13px;
+    margin: 10px -18px 0;
+    padding: 10px 18px 11px;
     background: var(--base);
     border-top: 1px solid var(--hair);
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 3px;
     margin-top: auto;
   }
   .card .metrics {
-    margin-bottom: 13px;
+    margin-bottom: 10px;
   }
   .receipt-loc {
     font: 500 12px var(--mono);
@@ -271,7 +271,7 @@
   }
   .receipt-code {
     font-size: 13.5px;
-    line-height: 1.4;
+    line-height: 1.38;
     color: var(--ink);
     overflow-wrap: anywhere;
   }
@@ -283,43 +283,43 @@
     font-size: 13px;
     font-weight: 600;
     color: var(--soft);
-    margin-top: 2px;
+    margin-top: 1px;
   }
 
   .launchpad {
     border-top: 1px solid var(--rule);
-    padding-top: 26px;
+    padding-top: 16px;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 11px;
   }
   .launch-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px 28px;
+    gap: 12px 24px;
     flex-wrap: wrap;
   }
   .launch-head h2 {
-    font-size: 21px;
+    font-size: 18px;
     font-weight: 640;
     letter-spacing: -0.03em;
   }
   .quirks {
     display: flex;
     flex-wrap: wrap;
-    gap: 9px;
+    gap: 8px;
   }
   .quirk {
     display: inline-flex;
     align-items: center;
-    min-height: 38px;
-    padding: 0 14px;
+    min-height: 34px;
+    padding: 0 12px;
     border-radius: 7px;
     background: var(--surface);
     border: 1px solid var(--stroke);
     color: var(--body-text);
-    font-size: 14px;
+    font-size: 13.5px;
     font-weight: 520;
     text-decoration: none;
     transition:
@@ -337,16 +337,16 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px 26px;
+    gap: 6px 24px;
     border-top: 1px solid var(--hair);
-    padding-top: 18px;
-    font-size: 14px;
+    padding-top: 10px;
+    font-size: 13.5px;
     color: var(--soft);
   }
   footer a {
     display: inline-flex;
     align-items: center;
-    min-height: 36px;
+    min-height: 32px;
     text-decoration: none;
     color: inherit;
   }

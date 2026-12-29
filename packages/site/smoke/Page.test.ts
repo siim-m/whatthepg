@@ -262,7 +262,7 @@ describe.each([
     await fits();
   });
 
-  it('defaults /trace to LIMIT 33 vs 34 and keeps unrecorded quirks clean before running', async () => {
+  it('defaults /trace to LIMIT 33 vs 34, edits inline as Custom SQL, and opens scrollable Tables sidebar', async () => {
     await go('trace');
 
     if (name === 'phone') {
@@ -271,7 +271,49 @@ describe.each([
 
     await currentLine(199);
     expect(engine()).toEqual([]);
+    expect(await page.getByRole('button', { name: 'Copy link' }).count()).toBe(0);
+    expect(
+      await page.locator('.preset-picker option', { hasText: 'Custom comparison' }).count()
+    ).toBe(0);
+    expect(await page.locator('.tables-rail').count()).toBe(0);
     await fits();
+
+    if (name === 'phone') {
+      await page.getByRole('tab', { name: 'SQL & Results' }).click();
+    }
+
+    const firstBox = page.locator('.editor-shell textarea').first();
+    await firstBox.fill('SELECT 1;');
+    expect(await page.locator('.preset-picker select').inputValue()).toBe('__custom');
+    await page.locator('.preset-picker select').selectOption('limit');
+    expect(await page.locator('.preset-picker select').inputValue()).toBe('limit');
+    expect(await firstBox.inputValue()).toContain('LIMIT 33');
+
+    await page.getByRole('button', { name: '2 tables', exact: true }).click();
+
+    const scrollBox =
+      name === 'desktop' ? page.locator('.tables-rail .rail-body') : page.locator('.modal-scroll');
+
+    await scrollBox.waitFor(patience);
+    const overflowY = await scrollBox.evaluate((el) => getComputedStyle(el).overflowY);
+    expect(['auto', 'scroll']).toContain(overflowY);
+    await fits();
+    await capture('trace-tables');
+
+    await page.getByRole('button', { name: 'Create your own tables' }).click();
+    await page.getByRole('button', { name: '0 tables', exact: true }).waitFor(patience);
+    expect(await page.locator('.editor-shell textarea').inputValue()).toContain(
+      'CREATE TABLE notes'
+    );
+
+    await press('Load sample tables');
+    expect(await page.locator('dialog[open]').count()).toBe(0);
+    await page.getByRole('button', { name: '2 tables', exact: true }).waitFor(patience);
+
+    if (name === 'desktop') {
+      await page.getByRole('button', { name: 'Close tables sidebar' }).click();
+      expect(await page.locator('.tables-rail').count()).toBe(0);
+    }
 
     await go('trace?preset=bigint');
     await shows(page.locator('.trace-empty'), /Max bigint \+ 1/u);

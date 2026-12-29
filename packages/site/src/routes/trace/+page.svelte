@@ -4,9 +4,9 @@
   import { onMount, untrack } from 'svelte';
   import Icon from '#lib/controls/Icon.svelte';
   import About from '#lib/debugger/About.svelte';
+  import { initialCatalog } from '#lib/debugger/Catalog.ts';
   import Editor from '#lib/debugger/Editor.svelte';
   import {
-    compareBlank,
     featuredExperiments,
     moreQuirkPresets,
     options,
@@ -37,16 +37,23 @@
   let lastCompare = $state<PresetKey>('limit');
   let fromStory = $state<{ readonly slug: string; readonly title: string }>();
   let mobileTab = $state<'sql' | 'trace'>('sql');
-  let popup = $state<'about' | 'tables' | 'reset' | 'empty'>();
+  let popup = $state<'about' | 'reset' | 'empty'>();
+  let tablesOpen = $state(false);
+  let narrow = $state(false);
   let help = $state<Topic>('graph');
-  let copied = $state(false);
-  let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
   const sheet = $derived(desk.sheet);
   const single = $derived(sheet.sandbox);
   const active = $derived(sheet.result);
   const a = $derived(sheet.results[0]);
   const b = $derived(sheet.results[1]);
+
+  const isCustomCompare = $derived(
+    !single && (!sheet.pristine || sheet.scenario.key === 'compare')
+  );
+
+  const tableCount = $derived(single ? desk.tables.length : initialCatalog.length);
+  const activeDialog = $derived(popup ?? (narrow && tablesOpen ? 'tables' : undefined));
 
   const canRun = $derived(
     single ? sheet.sql.trim().length > 0 : sheet.text.every((sql) => sql.trim().length > 0)
@@ -87,8 +94,13 @@
     if (desk.busy) return;
     fromStory = undefined;
 
-    if (key !== 'sql') lastCompare = key;
-    desk.open(key);
+    if (key !== 'sql') {
+      lastCompare = key;
+      desk.loadExample(key);
+    } else {
+      desk.open(key);
+    }
+
     syncUrl(key, key === 'sql');
   };
 
@@ -103,6 +115,17 @@
     } else {
       desk.open(lastCompare);
       syncUrl(lastCompare, false);
+    }
+  };
+
+  const createOwnTables = () => {
+    if (desk.busy) return;
+
+    if (narrow) tablesOpen = false;
+    setMode('single');
+
+    if (!desk.empty && !desk.edited && desk.sheet.pristine) {
+      void desk.reset(true);
     }
   };
 
@@ -126,27 +149,9 @@
     popup = 'about';
   };
 
-  const copyLink = async () => {
-    const url = new URL(page.url.href);
-    url.search = '';
-    url.hash = '';
-
-    if (single) {
-      url.searchParams.set('mode', 'single');
-    } else if (sheet.pristine && sheet.scenario.key !== 'compare') {
-      url.searchParams.set('preset', sheet.scenario.key);
-    } else {
-      url.hash = Shared.toHash({ a: sheet.text[0], b: sheet.text[1] });
-    }
-
-    try {
-      await navigator.clipboard.writeText(url.href);
-      copied = true;
-      clearTimeout(copyTimer);
-      copyTimer = setTimeout(() => (copied = false), 1800);
-    } catch {
-      replaceState(url, page.state);
-    }
+  const closeDialog = () => {
+    if (popup) popup = undefined;
+    else tablesOpen = false;
   };
 
   const showDialog = (dialog: HTMLDialogElement) => {
@@ -157,60 +162,77 @@
 
   onMount(() => {
     ready = true;
-    const handoff = untrack(() => session.takeHandoff());
+    const media = window.matchMedia('(max-width: 1020px)');
+    narrow = media.matches;
 
-    if (handoff) {
-      fromStory = handoff.fromStory;
+    const onMedia = (event: MediaQueryListEvent) => {
+      narrow = event.matches;
+    };
 
-      if (handoff.preset !== 'sql') lastCompare = handoff.preset;
+    media.addEventListener('change', onMedia);
 
-      if (window.innerWidth <= 860 && handoff.at) mobileTab = 'trace';
+    const init = () => {
+      const handoff = untrack(() => session.takeHandoff());
 
-      void desk.openAt(handoff.preset, {
-        side: handoff.side,
-        at: handoff.at,
-        sql: handoff.sql,
-      });
+      if (handoff) {
+        fromStory = handoff.fromStory;
 
-      return;
-    }
+        if (handoff.preset !== 'sql') lastCompare = handoff.preset;
 
-    const params = page.url.searchParams;
-    const shared = Shared.fromHash(window.location.hash);
+        if (window.innerWidth <= 860 && handoff.at) mobileTab = 'trace';
 
-    if (shared && shared !== 'Damaged') {
-      lastCompare = 'compare';
-      void desk.openAt('compare', { sql: [shared.a, shared.b] });
+        void desk.openAt(handoff.preset, {
+          side: handoff.side,
+          at: handoff.at,
+          sql: handoff.sql,
+        });
 
-      return;
-    }
-
-    const modeParam = params.get('mode');
-
-    if (modeParam === 'single' || modeParam === 'scratch') {
-      desk.open('sql');
-      desk.sheet.view = 'rows';
-
-      if (params.get('empty') === '1' && !desk.empty && !desk.edited) {
-        void desk.reset(true);
+        return;
       }
 
-      return;
-    }
+      const params = page.url.searchParams;
+      const shared = Shared.fromHash(window.location.hash);
 
-    const requested = validPreset(params.get('preset')) ?? lastCompare;
-    const sideParam = params.get('side');
-    let side: Side | undefined;
+      if (shared && shared !== 'Damaged') {
+        lastCompare = 'compare';
+        void desk.openAt('compare', { sql: [shared.a, shared.b] });
 
-    if (sideParam === '0') side = 0;
-    else if (sideParam === '1') side = 1;
-    const at = params.get('at') ?? undefined;
+        return;
+      }
 
-    if (requested !== 'sql') lastCompare = requested;
+      const modeParam = params.get('mode');
 
-    if (window.innerWidth <= 860 && at) mobileTab = 'trace';
+      if (modeParam === 'single' || modeParam === 'scratch') {
+        desk.open('sql');
+        desk.sheet.view = 'rows';
 
-    void desk.openAt(requested, { side, at });
+        if (params.get('empty') === '1' && !desk.empty && !desk.edited) {
+          void desk.reset(true);
+        }
+
+        return;
+      }
+
+      const requested = validPreset(params.get('preset')) ?? lastCompare;
+      const sideParam = params.get('side');
+      let side: Side | undefined;
+
+      if (sideParam === '0') side = 0;
+      else if (sideParam === '1') side = 1;
+      const at = params.get('at') ?? undefined;
+
+      if (requested !== 'sql') lastCompare = requested;
+
+      if (window.innerWidth <= 860 && at) mobileTab = 'trace';
+
+      void desk.openAt(requested, { side, at });
+    };
+
+    init();
+
+    return () => {
+      media.removeEventListener('change', onMedia);
+    };
   });
 </script>
 
@@ -267,17 +289,26 @@
 
       {#if !single}
         <label class="preset-picker">
-          <span class="sr-only">Choose a preset</span>
+          <span class="sr-only">Load a SQL example</span>
           <select
-            aria-label="Choose a SQL preset"
+            aria-label="Load a SQL example"
             disabled={desk.busy}
-            value={sheet.scenario.key}
+            value={isCustomCompare ? '__custom' : sheet.scenario.key}
             onchange={(e) => {
               const next = validPreset(e.currentTarget.value);
 
               if (next) selectPreset(next);
             }}
           >
+            {#if isCustomCompare}
+              <option
+                value="__custom"
+                hidden
+                disabled
+              >
+                Custom SQL
+              </option>
+            {/if}
             <optgroup label="Featured stories">
               {#each featured as item (item.key)}
                 <option value={item.key}>{item.name}</option>
@@ -287,9 +318,6 @@
               {#each moreQuirks as item (item.key)}
                 <option value={item.key}>{item.name}</option>
               {/each}
-            </optgroup>
-            <optgroup label="Custom">
-              <option value={compareBlank.key}>{compareBlank.name}</option>
             </optgroup>
           </select>
           <Icon
@@ -327,7 +355,7 @@
 
       <span class="spacer"></span>
 
-      {#if !single && !sheet.pristine}
+      {#if !single && sheet.scenario.key !== 'compare' && !sheet.pristine}
         <button
           class="quiet tool-btn"
           disabled={desk.busy}
@@ -364,23 +392,15 @@
       {/if}
 
       <button
-        class="quiet tool-btn"
-        onclick={() => (popup = 'tables')}
+        class={['quiet tool-btn', tablesOpen && 'active']}
+        aria-expanded={tablesOpen}
+        onclick={() => (tablesOpen = !tablesOpen)}
       >
         <Icon
           name="db"
           size={15}
-        /><span>{desk.tables.length} {desk.tables.length === 1 ? 'table' : 'tables'}</span>
+        /><span>{tableCount} {tableCount === 1 ? 'table' : 'tables'}</span>
       </button>
-
-      {#if !single}
-        <button
-          class="quiet tool-btn"
-          onclick={copyLink}
-        >
-          {copied ? 'Link copied' : 'Copy link'}
-        </button>
-      {/if}
     </div>
   </div>
 
@@ -407,79 +427,107 @@
     </button>
   </div>
 
-  <main class="workspace">
-    <section class={['query-card', single && 'is-single', mobileTab !== 'sql' && 'mobile-hidden']}>
-      <Editor
-        {desk}
-        {single}
-      />
-      {#if showOutput}
-        <Output
+  <div class="tracer-shell">
+    <main class="workspace">
+      <section
+        class={['query-card', single && 'is-single', mobileTab !== 'sql' && 'mobile-hidden']}
+      >
+        <Editor
           {desk}
-          explain={() => explain('time')}
+          {single}
         />
-      {/if}
-    </section>
-
-    <section
-      class={[
-        'trace-pane',
-        !active && !sheet.loading && 'is-empty',
-        mobileTab !== 'trace' && (single || showOutput) && 'mobile-hidden',
-      ]}
-      aria-label="Postgres C execution trace"
-    >
-      {#if active && desk.atlas && active.run.trace.eventCount > 0}
-        {#key active}
-          <Replay
+        {#if showOutput}
+          <Output
             {desk}
-            atlas={desk.atlas}
-            result={active}
-            name={sheet.scenario.key}
-            explain={() => explain('graph')}
+            explain={() => explain('time')}
           />
-        {/key}
-      {:else if sheet.loading}
-        <div
-          class="trace-empty"
-          role="status"
-        >
-          <span class="spinner"></span>Loading recorded trace…
-        </div>
-      {:else}
-        <div class="trace-empty">
-          {#if !single}
-            <h2>{sheet.scenario.name}</h2>
-          {/if}
-          <p>
-            {single ? 'Run SQL above to record a C trace.' : sheet.scenario.question}
-          </p>
-          {#if !single}
-            <p class="empty-hint">
-              Click <strong>Run both</strong> above to compare plans and record C traces.
-            </p>
-          {/if}
-        </div>
-      {/if}
-    </section>
-  </main>
+        {/if}
+      </section>
 
-  {#if popup}
+      <section
+        class={[
+          'trace-pane',
+          !active && !sheet.loading && 'is-empty',
+          mobileTab !== 'trace' && (single || showOutput) && 'mobile-hidden',
+        ]}
+        aria-label="Postgres C execution trace"
+      >
+        {#if active && desk.atlas && active.run.trace.eventCount > 0}
+          {#key active}
+            <Replay
+              {desk}
+              atlas={desk.atlas}
+              result={active}
+              name={sheet.scenario.key}
+              explain={() => explain('graph')}
+            />
+          {/key}
+        {:else if sheet.loading}
+          <div
+            class="trace-empty"
+            role="status"
+          >
+            <span class="spinner"></span>Loading recorded trace…
+          </div>
+        {:else}
+          <div class="trace-empty">
+            {#if !single}
+              <h2>{sheet.scenario.name}</h2>
+            {/if}
+            <p>
+              {single ? 'Run SQL above to record a C trace.' : sheet.scenario.question}
+            </p>
+            {#if !single}
+              <p class="empty-hint">
+                Click <strong>Run both</strong> above to compare plans and record C traces.
+              </p>
+            {/if}
+          </div>
+        {/if}
+      </section>
+    </main>
+
+    {#if tablesOpen && !narrow}
+      <aside
+        class="tables-rail"
+        aria-label="Database tables"
+      >
+        <div class="rail-head">
+          <h2>Database tables</h2>
+          <button
+            class="square"
+            aria-label="Close tables sidebar"
+            onclick={() => (tablesOpen = false)}
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+        <div class="rail-body">
+          <Tables
+            {desk}
+            playground={createOwnTables}
+          />
+        </div>
+      </aside>
+    {/if}
+  </div>
+
+  {#if activeDialog}
     <dialog
-      class={['modal', (popup === 'reset' || popup === 'empty') && 'narrow']}
+      class={['modal', (activeDialog === 'reset' || activeDialog === 'empty') && 'narrow']}
       {@attach showDialog}
-      onclose={() => (popup = undefined)}
+      onclose={closeDialog}
       onclick={(e) => {
-        if (e.target === e.currentTarget) popup = undefined;
+        if (e.target === e.currentTarget) closeDialog();
       }}
     >
       <div class="modal-head">
         <h2>
-          {#if popup === 'tables'}
+          {#if activeDialog === 'tables'}
             Database tables
-          {:else if popup === 'empty'}
+          {:else if activeDialog === 'empty'}
             Start with an empty database?
-          {:else if popup === 'reset'}
+          {:else if activeDialog === 'reset'}
             Reset sample tables?
           {:else if help === 'time'}
             Measuring query time
@@ -490,40 +538,39 @@
         <button
           class="square"
           aria-label="Close"
-          onclick={() => (popup = undefined)}
+          onclick={closeDialog}
         >
           <Icon name="close" />
         </button>
       </div>
-      {#if popup === 'tables'}
-        <Tables
-          {desk}
-          playground={() => {
-            popup = undefined;
-            setMode('single');
-          }}
-        />
-      {:else if popup === 'empty' || popup === 'reset'}
-        <div class="modal-body">
-          <p>Clears your tables and SQL draft in Single query mode.</p>
-          <div class="modal-actions">
-            <button
-              class="quiet"
-              onclick={() => (popup = undefined)}
-            >
-              Cancel
-            </button>
-            <button
-              class="primary"
-              onclick={() => confirmReset(popup === 'empty')}
-            >
-              {popup === 'empty' ? 'Start empty' : 'Reset'}
-            </button>
+      <div class="modal-scroll">
+        {#if activeDialog === 'tables'}
+          <Tables
+            {desk}
+            playground={createOwnTables}
+          />
+        {:else if activeDialog === 'empty' || activeDialog === 'reset'}
+          <div class="modal-body">
+            <p>Clears your tables and SQL draft in Single query mode.</p>
+            <div class="modal-actions">
+              <button
+                class="quiet"
+                onclick={closeDialog}
+              >
+                Cancel
+              </button>
+              <button
+                class="primary"
+                onclick={() => confirmReset(activeDialog === 'empty')}
+              >
+                {activeDialog === 'empty' ? 'Start empty' : 'Reset'}
+              </button>
+            </div>
           </div>
-        </div>
-      {:else}
-        <About topic={help} />
-      {/if}
+        {:else}
+          <About topic={help} />
+        {/if}
+      </div>
     </dialog>
   {/if}
 </div>
@@ -636,6 +683,10 @@
     line-height: 1;
     padding: 0 10px;
   }
+  .tool-btn.active {
+    background: var(--raised);
+    color: var(--ink);
+  }
   .run-btn {
     width: 112px;
     height: 34px;
@@ -661,15 +712,55 @@
   .mobile-tabs {
     display: none;
   }
-  .workspace {
+  .tracer-shell {
     width: min(100%, 1440px);
     margin: 0 auto;
     padding: 12px var(--outer, clamp(18px, 4vw, 64px)) 32px;
     display: flex;
-    flex-direction: column;
+    align-items: flex-start;
     gap: 12px;
     flex: 1;
     min-height: 0;
+  }
+  .workspace {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+  }
+  .tables-rail {
+    width: 316px;
+    flex: none;
+    position: sticky;
+    top: 12px;
+    max-height: calc(100dvh - 24px);
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border: 1px solid var(--stroke);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .rail-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 8px 8px 14px;
+    border-bottom: 1px solid var(--rule);
+    flex: none;
+  }
+  .rail-head h2 {
+    font-size: 14.5px;
+    font-weight: 630;
+    color: var(--ink);
+  }
+  .rail-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .query-card {
     display: flex;
@@ -740,6 +831,10 @@
     padding: 0;
     overflow: hidden;
   }
+  .modal[open] {
+    display: flex;
+    flex-direction: column;
+  }
   .modal.narrow {
     width: min(420px, 100% - 24px);
   }
@@ -752,6 +847,13 @@
     justify-content: space-between;
     padding: 13px 18px 13px 22px;
     border-bottom: 1px solid var(--rule);
+    flex: none;
+  }
+  .modal-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .modal-head h2 {
     font-size: 18px;
@@ -800,8 +902,10 @@
       flex: 1;
       font-size: 13.5px;
     }
-    .workspace {
+    .tracer-shell {
       padding: 12px;
+    }
+    .workspace {
       gap: 12px;
     }
     .query-card.is-single {

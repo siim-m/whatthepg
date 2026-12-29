@@ -58,17 +58,24 @@
 
 <div class="body">
   {#if sheet.sandbox}
-    <p>
-      Single query uses its own database. Changes stay until you reset or reload. Compare presets
-      run on fresh copies.
+    <p class="intro">
+      Tables stay across runs until you reset or reload. Run <code>CREATE TABLE</code> to add your
+      own.
     </p>
     {#if desk.catalogError}<p class="error">{desk.catalogError}</p>{/if}
   {:else}
-    <p>
-      10,000 fictional users and 100,000 orders, one every nine minutes. Each comparison starts from
-      a fresh copy.
-    </p>
-    <p>To keep tables or indexes between runs, switch to Single query.</p>
+    <p class="intro">10,000 users and 100,000 orders. Compare runs reset to these two tables.</p>
+    <button
+      class="secondary create-btn"
+      onclick={playground}
+      disabled={desk.busy}
+    >
+      Create your own tables
+      <Icon
+        name="arrow"
+        size={14}
+      />
+    </button>
     {#if guide}
       <a
         class="recipe"
@@ -90,7 +97,7 @@
         <span class="marker">
           <Icon
             name="right"
-            size={16}
+            size={15}
           />
         </span>
         <code>{table.schema === 'public' ? '' : table.schema + '.'}{table.name}</code>
@@ -99,7 +106,9 @@
       {#each table.columns as col (col.name)}
         <div class="col">
           <code>{col.name}</code><span>{col.type}</span>
-          {#if col.key}<b>{col.key}</b>{/if}
+          {#if col.key}
+            <b title={col.key}>{col.key === 'primary key' ? 'PK' : col.key}</b>
+          {/if}
         </div>
       {/each}
       {#if table.indexes.length}
@@ -171,21 +180,10 @@
       {/if}
     </details>
   {:else}
-    <div class="none">No tables yet. Run a CREATE TABLE statement, then open this list again.</div>
+    <div class="none">
+      No tables yet. Run a <code>CREATE TABLE</code> statement to add one here.
+    </div>
   {/each}
-  {#if !sheet.sandbox}
-    <button
-      class="primary"
-      onclick={playground}
-      disabled={desk.busy}
-    >
-      Open Single query
-      <Icon
-        name="arrow"
-        size={15}
-      />
-    </button>
-  {/if}
 </div>
 
 <style>
@@ -193,21 +191,36 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 15px;
+    font-size: 13.5px;
     line-height: 1.35;
-    min-height: 40px;
+    min-height: 36px;
     color: var(--accent);
     text-underline-offset: 3px;
   }
   .body {
-    padding: 18px 23px 24px;
+    padding: 14px 14px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
-  p,
+  .intro,
+  .error,
   .none {
-    font-size: 15px;
+    font-size: 13.5px;
     color: var(--muted);
-    line-height: 1.5;
-    margin-bottom: 12px;
+    line-height: 1.48;
+  }
+  .intro code,
+  .none code {
+    color: var(--ink);
+    font-size: 12.5px;
+  }
+  .create-btn {
+    width: 100%;
+    justify-content: space-between;
+    min-height: 36px;
+    padding: 0 12px;
+    font-size: 13px;
   }
   .error {
     color: var(--danger);
@@ -216,22 +229,22 @@
     background: var(--base);
     border: 1px solid var(--rule);
     border-radius: 8px;
-    margin: 17px 0;
   }
   summary {
     display: flex;
     align-items: center;
     gap: 6px;
     cursor: pointer;
-    padding: 12px;
+    padding: 10px 11px;
     color: var(--ink);
-    font-size: 15px;
+    font-size: 14px;
   }
   summary::-webkit-details-marker {
     display: none;
   }
   .marker {
     color: var(--accent);
+    flex: none;
   }
   details[open] > summary .marker {
     transform: rotate(90deg);
@@ -244,43 +257,50 @@
   summary span:last-child {
     margin-left: auto;
     color: var(--soft);
-    font-size: 13px;
+    font-size: 12px;
     flex-shrink: 0;
   }
   .col {
     display: grid;
-    grid-template-columns: 1fr 1.4fr 76px;
-    align-items: center;
-    padding: 8px 13px 8px 18px;
-    font-size: 13px;
-    gap: 6px;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: baseline;
+    padding: 6px 11px 6px 13px;
+    font-size: 12.5px;
+    gap: 8px;
     color: var(--muted);
     border-top: 1px solid var(--hair);
   }
   .col code {
     color: var(--ink);
   }
+  .col span {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--soft);
+  }
   b {
     text-align: right;
-    font-size: 12px;
+    font-size: 11px;
     color: var(--a);
-    font-weight: 540;
+    font-weight: 560;
+    white-space: nowrap;
   }
   .indexes {
     margin: 0;
     border: none;
     border-top: 1px solid var(--hair);
+    border-radius: 0;
   }
   .indexes summary {
-    font-size: 13px;
-    padding: 10px 18px;
+    font-size: 12.5px;
+    padding: 8px 13px;
     color: var(--muted);
   }
   .indexes code {
     display: block;
     color: var(--soft);
-    padding: 0 18px 10px;
-    font-size: 12px;
+    padding: 0 13px 8px;
+    font-size: 11.5px;
     overflow-wrap: anywhere;
   }
   .table-actions,
@@ -288,9 +308,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-size: 13px;
+    font-size: 12.5px;
     gap: 4px;
-    padding: 5px 9px;
+    padding: 4px 7px;
     border-top: 1px solid var(--hair);
   }
   .table-actions .peek {
@@ -300,8 +320,8 @@
   .caption,
   pre {
     color: var(--muted);
-    padding: 11px 17px;
-    font-size: 13px;
+    padding: 9px 12px;
+    font-size: 12.5px;
   }
   .pending.error {
     color: var(--danger);
@@ -312,7 +332,7 @@
     overscroll-behavior: contain;
   }
   table {
-    font: 12px var(--mono);
+    font: 11.5px var(--mono);
     white-space: nowrap;
     min-width: 100%;
     text-align: left;
@@ -322,7 +342,7 @@
   th,
   td {
     font-weight: 450;
-    padding: 6px 12px;
+    padding: 5px 10px;
     border-top: 1px solid var(--hair);
     border-right: 1px solid var(--hair);
   }
@@ -330,7 +350,7 @@
     position: sticky;
     top: 0;
     background: var(--raised);
-    font-size: 11.5px;
+    font-size: 11px;
   }
   td,
   em {
@@ -342,23 +362,13 @@
     user-select: all;
   }
   .caption {
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--soft);
   }
   .none {
-    padding: 35px 20px;
+    padding: 24px 14px;
     text-align: center;
     border: 1px dashed var(--rule);
     border-radius: 8px;
-  }
-  @media (max-width: 560px) {
-    .body {
-      padding-inline: 15px;
-    }
-    .col {
-      padding-inline: 10px;
-      grid-template-columns: 1fr 1.3fr 66px;
-      font-size: 12px;
-    }
   }
 </style>

@@ -22,6 +22,7 @@ class Sheet {
   readonly scenario: Scenario;
   side = $state<Side>(0);
   text = $state<[string, string]>(['', '']);
+  starter = $state.raw<Pair<string>>(['', '']);
   results = $state.raw<Pair<Result | undefined>>([undefined, undefined]);
   problem = $state('');
   view = $state<'work' | 'rows' | 'plan' | 'diff'>('work');
@@ -35,6 +36,7 @@ class Sheet {
     this.scenario = scenario;
     this.side = scenario.key === 'sql' ? 0 : 1;
     this.text = [...scenario.sql];
+    this.starter = [...scenario.sql];
   }
 
   get sandbox() {
@@ -57,7 +59,7 @@ class Sheet {
     return !!this.result && this.sql !== this.result.sql;
   }
   get pristine() {
-    return this.text.every((sql, i) => sql === this.scenario.sql[i]);
+    return this.text.every((sql, i) => sql === this.starter[i]);
   }
   get comparable() {
     return this.results.every(
@@ -84,6 +86,7 @@ class Sheet {
     this.revision++;
     this.side = this.sandbox ? 0 : 1;
     this.text = [...text];
+    this.starter = [...text];
     this.results = [undefined, undefined];
     this.view = this.sandbox ? 'rows' : 'work';
     this.problem = '';
@@ -154,6 +157,17 @@ export class Desk {
     if (!sheet) return;
 
     if (sheet.sandbox && (sheet.view === 'work' || sheet.view === 'diff')) sheet.view = 'rows';
+    this.sheet = sheet;
+    void this.load(sheet);
+  };
+
+  readonly loadExample = (name: string) => {
+    if (this.busy) return;
+    const sheet = this.sheets.find((s) => s.scenario.key === name);
+
+    if (!sheet || sheet.sandbox) return;
+
+    if (!sheet.pristine) sheet.clear(sheet.scenario.sql);
     this.sheet = sheet;
     void this.load(sheet);
   };

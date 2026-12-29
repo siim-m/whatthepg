@@ -27,7 +27,7 @@ export const storyNav: readonly StoryNav[] = [
     slug: 'sixth',
     preset: 'sixth',
     short: 'The 6th run',
-    title: 'Why does the exact same query slow down on the 6th run?',
+    title: 'Why does the same query slow down on the 6th run?',
   },
   {
     slug: 'limit',

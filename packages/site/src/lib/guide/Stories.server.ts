@@ -262,7 +262,7 @@ const computeStories = async () => {
     {
       slug: 'sixth',
       preset: 'sixth',
-      question: 'Why does the exact same query slow down on the 6th run?',
+      question: 'Why does the same query slow down on the 6th run?',
       sqlLabel: "EXECUTE recent('cancelled') · Run 5 → 6",
       metricA: {
         label: 'Run 5',

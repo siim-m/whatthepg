@@ -49,13 +49,13 @@
 <Metadata
   address={data.address}
   path="sixth"
-  title="Why the exact same Postgres query slows down on the 6th run · What the PG?"
+  title="Why the same Postgres query slows down on the 6th run · What the PG?"
   description="Run a prepared statement six times in PostgreSQL 19. Five runs touch 2 pages. The sixth scans 1,098 pages because of a hardcoded 5 in plancache.c."
 />
 
 <StoryShell
   slug="sixth"
-  title="Why does the exact same query slow down on the 6th run?"
+  title="Why does the same query slow down on the 6th run?"
   lead="A prepared statement with the same parameter takes under a millisecond five times in a row. On run six, it scans the whole table."
 >
   <section
@@ -122,9 +122,10 @@
   <section class="prose">
     <h2>Why run six changes plans</h2>
     <p>
-      Many database drivers turn parameterized queries into prepared statements. To avoid
-      re-planning every call, Postgres builds five tailored plans using your parameter values and
-      averages their estimated costs.
+      Many database drivers turn parameterized queries into prepared statements. Planning every call
+      wastes time, so Postgres builds tailored plans for your first five runs to average out how
+      expensive they are across different parameter values—enough samples to smooth over one lucky
+      or unlucky value, while still switching quickly if a generic plan is cheaper.
     </p>
     <p>
       In this table, zero rows have status <code>'cancelled'</code>. The tailored plan knows that
@@ -145,7 +146,7 @@
     excerpt={data.story.excerpt}
     {traceHref}
     onTrace={handoff}
-    note="Line 1211 notes that 5 is arbitrary. On runs 1–5 this check returns true and skips the generic plan. On run 6 Postgres prices a generic plan (2.13) against the custom average plus planning overhead (13.33) and caches the generic plan."
+    note="The 5-run warmup is hardcoded in plancache.c rather than derived from table size—that’s why line 1211 calls it arbitrary, and why Postgres 12 added plan_cache_mode to override it. On runs 1–5 this check skips the generic plan; on run 6 Postgres prices a generic plan (2.13) against the custom average plus planning overhead (13.33) and caches it."
   />
 </StoryShell>
 

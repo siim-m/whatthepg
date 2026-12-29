@@ -170,11 +170,7 @@ export const featuredExperiments: readonly Experiment[] = featuredOrder.flatMap(
 
 export const moreQuirkPresets: readonly Experiment[] = [experiments[0], ...extraPresets];
 
-export const tracerPresets: readonly Experiment[] = [
-  ...featuredExperiments,
-  ...moreQuirkPresets,
-  compareBlank,
-];
+export const tracerPresets: readonly Experiment[] = [...featuredExperiments, ...moreQuirkPresets];
 
 export const options = [...experiments, ...extraPresets, compareBlank, sandbox] as const;
 
