@@ -95,19 +95,7 @@
     </section>
 
     <section class="launchpad">
-      <div class="launch-head">
-        <h2>More Postgres quirks</h2>
-        <a
-          class="cta-secondary"
-          href="trace?mode=single"
-        >
-          Write your own SQL
-          <Icon
-            name="arrow"
-            size={15}
-          />
-        </a>
-      </div>
+      <h2>More Postgres quirks</h2>
       <div class="quirks">
         {#each moreQuirkPresets as quirk (quirk.key)}
           <a
@@ -293,14 +281,7 @@
     flex-direction: column;
     gap: 11px;
   }
-  .launch-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px 24px;
-    flex-wrap: wrap;
-  }
-  .launch-head h2 {
+  .launchpad h2 {
     font-size: 18px;
     font-weight: 640;
     letter-spacing: -0.03em;

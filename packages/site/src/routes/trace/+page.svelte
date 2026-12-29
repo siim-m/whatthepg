@@ -155,9 +155,15 @@
   };
 
   const showDialog = (dialog: HTMLDialogElement) => {
+    const onClose = () => closeDialog();
+    dialog.addEventListener('close', onClose);
     dialog.showModal();
 
-    return () => dialog.close();
+    return () => {
+      dialog.removeEventListener('close', onClose);
+
+      if (dialog.open) dialog.close();
+    };
   };
 
   onMount(() => {
@@ -516,7 +522,6 @@
     <dialog
       class={['modal', (activeDialog === 'reset' || activeDialog === 'empty') && 'narrow']}
       {@attach showDialog}
-      onclose={closeDialog}
       onclick={(e) => {
         if (e.target === e.currentTarget) closeDialog();
       }}

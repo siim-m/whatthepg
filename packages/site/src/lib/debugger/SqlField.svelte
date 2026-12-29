@@ -39,7 +39,73 @@
   let left = $state(0);
   let editor = $state.raw<HTMLTextAreaElement>();
 
-  const onkeydown = (event: KeyboardEvent) => {
+  const indent = '  ';
+
+  const handleTab = (el: HTMLTextAreaElement, unindent: boolean) => {
+    const text = el.value;
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+
+    if (!unindent && (start === end || !text.slice(start, end).includes('\n'))) {
+      el.setRangeText(indent, start, end, 'end');
+      top = el.scrollTop;
+      left = el.scrollLeft;
+      onchange(el.value);
+
+      return;
+    }
+
+    const lineStart = start === 0 ? 0 : text.lastIndexOf('\n', start - 1) + 1;
+    const selEnd = end > start && text[end - 1] === '\n' ? end - 1 : end;
+    const selected = text.slice(lineStart, selEnd).split('\n');
+
+    if (!unindent) {
+      const updated = selected.map((line) => indent + line).join('\n');
+      el.setRangeText(updated, lineStart, selEnd, 'preserve');
+      el.setSelectionRange(start + indent.length, end + indent.length * selected.length);
+      top = el.scrollTop;
+      left = el.scrollLeft;
+      onchange(el.value);
+
+      return;
+    }
+
+    let firstRemoved = 0;
+    let totalRemoved = 0;
+
+    const updated = selected
+      .map((line, index) => {
+        const match = /^(?: {1,2}|\t)/u.exec(line);
+        const removed = match ? match[0].length : 0;
+
+        if (index === 0) firstRemoved = removed;
+        totalRemoved += removed;
+
+        return line.slice(removed);
+      })
+      .join('\n');
+
+    if (totalRemoved === 0) return;
+
+    el.setRangeText(updated, lineStart, selEnd, 'preserve');
+    el.setSelectionRange(
+      Math.max(lineStart, start - firstRemoved),
+      Math.max(lineStart, end - totalRemoved)
+    );
+    top = el.scrollTop;
+    left = el.scrollLeft;
+    onchange(el.value);
+  };
+
+  const onkeydown = (event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) => {
+    if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      if (disabled || !editor) return;
+      event.preventDefault();
+      handleTab(event.currentTarget, event.shiftKey);
+
+      return;
+    }
+
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       onsubmit();

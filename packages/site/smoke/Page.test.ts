@@ -146,6 +146,7 @@ describe.each([
     expect(await page.locator('h1').innerText()).toBe(brand);
     expect(await page.locator('.hero-copy p').innerText()).toBe(tagline);
     expect(await page.locator('.card').count()).toBe(4);
+    expect(await page.getByRole('link', { name: /Write your own SQL/u }).count()).toBe(0);
     await shows(page.locator('.stories'), /plancache\.c:1212/u);
     await shows(page.locator('.stories'), /pathnode\.c:199/u);
     await shows(page.locator('.stories'), /tuplesort\.c:1139/u);
@@ -284,6 +285,14 @@ describe.each([
 
     const firstBox = page.locator('.editor-shell textarea').first();
     await firstBox.fill('SELECT 1;');
+    await firstBox.focus();
+    await firstBox.evaluate((el) => {
+      if (el instanceof HTMLTextAreaElement) el.setSelectionRange(0, 0);
+    });
+    await page.keyboard.press('Tab');
+    expect(await firstBox.inputValue()).toBe('  SELECT 1;');
+    await page.keyboard.press('Shift+Tab');
+    expect(await firstBox.inputValue()).toBe('SELECT 1;');
     expect(await page.locator('.preset-picker select').inputValue()).toBe('__custom');
     await page.locator('.preset-picker select').selectOption('limit');
     expect(await page.locator('.preset-picker select').inputValue()).toBe('limit');
