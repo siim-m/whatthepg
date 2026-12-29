@@ -36,6 +36,8 @@ const runInPinnedToolchain = Effect.gen(function* () {
     '--rm',
     `--user=${uid}:${gid}`,
     '--env=HOME=/tmp',
+    // SYNC: c/shims.c gives the WebAssembly Postgres this user.
+    `--env=WTPG_UID=${uid}`,
     `--volume=${path.resolve(engineRoot, '../..')}:/whatthepg`,
     '--workdir=/whatthepg/packages/engine',
     image,

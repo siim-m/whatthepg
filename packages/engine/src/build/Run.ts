@@ -9,7 +9,12 @@ const maxErrorLength = 6000;
 export class CommandFailed extends Schema.TaggedError<
   CommandFailed,
   { readonly brand: unique symbol }
->()('CommandFailed', { command: Schema.String, output: Schema.String }) {}
+>()('CommandFailed', {
+  command: Schema.String,
+  directory: Schema.String,
+  code: Schema.Int,
+  output: Schema.String,
+}) {}
 
 export interface RunOptions {
   /** Where the command runs; by default, where the build itself does. */
@@ -43,6 +48,8 @@ export const run = Effect.fnUntraced(function* (
       if (code !== 0) {
         return yield* CommandFailed.make({
           command: words.join(' ').slice(0, maxErrorLength),
+          directory,
+          code,
           output: output.slice(-maxErrorLength),
         });
       }
@@ -51,21 +58,6 @@ export const run = Effect.fnUntraced(function* (
     })
   );
 });
-
-/** Makes coverage count lines of the C that bison and flex write, not of the grammar files they came from. */
-export const blankLineDirectives = (directory: string) =>
-  run([
-    'find',
-    directory,
-    '-name',
-    '*.c',
-    '-exec',
-    'sed',
-    '--in-place',
-    's/^#line .*$//',
-    '{}',
-    '+',
-  ]);
 
 export const step = <A, E, R>(
   title: string,
@@ -85,7 +77,8 @@ export const reportFailure = <A, E extends { readonly _tag: string }, R>(
   effect.pipe(
     Effect.tapError((error) =>
       Schema.is(CommandFailed)(error)
-        ? Effect.logError(`${error.command}
+        ? Effect.logError(`${error.directory} $ ${error.command}
+ended with code ${error.code}
 ${error.output}`)
         : Effect.void
     )

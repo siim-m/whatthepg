@@ -40,11 +40,15 @@ const replay = Effect.gen(function* () {
       if (withoutTimes(reply) === withoutTimes(answer?.reply)) total.sameReplies += 1;
       else yield* Effect.logWarning(`Another reply to ${sql}`);
 
+      if (answer?.plans.length !== plans.length) {
+        return yield* Effect.die(`Another number of plans for ${sql}`);
+      }
+
       for (const [at, plan] of plans.entries()) {
         total.plans += 1;
 
-        if (withoutMemory(plan) === withoutMemory(answer?.plans[at])) total.samePlans += 1;
-        else yield* Effect.logWarning(`Another plan for ${sql}: ${plan} ${answer?.plans[at]}`);
+        if (withoutMemory(plan) === withoutMemory(answer.plans[at])) total.samePlans += 1;
+        else yield* Effect.logWarning(`Another plan for ${sql}: ${plan} ${answer.plans[at]}`);
       }
     }
   }

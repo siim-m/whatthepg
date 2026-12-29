@@ -3,8 +3,8 @@ import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as CommandLog from '../build/CommandLog.ts';
 import { engineRoot, postgresSource, workRoot } from '../build/Paths.ts';
-import { fetchSource } from '../build/PreparePostgres.ts';
-import { blankLineDirectives, run, step } from '../build/Run.ts';
+import { blankLineDirectives, fetchSource } from '../build/PreparePostgres.ts';
+import { run, step } from '../build/Run.ts';
 import * as Shop from '../build/Shop.ts';
 
 /** Where the server that GCC compiles for this machine lives, with gcov's counters in it. */
@@ -50,9 +50,33 @@ const buildNative = Effect.gen(function* () {
     { directory: nativeBuild }
   );
   yield* make('--silent', 'install');
+  // WARNING: only the first install writes the C that blankLineDirectives edits, so a second one compiles it again.
   yield* blankLineDirectives(nativeBuild);
   yield* make('--silent', 'install');
   yield* make('--silent', '-C', 'contrib/pageinspect', 'install');
+});
+
+const compileOwnC = Effect.fnUntraced(function* (name: string, coverage: ReadonlyArray<string>) {
+  const object = `${nativeRoot}/${name}.o`;
+
+  yield* run([
+    'gcc',
+    '-O0',
+    ...coverage,
+    '-w',
+    '-fno-strict-aliasing',
+    '-fwrapv',
+    '-D_GNU_SOURCE',
+    `-I${nativeBuild}/src/include`,
+    `-I${postgresSource}/src/include`,
+    `-I${postgresSource}/src/backend`,
+    '-c',
+    '-o',
+    object,
+    `${engineRoot}/c/${name}.c`,
+  ]);
+
+  return object;
 });
 
 const linkServerWithDriver = Effect.gen(function* () {
@@ -61,43 +85,28 @@ const linkServerWithDriver = Effect.gen(function* () {
   const server = `${nativeBuild}/src/backend/postgres`;
 
   yield* files.remove(log, { force: true });
+  // WARNING: make only links the server, and so only writes down how, when it is missing.
   yield* files.remove(server, { force: true });
-  yield* run(['make', '-C', 'src/backend', 'postgres', `CC=${engineRoot}/docker/capture-cc`], {
+  yield* run(['make', '-C', 'src/backend', 'postgres', `CC=${engineRoot}/src/build/capture-cc`], {
     directory: nativeBuild,
     environment: { WTPG_COMMANDS: log },
   });
-  const program = CommandLog.parse(yield* files.readFileString(log)).programs.get(server);
 
-  const support = ['driver', 'gcov_trace'].map((name) => ({
-    source: `${engineRoot}/c/${name}.c`,
-    object: `${nativeRoot}/${name}.o`,
-  }));
+  const { objects } = CommandLog.programOf(
+    CommandLog.parse(yield* files.readFileString(log)),
+    server
+  );
 
-  for (const { source, object } of support) {
-    yield* run([
-      'gcc',
-      '-O0',
-      ...(source.endsWith('driver.c') ? ['--coverage'] : []),
-      '-w',
-      '-fno-strict-aliasing',
-      '-fwrapv',
-      '-D_GNU_SOURCE',
-      `-I${nativeBuild}/src/include`,
-      `-I${postgresSource}/src/include`,
-      `-I${postgresSource}/src/backend`,
-      '-c',
-      '-o',
-      object,
-      source,
-    ]);
-  }
+  const driver = yield* compileOwnC('driver', ['--coverage']);
+  const gcovTrace = yield* compileOwnC('gcov_trace', []);
 
   yield* run([
     'gcc',
     '--coverage',
     '-Wl,--export-dynamic',
-    ...(program?.objects ?? []).filter((object) => !object.endsWith('/tcop/postgres.o')),
-    ...support.map(({ object }) => object),
+    ...objects.filter((object) => !object.endsWith('/tcop/postgres.o')),
+    driver,
+    gcovTrace,
     `${nativeBuild}/src/common/libpgcommon_srv.a`,
     `${nativeBuild}/src/port/libpgport_srv.a`,
     '-lm',

@@ -4,10 +4,9 @@ import { gzipSync } from 'node:zlib';
 import type * as Atlas from '@whatthepg/trace/Atlas';
 import * as Schema from 'effect/Schema';
 import type * as CoverageMap from '../instrument/CoverageMap.ts';
-import { siteBasesFile, wasmBuild, dist, postgresSource, wasmObjects } from './Paths.ts';
+import { dist, postgresSource, wasmBuild, wasmObjects } from './Paths.ts';
 import { releaseName } from './ReleaseNames.ts';
-import { firstSite } from './Sites.ts';
-import { type InstrumentedFunction, SiteBases, Unit } from './Unit.ts';
+import { firstSite, type InstrumentedFunction, type NumberedUnit, Unit } from './Unit.ts';
 
 const atlasRoot = `${dist}/atlas`;
 
@@ -131,112 +130,110 @@ const detailOf = (
   };
 };
 
-const openFiles = new Map<string, ReadonlyArray<string>>();
+/** Writes which function, line and value each site stands for, given units in the order of their sites. */
+export const writeAtlas = (units: ReadonlyArray<NumberedUnit>): void => {
+  const openFiles = new Map<string, ReadonlyArray<string>>();
 
-const linesOf = (file: string): ReadonlyArray<string> => {
-  const lines = openFiles.get(file) ?? readSource(file).split('\n');
+  const linesOf = (file: string): ReadonlyArray<string> => {
+    const lines = openFiles.get(file) ?? readSource(file).split('\n');
 
-  openFiles.set(file, lines);
+    openFiles.set(file, lines);
 
-  return lines;
-};
+    return lines;
+  };
 
-const bases = Schema.decodeSync(SiteBases)(readFileSync(siteBasesFile, 'utf8'));
+  const files = new Map<string, number>();
+  const details = new Map<string, Map<string, Atlas.FunctionDetail>>();
+  const enums: Record<string, Record<string, string>> = {};
 
-const files = new Map<string, number>();
-const details = new Map<string, Map<string, Atlas.FunctionDetail>>();
-const enums: Record<string, Record<string, string>> = {};
+  const ambiguousEnums = new Set<string>();
+  const names: Array<string> = [];
+  const fileOf: Array<number> = [];
+  const lines: Array<number> = [];
+  const ends: Array<number> = [];
+  const kinds: Array<string> = [];
 
-const ambiguousEnums = new Set<string>();
-const names: Array<string> = [];
-const fileOf: Array<number> = [];
-const lines: Array<number> = [];
-const ends: Array<number> = [];
-const kinds: Array<string> = [];
+  for (const { name } of units) {
+    const unit = Schema.decodeSync(Schema.fromJsonString(Unit))(
+      readFileSync(`${wasmObjects}/${name}.json`, 'utf8')
+    );
 
-for (const [name] of Object.entries(bases).toSorted(([, one], [, other]) => one - other)) {
-  const unit = Schema.decodeSync(Schema.fromJsonString(Unit))(
-    readFileSync(`${wasmObjects}/${name}.json`, 'utf8')
-  );
+    for (const [enumName, values] of Object.entries(unit.enums)) {
+      const labels = Object.fromEntries(values.map(([value, label]) => [String(value), label]));
+      const known = enums[enumName];
 
-  for (const [enumName, values] of Object.entries(unit.enums)) {
-    const labels = Object.fromEntries(values.map(([value, label]) => [String(value), label]));
-    const known = enums[enumName];
+      if (known !== undefined && !isDeepStrictEqual(known, labels)) ambiguousEnums.add(enumName);
 
-    if (known !== undefined && !isDeepStrictEqual(known, labels)) ambiguousEnums.add(enumName);
-
-    enums[enumName] = labels;
-  }
-
-  for (const compiled of unit.functions) {
-    const entry = { ...compiled, file: releaseName(compiled.file) };
-    const detail = detailOf(entry, linesOf(entry.file));
-    let functions = details.get(entry.file);
-
-    if (functions === undefined) {
-      functions = new Map();
-      details.set(entry.file, functions);
-      files.set(entry.file, files.size);
+      enums[enumName] = labels;
     }
 
-    functions.set(`${entry.line}:${entry.name}`, detail);
-    names.push(entry.name);
-    fileOf.push(files.get(entry.file) ?? 0);
-    lines.push(entry.line);
-    ends.push(detail.end);
-    kinds.push(entry.siteKinds);
+    for (const compiled of unit.functions) {
+      const entry = { ...compiled, file: releaseName(compiled.file) };
+      const detail = detailOf(entry, linesOf(entry.file));
+      let functions = details.get(entry.file);
+
+      if (functions === undefined) {
+        functions = new Map();
+        details.set(entry.file, functions);
+        files.set(entry.file, files.size);
+      }
+
+      functions.set(`${entry.line}:${entry.name}`, detail);
+      names.push(entry.name);
+      fileOf.push(files.get(entry.file) ?? 0);
+      lines.push(entry.line);
+      ends.push(detail.end);
+      kinds.push(entry.siteKinds);
+    }
   }
-}
 
-/** SYNC: packages/trace/src/Probe.ts reads these. */
-const used = new Set(['NodeTag', 'UpperRelationKind', 'JoinType', 'AggStrategy']);
+  // SYNC: packages/trace/src/Probe.ts reads these.
+  const used = new Set(['NodeTag', 'UpperRelationKind', 'JoinType', 'AggStrategy']);
 
-for (const functions of details.values()) {
-  for (const detail of functions.values()) {
-    for (const { enumName } of detail.values) if (enumName !== undefined) used.add(enumName);
+  for (const functions of details.values()) {
+    for (const detail of functions.values()) {
+      for (const { enumName } of detail.values) if (enumName !== undefined) used.add(enumName);
+    }
   }
-}
 
-rmSync(atlasRoot, { recursive: true, force: true });
+  rmSync(atlasRoot, { recursive: true, force: true });
 
-mkdirSync(`${atlasRoot}/files`, { recursive: true });
+  mkdirSync(`${atlasRoot}/files`, { recursive: true });
+  mkdirSync(`${atlasRoot}/source`, { recursive: true });
 
-mkdirSync(`${atlasRoot}/source`, { recursive: true });
+  const write = (file: string, content: string | Uint8Array): void => {
+    writeFileSync(`${atlasRoot}/${file}.gz`, gzipSync(content, { level: 9 }));
+  };
 
-const write = (file: string, content: string | Uint8Array): void => {
-  writeFileSync(`${atlasRoot}/${file}.gz`, gzipSync(content, { level: 9 }));
+  const lineCounts = new Map<string, number>();
+
+  for (const [file, index] of files) {
+    const source = readSource(file);
+
+    const functions = [...(details.get(file)?.values() ?? [])].toSorted(
+      (one, other) => one.line - other.line
+    );
+
+    lineCounts.set(file, source.replace(/\n$/u, '').split('\n').length);
+    write(`source/${index}.txt`, Buffer.from(source, 'latin1'));
+    write(
+      `files/${index}.json`,
+      JSON.stringify({ path: file, isGenerated: isGenerated(file), functions })
+    );
+  }
+
+  const index: Atlas.Index = {
+    firstSite,
+    files: [...files.keys()].map((file) => ({ path: file, lines: lineCounts.get(file) ?? 0 })),
+    names,
+    fileOf,
+    lines,
+    ends,
+    kinds,
+    enums: Object.fromEntries(
+      Object.entries(enums).filter(([name]) => used.has(name) && !ambiguousEnums.has(name))
+    ),
+  };
+
+  write('index.json', JSON.stringify(index));
 };
-
-const lineCounts = new Map<string, number>();
-
-for (const [file, index] of files) {
-  const source = readSource(file);
-
-  const functions = [...(details.get(file)?.values() ?? [])].toSorted(
-    (one, other) => one.line - other.line
-  );
-
-  lineCounts.set(file, source.replace(/\n$/u, '').split('\n').length);
-  write(`source/${index}.txt`, Buffer.from(source, 'latin1'));
-  write(
-    `files/${index}.json`,
-    JSON.stringify({ path: file, isGenerated: isGenerated(file), functions })
-  );
-}
-
-const index: Atlas.Index = {
-  firstSite,
-  files: [...files.keys()].map((file) => ({ path: file, lines: lineCounts.get(file) ?? 0 })),
-  names,
-  fileOf,
-  lines,
-  ends,
-  kinds,
-  enums: Object.fromEntries(
-    Object.entries(enums).filter(([name]) => used.has(name) && !ambiguousEnums.has(name))
-  ),
-};
-
-write('index.json', JSON.stringify(index));
-
-console.log(`${names.length} functions in ${files.size} files`);

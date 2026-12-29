@@ -5,21 +5,19 @@ import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Order from 'effect/Order';
 import * as Schema from 'effect/Schema';
-import type * as CommandLog from './CommandLog.ts';
+import * as CommandLog from './CommandLog.ts';
 import * as ModuleTable from './ModuleTable.ts';
 import {
   dist,
   engineRoot,
   generatedHeaders,
   postgresSource,
-  siteBasesFile,
   wasmBuild,
   wasmObjects,
   workRoot,
 } from './Paths.ts';
 import { run, step } from './Run.ts';
-import { firstSite } from './Sites.ts';
-import { SiteBases, Unit } from './Unit.ts';
+import { firstSite, Unit } from './Unit.ts';
 
 const compileFlags = ['-O2', '-sSUPPORT_LONGJMP=wasm', '-w'];
 
@@ -50,36 +48,20 @@ const inParallel = { concurrency: availableParallelism() };
 const flatName = (object: string): string =>
   path.relative(wasmBuild, object).replaceAll('/', '__').replace(/\.o$/u, '');
 
-const programOf = (log: CommandLog.CommandLog, output: string): CommandLog.Program => {
-  const program = log.programs.get(path.resolve(wasmBuild, output));
-
-  if (program === undefined) throw new Error(`The makefiles never linked ${output}`);
-
-  return program;
-};
-
-const compileOf = (log: CommandLog.CommandLog, object: string): CommandLog.Compile => {
-  const compile = log.compiles.get(object);
-
-  if (compile === undefined) throw new Error(`The makefiles never compiled ${object}`);
-
-  return compile;
-};
-
 const serverFilesOf = (log: CommandLog.CommandLog) => {
-  const server = programOf(log, 'src/backend/postgres');
-  const postgresObject = path.resolve(wasmBuild, 'src/backend/tcop/postgres.o');
+  const server = CommandLog.programOf(log, `${wasmBuild}/src/backend/postgres`);
+  const postgresObject = `${wasmBuild}/src/backend/tcop/postgres.o`;
 
   const serverFiles = [...server.objects, ...server.libraryObjects].map((object) => {
-    const compile = compileOf(log, object);
+    const compile = CommandLog.compileOf(log, object);
     const source = object === postgresObject ? `${engineRoot}/c/driver.c` : compile.source;
 
     return { compile: { ...compile, source }, module: undefined };
   });
 
   const moduleFiles = ModuleTable.modules.flatMap(({ name, directory }) =>
-    programOf(log, `${directory}/${name}.so`).objects.map((object) => ({
-      compile: compileOf(log, object),
+    CommandLog.programOf(log, `${wasmBuild}/${directory}/${name}.so`).objects.map((object) => ({
+      compile: CommandLog.compileOf(log, object),
       module: name,
     }))
   );
@@ -156,8 +138,8 @@ const numberSites = (instrumented: ReadonlyArray<InstrumentedFile>) => {
   return { numbered, siteCount: next };
 };
 
-// SYNC: c/trace.c and c/modules.c include these headers, and MakeAtlas.ts reads the bases.
-const writeGeneratedFiles = Effect.fnUntraced(function* (
+// SYNC: c/trace.c and c/modules.c include these headers.
+const writeGeneratedHeaders = Effect.fnUntraced(function* (
   numbered: ReturnType<typeof numberSites>['numbered'],
   siteCount: number
 ) {
@@ -176,12 +158,6 @@ const writeGeneratedFiles = Effect.fnUntraced(function* (
           .filter(({ module }) => module === name)
           .flatMap(({ unit }) => unit.sqlFunctions),
       }))
-    )
-  );
-  yield* files.writeFileString(
-    siteBasesFile,
-    yield* Schema.encodeEffect(SiteBases)(
-      Object.fromEntries(numbered.map(({ name, base }) => [name, base]))
     )
   );
 });
@@ -293,20 +269,21 @@ export const compileServer = Effect.fnUntraced(function* (log: CommandLog.Comman
   );
 
   yield* Effect.log(`${siteCount - firstSite} places in the code report to the recorder`);
-  yield* writeGeneratedFiles(numbered, siteCount);
+  yield* writeGeneratedHeaders(numbered, siteCount);
 
   const objects = yield* step(
     'Compiled them',
     Effect.forEach(numbered, ({ name, base }) => compileInstrumented(name, base), inParallel)
   );
 
-  const ownObjects = yield* Effect.forEach(
-    ['trace', 'probes', 'modules', 'shims'],
-    compileOwnC,
+  const [trace, probes, modules, shims] = yield* Effect.all(
+    [compileOwnC('trace'), compileOwnC('probes'), compileOwnC('modules'), compileOwnC('shims')],
     inParallel
   );
 
-  yield* linkServer([...objects, ...ownObjects]);
+  yield* linkServer([...objects, trace, probes, modules, shims]);
+
+  return { units: numbered, shims };
 });
 
 const compileForInitdb = Effect.fnUntraced(function* (compile: CommandLog.Compile) {
@@ -330,12 +307,19 @@ const compileForInitdb = Effect.fnUntraced(function* (compile: CommandLog.Compil
 });
 
 /** Compiles Postgres' own initdb, the program that creates a database. */
-export const compileInitdb = Effect.fnUntraced(function* (log: CommandLog.CommandLog) {
+export const compileInitdb = Effect.fnUntraced(function* (
+  log: CommandLog.CommandLog,
+  shims: string
+) {
   const files = yield* FileSystem.FileSystem;
-  const initdb = programOf(log, 'src/bin/initdb/initdb');
+  const initdb = CommandLog.programOf(log, `${wasmBuild}/src/bin/initdb/initdb`);
 
   const compileAll = (objects: ReadonlyArray<string>) =>
-    Effect.forEach(objects, (object) => compileForInitdb(compileOf(log, object)), inParallel);
+    Effect.forEach(
+      objects,
+      (object) => compileForInitdb(CommandLog.compileOf(log, object)),
+      inParallel
+    );
 
   const objects = yield* compileAll(initdb.objects);
   const libraryObjects = yield* compileAll(initdb.libraryObjects);
@@ -351,7 +335,7 @@ export const compileInitdb = Effect.fnUntraced(function* (log: CommandLog.Comman
       ...objects,
       library,
       `${engineRoot}/c/initdb_shims.c`,
-      `${wasmObjects}/wtpg_shims.o`,
+      shims,
       '-o',
       `${workRoot}/initdb.cjs`,
     ],

@@ -10,9 +10,9 @@ export interface Compile {
 
 export interface Program {
   readonly output: string;
-  /** Object files by absolute path, with libraries replaced by what they hold. */
+  /** Object files named in the link command, by absolute path. */
   readonly objects: ReadonlyArray<string>;
-  /** Object files of libraries, which a program links only as it needs them. */
+  /** Object files inside the libraries it links, which a linker takes only as it needs them. */
   readonly libraryObjects: ReadonlyArray<string>;
 }
 
@@ -21,7 +21,7 @@ export interface CommandLog {
   readonly programs: ReadonlyMap<string, Program>;
 }
 
-const isMeaningful = (flag: string): boolean =>
+const isReplayedFlag = (flag: string): boolean =>
   /^-(?:I|D|U|f|include)/u.test(flag) && !flag.startsWith('-fvisibility');
 
 const sourceOf = (words: ReadonlyArray<string>): string | undefined =>
@@ -33,7 +33,7 @@ const outputOf = (words: ReadonlyArray<string>): string | undefined => {
   return index === -1 ? undefined : words[index + 1];
 };
 
-/** Reads what docker/capture-cc and docker/capture-ar wrote while `make` ran. */
+/** Reads what capture-cc and capture-ar wrote while `make` ran. */
 export const parse = (text: string): CommandLog => {
   const compiles = new Map<string, Compile>();
   const libraries = new Map<string, ReadonlyArray<string>>();
@@ -68,7 +68,7 @@ export const parse = (text: string): CommandLog => {
         directory,
         source: path.resolve(directory, source),
         object,
-        flags: words.filter(isMeaningful),
+        flags: words.filter(isReplayedFlag),
       });
       continue;
     }
@@ -107,4 +107,20 @@ export const parse = (text: string): CommandLog => {
   }
 
   return { compiles, programs };
+};
+
+export const programOf = (log: CommandLog, output: string): Program => {
+  const program = log.programs.get(output);
+
+  if (program === undefined) throw new Error(`The makefiles never linked ${output}`);
+
+  return program;
+};
+
+export const compileOf = (log: CommandLog, object: string): Compile => {
+  const compile = log.compiles.get(object);
+
+  if (compile === undefined) throw new Error(`The makefiles never compiled ${object}`);
+
+  return compile;
 };

@@ -79,6 +79,8 @@ for (const { sql, files } of expected) {
     }
   }
 
+  if (ran === 0) throw new Error(`Neither build recorded any line of ${sql}`);
+
   checks.push({ sql, lines: compared, agreed: same, ran, sameCount: sameRan });
   console.log(`\n${sql}`);
   console.log(

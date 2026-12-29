@@ -7,6 +7,7 @@ import { dist, generatedHeaders, wasmObjects } from './Paths.ts';
 import { configureForWasm, fetchSource, readMakefiles } from './PreparePostgres.ts';
 import { reportFailure, run, step } from './Run.ts';
 import * as Shop from './Shop.ts';
+import { writeAtlas } from './WriteAtlas.ts';
 
 const build = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem;
@@ -19,8 +20,9 @@ const build = Effect.gen(function* () {
     yield* files.makeDirectory(folder, { recursive: true });
   }
 
-  yield* compileServer(log);
-  yield* step('Built initdb', compileInitdb(log));
+  const { units, shims } = yield* compileServer(log);
+
+  yield* step('Built initdb', compileInitdb(log, shims));
 
   yield* Shop.install;
   yield* Shop.makeShop;
@@ -28,7 +30,9 @@ const build = Effect.gen(function* () {
 
   yield* step(
     'Mapped sites to source',
-    run([process.execPath, `${import.meta.dirname}/MakeAtlas.ts`])
+    Effect.sync(() => {
+      writeAtlas(units);
+    })
   );
   yield* step('Drew the map', run([process.execPath, `${import.meta.dirname}/MakeMap.ts`]));
 });

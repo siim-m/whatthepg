@@ -6,7 +6,7 @@ import * as Schema from 'effect/Schema';
 import * as CommandLog from './CommandLog.ts';
 import { modules } from './ModuleTable.ts';
 import { engineRoot, postgresSource, wasmBuild, workRoot } from './Paths.ts';
-import { blankLineDirectives, run } from './Run.ts';
+import { run } from './Run.ts';
 
 const version = '19.0';
 
@@ -63,12 +63,30 @@ export const fetchSource = Effect.gen(function* () {
   yield* files.rename(draft, postgresSource);
 });
 
+/** Makes coverage count lines of the C that bison and flex write, not of the grammar files they came from. */
+export const blankLineDirectives = (directory: string) =>
+  run([
+    'find',
+    directory,
+    '-name',
+    '*.c',
+    '-exec',
+    'sed',
+    '--in-place',
+    's/^#line .*$//',
+    '{}',
+    '+',
+  ]);
+
+const commandsFile = `${workRoot}/commands.tsv`;
+
 /** Runs Postgres' own setup script, which writes makefiles for the compiler that emconfigure gives it. */
 export const configureForWasm = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem;
 
   if (yield* files.exists(`${wasmBuild}/config.status`)) return;
 
+  yield* files.remove(commandsFile, { force: true });
   yield* files.makeDirectory(wasmBuild, { recursive: true });
   yield* run(
     [
@@ -91,11 +109,11 @@ export const configureForWasm = Effect.gen(function* () {
 /** Runs make with a stand-in compiler that only writes down its commands, for CompileWasm.ts to run with the recorder added. */
 export const readMakefiles = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem;
-  const log = `${workRoot}/commands.tsv`;
 
-  if (yield* files.exists(log)) return CommandLog.parse(yield* files.readFileString(log));
+  if (yield* files.exists(commandsFile))
+    return CommandLog.parse(yield* files.readFileString(commandsFile));
 
-  const draft = `${log}.draft`;
+  const draft = `${commandsFile}.draft`;
 
   const make = (directory: string, goal: string) =>
     run(
@@ -104,8 +122,8 @@ export const readMakefiles = Effect.gen(function* () {
         `-j${availableParallelism()}`,
         '-C',
         directory,
-        `CC=${engineRoot}/docker/capture-cc`,
-        `AR=${engineRoot}/docker/capture-ar`,
+        `CC=${engineRoot}/src/build/capture-cc`,
+        `AR=${engineRoot}/src/build/capture-ar`,
         'RANLIB=true',
         goal,
       ],
@@ -122,7 +140,7 @@ export const readMakefiles = Effect.gen(function* () {
   for (const { directory } of modules) yield* make(directory, 'all');
 
   yield* blankLineDirectives(wasmBuild);
-  yield* files.rename(draft, log);
+  yield* files.rename(draft, commandsFile);
 
-  return CommandLog.parse(yield* files.readFileString(log));
+  return CommandLog.parse(yield* files.readFileString(commandsFile));
 });

@@ -7,4 +7,3 @@ RUN apt-get update \
 # Postgres only starts as a user that has a name and owns the files, which belong to the host's user.
 ARG WTPG_UID
 RUN useradd --non-unique --uid "$WTPG_UID" postgres
-ENV WTPG_UID=$WTPG_UID

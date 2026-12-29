@@ -19,6 +19,3 @@ export const generatedHeaders = `${workRoot}/generated-headers`;
 
 /** The WebAssembly Postgres laid out as its programs expect to find it, next to `bin`. */
 export const wasmInstall = `${workRoot}/wasm-install`;
-
-/** The number of the first recorded place in each C file. */
-export const siteBasesFile = `${workRoot}/site-bases.json`;
