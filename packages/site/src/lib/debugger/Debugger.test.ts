@@ -78,7 +78,8 @@ describe.skipIf(!existsSync(outputRoot + '/postgres.wasm'))(
       },
     };
 
-    const engine = () => {
+    // WARNING: a query that takes 250 ms is only timed once, so these can't depend on how fast this machine is.
+    const engine = (milliseconds = 10) => {
       let server: Postgres | undefined;
       const history: string[][] = [];
 
@@ -107,7 +108,7 @@ describe.skipIf(!existsSync(outputRoot + '/postgres.wasm'))(
           for (let i = 0; i < (options?.warmUps ?? 0); i++) pg.run(sql);
           const parts = pg.run(sql, { recorded: options?.isRecorded ?? true });
 
-          return Run.make(files.atlas, { ...parts, sql, isLive: true });
+          return Run.make(files.atlas, { ...parts, sql, milliseconds, isLive: true });
         },
       };
 
@@ -190,6 +191,12 @@ describe.skipIf(!existsSync(outputRoot + '/postgres.wasm'))(
         tour.stops.find((s) => s.call?.source.detail.name === 'adjust_limit_rows_costs')?.detail
       ).toContain('2,494');
       expect(a.timing?.samples).toBe(3);
+    });
+
+    it('times a slow query just once', async () => {
+      const { execute } = engine(300);
+      const { timing } = await execute(limit, 0);
+      expect(timing).toEqual({ ms: 300, samples: 1 });
     });
 
     it('proves the choices for 33 and 34 at the recorded comparisons in Postgres', async () => {
