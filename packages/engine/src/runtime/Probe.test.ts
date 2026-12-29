@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import type * as Atlas from '@whatthepg/trace/Atlas';
 import * as Probe from '@whatthepg/trace/Probe';
 import * as Trace from '@whatthepg/trace/Trace';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -7,10 +8,11 @@ import * as NodeServer from './NodeServer.ts';
 import type { Postgres } from './Postgres.ts';
 
 describe.skipIf(!existsSync(`${outputRoot}/postgres.wasm`))('the paths of a plan', () => {
-  const { atlas } = NodeServer.openAtlas();
+  let atlas: Atlas.Atlas;
   let server: Postgres;
 
   beforeAll(async () => {
+    ({ atlas } = NodeServer.openAtlas());
     server = await NodeServer.boot();
   });
 

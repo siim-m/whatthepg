@@ -14,7 +14,6 @@ export const sqlFor = (page: number, order: Order): string =>
 
 export const Person = Schema.Tuple([Schema.Int, Schema.String, Schema.String]);
 
-/** A row of the list. */
 export type Person = typeof Person.Type;
 
 /** What going through every page of the table gave. */
@@ -27,7 +26,6 @@ export const Facts = Schema.Struct({
 
 export type Facts = typeof Facts.Type;
 
-/** Asks for one page. */
 export const ask = async (
   runner: Runner,
   page: number,

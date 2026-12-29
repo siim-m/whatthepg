@@ -95,7 +95,6 @@ const measure = (atlas: Atlas.Atlas, words: Uint32Array) => {
   return { events, calls };
 };
 
-/** Reads the recorder's log into calls and events. */
 export const decode = (atlas: Atlas.Atlas, words: Uint32Array, counts: Uint32Array): Trace => {
   const size = measure(atlas, words);
   const frames = allocate(size.calls);
@@ -202,7 +201,6 @@ export const doubleAt = (words: Uint32Array, offset: number): number => {
   return scratch.getFloat64(0, true);
 };
 
-/** Reads the 64-bit integer at `offset`. */
 export const bigintAt = (words: Uint32Array, offset: number, isSigned: boolean): bigint => {
   scratch.setUint32(0, words[offset] ?? 0, true);
   scratch.setUint32(4, words[offset + 1] ?? 0, true);

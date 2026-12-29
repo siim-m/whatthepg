@@ -17,7 +17,9 @@ import { tables } from './Shop.ts';
 const warmUps = 2;
 
 describe.skipIf(!existsSync(`${outputRoot}/postgres.wasm`))('the playground', () => {
-  const { atlas, detailOf, sourceOf } = NodeServer.openAtlas();
+  let atlas: Atlas.Atlas;
+  let detailOf: ReturnType<typeof NodeServer.openAtlas>['detailOf'];
+  let sourceOf: ReturnType<typeof NodeServer.openAtlas>['sourceOf'];
   const pairs = new Map<Preset, Decide.Pair>();
   let shop: Postgres;
 
@@ -49,6 +51,7 @@ describe.skipIf(!existsSync(`${outputRoot}/postgres.wasm`))('the playground', ()
     pair.map(({ trace }) => Look.callsOf(atlas, trace, name));
 
   beforeAll(async () => {
+    ({ atlas, detailOf, sourceOf } = NodeServer.openAtlas());
     shop = await NodeServer.boot();
 
     for (const preset of presets) {
