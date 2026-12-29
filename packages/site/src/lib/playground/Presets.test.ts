@@ -3,10 +3,10 @@ import { dist } from '@whatthepg/engine/build/Paths';
 import * as NodeServer from '@whatthepg/engine/runtime/NodeServer';
 import type { Postgres } from '@whatthepg/engine/runtime/Postgres';
 import * as Atlas from '@whatthepg/trace/Atlas';
+import * as Fork from '@whatthepg/trace/Fork';
 import type * as Plan from '@whatthepg/trace/Plan';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { FunctionSource } from '#lib/data/AtlasFiles.ts';
-import * as Decide from '#lib/run/Decide.ts';
 import * as Look from '#lib/run/Look.ts';
 import * as Run from '#lib/run/Run.ts';
 import { overview, startAt } from './Places.ts';
@@ -14,13 +14,15 @@ import type { Place } from './Places.ts';
 import { type Preset, presets } from './Presets.ts';
 import { tables } from './Shop.ts';
 
+type Pair = readonly [a: Run.Run, b: Run.Run];
+
 const warmUps = 2;
 
 describe.skipIf(!existsSync(`${dist}/postgres.wasm`))('the playground', () => {
   let atlas: Atlas.Atlas;
   let detailOf: ReturnType<typeof NodeServer.openAtlas>['detailOf'];
   let sourceOf: ReturnType<typeof NodeServer.openAtlas>['sourceOf'];
-  const pairs = new Map<Preset, Decide.Pair>();
+  const pairs = new Map<Preset, Pair>();
   let shop: Postgres;
 
   const perform = async (script: string, isWarm: boolean): Promise<Run.Run> => {
@@ -37,7 +39,7 @@ describe.skipIf(!existsSync(`${dist}/postgres.wasm`))('the playground', () => {
     return Run.make(atlas, { ...server.run(last, { recorded: true }), sql: last, isLive: false });
   };
 
-  const pairOf = (name: string): Decide.Pair => {
+  const pairOf = (name: string): Pair => {
     const pair = [...pairs].find(([preset]) => preset.name === name)?.[1];
 
     if (pair === undefined) throw new Error(`No preset called ${name}`);
@@ -47,7 +49,7 @@ describe.skipIf(!existsSync(`${dist}/postgres.wasm`))('the playground', () => {
 
   const topOf = ({ plans }: Run.Run): Plan.PlanNode | undefined => plans[0];
 
-  const callsOf = (pair: Decide.Pair, name: string): ReadonlyArray<number> =>
+  const callsOf = (pair: Pair, name: string): ReadonlyArray<number> =>
     pair.map(({ trace }) => Look.callsOf(atlas, trace, name));
 
   beforeAll(async () => {
@@ -75,8 +77,13 @@ describe.skipIf(!existsSync(`${dist}/postgres.wasm`))('the playground', () => {
     };
   };
 
-  const see = (pair: Decide.Pair) =>
-    overview(atlas, pair, Decide.compare(atlas, pair).forks, sourceOfFunction);
+  const see = (pair: Pair) =>
+    overview(
+      atlas,
+      pair,
+      Fork.compare(atlas, pair[0].trace, pair[1].trace).forks,
+      sourceOfFunction
+    );
 
   it.each(presets)('opens "$name" at the fork it is about', async ({ name, fork }) => {
     const { places } = await see(pairOf(name));

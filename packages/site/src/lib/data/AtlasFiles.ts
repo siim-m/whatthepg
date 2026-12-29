@@ -6,8 +6,7 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
-import * as LineCounts from '#lib/map/LineCounts.ts';
-import { download, type DownloadFailed, type OnBytes } from './Download.ts';
+import { download, type DownloadFailed } from './Download.ts';
 
 /** One function's place in the source, with the text around it. */
 export interface FunctionSource {
@@ -19,17 +18,10 @@ export interface FunctionSource {
   readonly lines: ReadonlyArray<string>;
 }
 
-/** The map's data: the shape of every line, and which counts light it. */
-export interface MapData {
-  readonly shapes: Uint8Array;
-  readonly lineCounts: LineCounts.LineCounts;
-}
-
 export class AtlasFiles extends Context.Service<
   AtlasFiles,
   {
     readonly atlas: Effect.Effect<Atlas.Atlas, DownloadFailed>;
-    readonly map: Effect.Effect<MapData, DownloadFailed>;
     readonly functionSource: (
       functionIndex: number
     ) => Effect.Effect<FunctionSource, DownloadFailed>;
@@ -52,28 +44,12 @@ const cached = Effect.fnUntraced(function* <A, E>(load: Effect.Effect<A, E>) {
   return Cache.get(cache, 'only');
 });
 
-const make = Effect.fnUntraced(function* (onMapBytes: OnBytes) {
+const make = Effect.gen(function* () {
   const atlas = yield* cached(
-    download('atlas/index.json.gz', onMapBytes).pipe(
+    download('atlas/index.json.gz').pipe(
       Effect.map((bytes) =>
         Atlas.make(Schema.decodeSync(Schema.fromJsonString(Atlas.Index))(utf8.decode(bytes)))
       )
-    )
-  );
-
-  const map = yield* cached(
-    Effect.all(
-      {
-        shapes: download('atlas/shapes.bin.gz', onMapBytes),
-        lines: download('atlas/lines.bin.gz', onMapBytes),
-        atlas,
-      },
-      { concurrency: 'unbounded' }
-    ).pipe(
-      Effect.map(({ shapes, lines, atlas: { functionCount } }) => ({
-        shapes,
-        lineCounts: LineCounts.unpack(lines, functionCount),
-      }))
     )
   );
 
@@ -96,7 +72,6 @@ const make = Effect.fnUntraced(function* (onMapBytes: OnBytes) {
 
   return AtlasFiles.of({
     atlas,
-    map,
     functionSource: Effect.fn('AtlasFiles.functionSource')(function* (functionIndex) {
       const { index } = yield* atlas;
       const { detail, lines } = yield* Cache.get(files, index.fileOf[functionIndex] ?? 0);
@@ -119,4 +94,4 @@ const make = Effect.fnUntraced(function* (onMapBytes: OnBytes) {
   });
 });
 
-export const layer = (onMapBytes: OnBytes) => Layer.effect(AtlasFiles, make(onMapBytes));
+export const layer = Layer.effect(AtlasFiles, make);

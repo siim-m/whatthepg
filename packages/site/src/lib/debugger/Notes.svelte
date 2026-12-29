@@ -4,7 +4,7 @@
   import IndexRange from '#lib/debugger/IndexRange.svelte';
   import { searchPositions } from '#lib/debugger/IndexSearch.ts';
   import { count, plural } from '#lib/figures/Format.ts';
-  import { type Desk } from './Desk.svelte.ts';
+  import { letter, type Desk } from './Desk.svelte.ts';
   import type { Reel } from './Reel.svelte.ts';
   import { tourOf, type Tour } from './Tour.ts';
 
@@ -84,7 +84,7 @@
           <div class="values">
             <div class="value active">
               <span class={['letter', reel.result.side === 1 && 'b']}>
-                {desk.tag(reel.result.side)}
+                {letter(reel.result.side)}
               </span><code>{stop.value}</code>
             </div>
             {#if comparable && sheet.other && paired}
@@ -95,7 +95,7 @@
                 onclick={openOpposite}
               >
                 <span class={['letter', sheet.other.side === 1 && 'b']}>
-                  {desk.tag(sheet.other.side)}
+                  {letter(sheet.other.side)}
                 </span><code>{paired.value}</code>
                 <Icon
                   name="arrow"
@@ -116,7 +116,7 @@
         <div class="values">
           <div class="value active">
             <span class={['letter', reel.result.side === 1 && 'b']}>
-              {desk.tag(reel.result.side)}
+              {letter(reel.result.side)}
             </span><code>{branch.values[reel.result.side].text}</code>
           </div>
           <button
@@ -125,7 +125,7 @@
             disabled={desk.busy}
             onclick={() => desk.jump(opposite, branch)}
           >
-            <span class={['letter', opposite === 1 && 'b']}>{desk.tag(opposite)}</span><code>
+            <span class={['letter', opposite === 1 && 'b']}>{letter(opposite)}</span><code>
               {branch.values[opposite].text}
             </code>
             <Icon

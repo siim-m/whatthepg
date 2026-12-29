@@ -5,7 +5,7 @@ import { snapshot, workOf, type Result } from '#lib/debugger/Execution.ts';
 import {
   experiments,
   savedRun,
-  type Experiment as Scenario,
+  type Experiment,
   type Pair,
   type Side,
   variantOf,
@@ -51,7 +51,7 @@ export const queryLimit = (sql: string) => {
 
 export const loadSaved = async (
   lab: Pick<Lab, 'recording'>,
-  scenario: Scenario = example
+  scenario: Experiment = example
 ): Promise<Pair<Result>> => {
   const runs = await lab.recording(scenario.key);
   const get = (side: Side) => snapshot(savedRun(scenario, side, runs), scenario.sql[side], side);
@@ -116,8 +116,6 @@ export const analyze = (pair: Pair<Result>, sample: Sample) => {
         : undefined,
   };
 };
-
-export type Analysis = ReturnType<typeof analyze>;
 
 export interface Evidence {
   readonly costs: Pair<Decision>;

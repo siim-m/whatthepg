@@ -3,7 +3,7 @@ import { maxLimit, sqlFor as limit } from '#lib/chapters/LimitCliff.ts';
 import * as Lookup from '#lib/chapters/Lookup.ts';
 import { sqlFor as list } from '#lib/chapters/NextPage.ts';
 import * as Prepared from '#lib/chapters/SixthRun.ts';
-import { presets as extraForks } from '#lib/playground/Presets.ts';
+import { type ExtraPresetKey, presets as extraForks } from '#lib/playground/Presets.ts';
 import type { Run } from '#lib/run/Run.ts';
 
 export type Side = 0 | 1;
@@ -29,16 +29,7 @@ export const alreadySql = (withCountry: boolean) => AlreadyTrue.sqlFor(withCount
 
 export type RecordingKey = 'lookup' | 'limit' | 'pages' | 'sixth' | 'already';
 
-export type PresetKey =
-  | RecordingKey
-  | 'bigint'
-  | 'index-only'
-  | 'ninth-value'
-  | 'work-mem'
-  | 'cte'
-  | 'hot-update'
-  | 'compare'
-  | 'sql';
+export type PresetKey = RecordingKey | ExtraPresetKey | 'compare' | 'sql';
 
 export interface Experiment {
   readonly key: PresetKey;
@@ -50,24 +41,6 @@ export interface Experiment {
   readonly labels: Pair<string>;
   readonly sql: Pair<string>;
 }
-
-const slugByName = new Map<string, PresetKey>([
-  ['Max bigint + 1', 'bigint'],
-  ['Almost index-only', 'index-only'],
-  ['8 vs 9 IN values', 'ninth-value'],
-  ['1 KB short of work_mem', 'work-mem'],
-  ['Dead-branch CTE', 'cte'],
-  ['Four indexes or none', 'hot-update'],
-]);
-
-const shortLabels = new Map<PresetKey, Pair<string>>([
-  ['bigint', ['Max bigint', 'Max bigint + 1']],
-  ['index-only', ['Unchanged', 'After UPDATE']],
-  ['ninth-value', ['9 values', '8 values']],
-  ['work-mem', ['7709 kB', '7708 kB']],
-  ['cte', ['Used once', 'Used twice']],
-  ['hot-update', ['Room on page', 'Full page']],
-]);
 
 export const experiments = [
   {
@@ -123,18 +96,14 @@ export const experiments = [
 
 const ensureSemi = (sql: string) => (sql.trimEnd().endsWith(';') ? sql : sql + ';');
 
-export const extraPresets: readonly Experiment[] = extraForks.map((preset) => {
-  const key = slugByName.get(preset.name) ?? 'compare';
-
-  return {
-    key,
-    group: 'quirk',
-    name: preset.name,
-    question: preset.story,
-    labels: shortLabels.get(key) ?? ['Query A', 'Query B'],
-    sql: [ensureSemi(preset.a), ensureSemi(preset.b)],
-  };
-});
+export const extraPresets: readonly Experiment[] = extraForks.map((preset) => ({
+  key: preset.key,
+  group: 'quirk',
+  name: preset.name,
+  question: preset.story,
+  labels: preset.labels,
+  sql: [ensureSemi(preset.a), ensureSemi(preset.b)],
+}));
 
 export const compareBlank: Experiment = {
   key: 'compare',
@@ -170,13 +139,7 @@ export const featuredExperiments: readonly Experiment[] = featuredOrder.flatMap(
 
 export const moreQuirkPresets: readonly Experiment[] = [experiments[0], ...extraPresets];
 
-export const tracerPresets: readonly Experiment[] = [...featuredExperiments, ...moreQuirkPresets];
-
 export const options = [...experiments, ...extraPresets, compareBlank, sandbox] as const;
-
-export type Scenario = Experiment;
-
-export type Name = PresetKey;
 
 export const emptySQL: Pair<string> = [
   "CREATE TABLE notes (id int PRIMARY KEY, title text);\nINSERT INTO notes VALUES (1, 'Hello'), (2, 'Postgres');\nSELECT * FROM notes;",
@@ -198,7 +161,7 @@ export type Variant =
   | { readonly kind: 'already'; readonly withCountry: boolean; readonly label: string };
 
 /** Only extend a walkthrough to SQL with the same shape, in an unchanged sample database. */
-export const variantOf = (key: Name, side: Side, sql: string): Variant | undefined => {
+export const variantOf = (key: PresetKey, side: Side, sql: string): Variant | undefined => {
   if (key === 'sql' || key === 'compare') return undefined;
   const query = compact(sql);
 
@@ -242,7 +205,7 @@ export const variantOf = (key: Name, side: Side, sql: string): Variant | undefin
   return undefined;
 };
 
-export const matchesExample = (scenario: Scenario, side: Side, sql: string) =>
+export const matchesExample = (scenario: Experiment, side: Side, sql: string) =>
   !!scenario.recording &&
   scenario.sql[side].replace(/\s+/gu, ' ').trim() === sql.replace(/\s+/gu, ' ').trim();
 

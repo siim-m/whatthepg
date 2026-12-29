@@ -5,7 +5,7 @@
   import { count } from '#lib/figures/Format.ts';
   import { letter, sides, type Desk } from './Desk.svelte.ts';
   import type { Result } from './Execution.ts';
-  import type { Name, Side } from './Experiments.ts';
+  import type { PresetKey, Side } from './Experiments.ts';
   import Notes from './Notes.svelte';
   import { Reel } from './Reel.svelte.ts';
   import Source from './Source.svelte';
@@ -22,7 +22,7 @@
     readonly desk: Desk;
     readonly atlas: Atlas.Atlas;
     readonly result: Result;
-    readonly name: Name;
+    readonly name: PresetKey;
     readonly explain: () => void;
   } = $props();
 
@@ -30,33 +30,13 @@
 
   const sheet = untrack(() => desk.sheet);
   let region = $state.raw<HTMLElement>();
-  let reveal = $state<number>();
 
-  onMount(() => {
-    if (desk.names) {
-      const prior = desk.positions.get(reel.result);
-
-      if (prior !== undefined && desk.target?.result !== reel.result) reel.seek(prior);
-    }
-
-    return reel.load(sheet.highlight);
-  });
+  onMount(() => reel.load(sheet.highlight));
 
   $effect(() => {
     if (reel.ready && reel.manual) {
       sheet.highlight = reel.stop?.label ?? '';
-
-      if (desk.names) desk.positions.set(reel.result, reel.event);
     }
-  });
-
-  let shown = false;
-
-  $effect(() => {
-    if (!reel.ready || shown) return;
-    shown = true;
-
-    if (desk.names && !desk.target && innerWidth <= 860) reveal = reel.event;
   });
 
   $effect(() => {
@@ -70,31 +50,10 @@
 
     if (!element || innerWidth > 860) return;
 
-    if (desk.names) {
-      reveal = target.event;
-    } else {
-      element.scrollIntoView({
-        block: 'start',
-        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-      });
-    }
-  });
-
-  $effect(() => {
-    const element = region;
-
-    if (reveal === undefined || !element || !reel.loaded || reel.event !== reveal) return;
-
-    const frame = requestAnimationFrame(() => {
-      const current = element.querySelector('.line.current');
-      const bottom = current?.getBoundingClientRect().bottom ?? 0;
-      const top = element.getBoundingClientRect().top;
-      const distance = Math.max(top - 55, bottom - innerHeight + 40);
-      window.scrollBy({ top: distance, behavior: 'instant' });
-      reveal = undefined;
+    element.scrollIntoView({
+      block: 'start',
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
-
-    return () => cancelAnimationFrame(frame);
   });
 
   const switchSide = (side: Side) => {

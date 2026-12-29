@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Atlas } from '@whatthepg/trace/Atlas';
-  import { sides, type Desk } from './Desk.svelte.ts';
+  import { letter, sides, type Desk } from './Desk.svelte.ts';
   import { differences } from './Differences.ts';
   import type { Result } from './Execution.ts';
 
@@ -34,10 +34,10 @@
             {#each sides as side (side)}
               <button
                 disabled={desk.busy}
-                title={'Open ' + desk.tag(side) + ' at line ' + branch.line}
+                title={'Open ' + letter(side) + ' at line ' + branch.line}
                 onclick={() => desk.jump(side, branch)}
               >
-                <span class={['letter', side === 1 && 'b']}>{desk.tag(side)}</span>
+                <span class={['letter', side === 1 && 'b']}>{letter(side)}</span>
                 <code>{branch.values[side].text}</code>
               </button>
             {/each}

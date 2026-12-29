@@ -5,7 +5,7 @@ import type * as Fork from '@whatthepg/trace/Fork';
 import * as Values from '#lib/code/Values.ts';
 import type { FunctionSource } from '#lib/data/AtlasFiles.ts';
 import * as Format from '#lib/figures/Format.ts';
-import type { Pair } from '#lib/run/Decide.ts';
+import type { Run } from '#lib/run/Run.ts';
 import { type Aside, asideOf, type MainFork, mainForks, tellingBonus } from './MainForks.ts';
 
 type Both<A> = readonly [a: A, b: A];
@@ -24,7 +24,12 @@ export interface Place extends MainFork, Verdict {
 
 const times = (count: number): string => Format.plural(count, 'time', 'times');
 
-const loopAt = (atlas: Atlas.Atlas, pair: Pair, fork: Fork.Fork, detail: Atlas.FunctionDetail) => {
+const loopAt = (
+  atlas: Atlas.Atlas,
+  pair: Both<Run>,
+  fork: Fork.Fork,
+  detail: Atlas.FunctionDetail
+) => {
   const region = (fork.next[0] ?? 0) - (atlas.baseOfFunction[fork.functionIndex] ?? 0);
 
   const start = detail.regions.find(
@@ -47,7 +52,7 @@ const loopAt = (atlas: Atlas.Atlas, pair: Pair, fork: Fork.Fork, detail: Atlas.F
 // WARNING: only one of the runs ever got past here, so this goes by all calls of the function, and not by one.
 const onlyOneWentOn = (
   atlas: Atlas.Atlas,
-  pair: Pair,
+  pair: Both<Run>,
   fork: Fork.Fork,
   detail: Atlas.FunctionDetail
 ): Verdict | undefined => {
@@ -129,7 +134,7 @@ const partOf = (
 
 const turnAt = (
   atlas: Atlas.Atlas,
-  pair: Pair,
+  pair: Both<Run>,
   fork: Fork.Fork,
   source: FunctionSource
 ): Verdict | undefined => {
@@ -177,7 +182,7 @@ const turnAt = (
 
 const verdictOn = (
   atlas: Atlas.Atlas,
-  pair: Pair,
+  pair: Both<Run>,
   fork: Fork.Fork,
   source: FunctionSource
 ): Verdict | undefined => {
@@ -214,7 +219,7 @@ export interface Overview {
 /** Picks the forks that say most, and finds the line of code that each is about. */
 export const overview = async (
   atlas: Atlas.Atlas,
-  pair: Pair,
+  pair: Both<Run>,
   forks: ReadonlyArray<Fork.Fork>,
   functionSource: (functionIndex: number) => Promise<FunctionSource>
 ): Promise<Overview> => {

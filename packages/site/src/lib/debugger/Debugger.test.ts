@@ -30,7 +30,7 @@ import {
   sandbox,
   savedRun,
   variantOf,
-  type Scenario,
+  type Experiment,
   type Side,
 } from './Experiments.ts';
 import { decisionOf } from './LimitEvidence.ts';
@@ -113,7 +113,7 @@ describe.skipIf(!existsSync(dist + '/postgres.wasm'))(
       };
 
       const execute = (
-        scenario: Scenario,
+        scenario: Experiment,
         side: Side,
         sql = scenario.sql[side],
         allowWarmup = true
@@ -132,7 +132,7 @@ describe.skipIf(!existsSync(dist + '/postgres.wasm'))(
       return { execute, lab, history };
     };
 
-    const inspect = async (scenario: Scenario, result: Result) => {
+    const inspect = async (scenario: Experiment, result: Result) => {
       const { stops, focus } = await tourOf(source, files.atlas, result, scenario.key);
       const stop = stops[focus];
       expect(result.run.reply.error).toBeUndefined();

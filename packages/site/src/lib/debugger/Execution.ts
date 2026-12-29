@@ -5,7 +5,7 @@ import { type Run, pages as pagesOf, rows } from '#lib/run/Run.ts';
 import { middle } from '#lib/run/Runner.ts';
 import * as Script from '#lib/run/Script.ts';
 import type { Session } from '#lib/run/Session.ts';
-import { variantOf, type Scenario, type Side } from './Experiments.ts';
+import { variantOf, type Experiment, type Side } from './Experiments.ts';
 
 export interface Result {
   readonly run: Run;
@@ -93,7 +93,7 @@ export const shop: Session = { name: 'debugger-playground', setup: [] };
 export const empty: Session = { name: 'debugger-empty', setup: ['DROP TABLE orders, users'] };
 export const trial: Session = { name: 'debugger-experiment', setup: [] };
 
-export const canWarmPair = (scenario: Scenario, pair: readonly [string, string]) =>
+export const canWarmPair = (scenario: Experiment, pair: readonly [string, string]) =>
   scenario.key !== 'sixth' &&
   scenario.key !== 'already' &&
   !!variantOf(scenario.key, 0, pair[0]) &&
@@ -101,7 +101,7 @@ export const canWarmPair = (scenario: Scenario, pair: readonly [string, string])
 
 interface Request {
   readonly session: Session;
-  readonly scenario: Scenario;
+  readonly scenario: Experiment;
   readonly side: Side;
   readonly sql: string;
   readonly number: number;

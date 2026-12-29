@@ -10,7 +10,7 @@ import {
   savedRun,
   variantOf,
   type Pair,
-  type Scenario,
+  type Experiment,
   type Side,
 } from './Experiments.ts';
 import { resolveTarget } from './Tour.ts';
@@ -19,7 +19,7 @@ export const sides = [0, 1] as const;
 export const letter = (side: Side) => (side === 0 ? 'A' : 'B');
 
 class Sheet {
-  readonly scenario: Scenario;
+  readonly scenario: Experiment;
   side = $state<Side>(0);
   text = $state<[string, string]>(['', '']);
   starter = $state.raw<Pair<string>>(['', '']);
@@ -32,7 +32,7 @@ class Sheet {
   sequence = 0;
   revision = 0;
 
-  constructor(scenario: Scenario) {
+  constructor(scenario: Experiment) {
     this.scenario = scenario;
     this.side = scenario.key === 'sql' ? 0 : 1;
     this.text = [...scenario.sql];
@@ -97,9 +97,6 @@ class Sheet {
 /** Each example has independent drafts and recorded runs. Only the playground keeps database edits. */
 export class Desk {
   readonly lab: Lab;
-  names: Pair<string> | undefined;
-  readonly positions = new WeakMap<Result, number>();
-  readonly tag = (side: Side) => this.names?.[side] ?? letter(side);
   readonly initial = new Sheet(options[1]);
   readonly sheets = options.map((scenario, index) =>
     index === 1 ? this.initial : new Sheet(scenario)

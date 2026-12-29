@@ -1,7 +1,11 @@
 import * as Base64Url from 'effect/encoding/Base64Url';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
-import type { Queries } from './Trial.ts';
+
+export interface Queries {
+  readonly a: string;
+  readonly b: string;
+}
 
 const Shared = Schema.fromJsonString(Schema.Struct({ a: Schema.String, b: Schema.String }));
 

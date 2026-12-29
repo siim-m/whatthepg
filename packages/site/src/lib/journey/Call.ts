@@ -84,13 +84,6 @@ export const read = (
   };
 };
 
-/** The last time the call was at a line, or else at the closest line before it. */
-export const lastEventAt = ({ steps }: Call, line: number): number | undefined => {
-  const closest = Math.max(...steps.map((step) => step.line).filter((other) => other <= line));
-
-  return steps.findLast((step) => step.line === closest)?.event;
-};
-
 export interface Moment {
   readonly line: number;
   /** The latest that was seen of each variable and comparison by then, by line. */

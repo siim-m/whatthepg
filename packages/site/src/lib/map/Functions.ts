@@ -1,7 +1,6 @@
 import type * as Atlas from '@whatthepg/trace/Atlas';
 import type * as Coverage from '@whatthepg/trace/Coverage';
 import type * as Trace from '@whatthepg/trace/Trace';
-import * as Format from '#lib/figures/Format.ts';
 
 export interface Functions {
   /** The functions that a line is in. A line of a header can be in many, one for each name its macros give it. */
@@ -70,12 +69,6 @@ export const hitsOf = (
 /** How often a run called a function, in all its copies together. */
 export const callsOf = (atlas: Atlas.Atlas, trace: Trace.Trace, functionIndex: number): number =>
   hitsOf(atlas, trace, functionIndex)(0);
-
-/** Such as `3 times`, or for two runs `2 and 30 times`. */
-export const timesOf = ([a = 0, b]: ReadonlyArray<number>): string =>
-  b === undefined
-    ? Format.plural(a, 'time', 'times')
-    : `${Format.count(a)} and ${Format.plural(b, 'time', 'times')}`;
 
 export interface Called {
   readonly functionIndex: number;

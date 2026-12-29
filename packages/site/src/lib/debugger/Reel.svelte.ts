@@ -4,14 +4,14 @@ import type { Lab } from '#lib/data/Lab.svelte.ts';
 import * as Call from '#lib/journey/Call.ts';
 import { directoryOf, type Entry } from './Directory.ts';
 import type { Result } from './Execution.ts';
-import type { Name } from './Experiments.ts';
+import type { PresetKey } from './Experiments.ts';
 import { general, tourOf, type Tour } from './Tour.ts';
 
 export class Reel {
   readonly atlas: Atlas.Atlas;
   readonly result: Result;
   readonly lab: Lab;
-  readonly scenario: Name;
+  readonly scenario: PresetKey;
   tour = $state.raw<Tour>({ stops: [], focus: 0 });
   ready = $state(false);
   event = $state(0);
@@ -24,7 +24,7 @@ export class Reel {
   expanded = $state(false);
   #closed = false;
 
-  constructor(lab: Lab, atlas: Atlas.Atlas, result: Result, scenario: Name) {
+  constructor(lab: Lab, atlas: Atlas.Atlas, result: Result, scenario: PresetKey) {
     this.lab = lab;
     this.atlas = atlas;
     this.result = result;

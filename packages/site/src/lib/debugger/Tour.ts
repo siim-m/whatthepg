@@ -6,7 +6,7 @@ import * as Call from '#lib/journey/Call.ts';
 import { framesOf, scans } from '#lib/run/Look.ts';
 import type { Run } from '#lib/run/Run.ts';
 import { workOf, type Result } from './Execution.ts';
-import { variantOf, type Name } from './Experiments.ts';
+import { variantOf, type PresetKey } from './Experiments.ts';
 import { decisionOf } from './LimitEvidence.ts';
 import { planChecks } from './PlanChecks.ts';
 
@@ -64,7 +64,7 @@ export const tourOf = async (
   lab: Pick<Lab, 'functionSource'>,
   atlas: Atlas.Atlas,
   result: Result,
-  name: Name
+  name: PresetKey
 ): Promise<Tour> => {
   const { run, side } = result;
   const fallback = general(atlas, run);
@@ -378,7 +378,7 @@ export const resolveTarget = async (
   lab: Pick<Lab, 'functionSource'>,
   atlas: Atlas.Atlas,
   result: Result,
-  scenario: Name,
+  scenario: PresetKey,
   target: string
 ): Promise<number | undefined> => {
   const [fn, rawLine] = target.split(':');

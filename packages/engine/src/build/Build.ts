@@ -5,7 +5,7 @@ import * as FileSystem from 'effect/FileSystem';
 import { compileInitdb, compileServer } from './CompileWasm.ts';
 import { dist, generatedHeaders, wasmObjects } from './Paths.ts';
 import { configureForWasm, fetchSource, readMakefiles } from './PreparePostgres.ts';
-import { reportFailure, run, step } from './Run.ts';
+import { reportFailure, step } from './Run.ts';
 import * as Shop from './Shop.ts';
 import { writeAtlas } from './WriteAtlas.ts';
 
@@ -34,7 +34,6 @@ const build = Effect.gen(function* () {
       writeAtlas(units);
     })
   );
-  yield* step('Drew the map', run([process.execPath, `${import.meta.dirname}/MakeMap.ts`]));
 });
 
 build.pipe(reportFailure, Effect.provide(NodeServices.layer), NodeRuntime.runMain);
