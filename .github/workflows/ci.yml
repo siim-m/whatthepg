@@ -13,45 +13,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  tested:
-    name: Find what is already tested
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-      pull-requests: read
-    outputs:
-      site: ${{ steps.find.outputs.site }}
-      engine: ${{ steps.find.outputs.engine }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      - run: bun install --frozen-lockfile
-      - id: find
-        run: |
-          ENGINE="engine-$(node packages/infra/src/Fingerprint.ts)"
-          export ENGINE
-          node packages/infra/src/FindTestedRun.ts
-        env:
-          BEFORE: ${{ github.event.before }}
-          GH_TOKEN: ${{ github.token }}
-
   check:
     name: Check
-    needs: tested
-    # This also runs if the search above failed, or was skipped for a pull request.
-    if: ${{ !cancelled() && needs.tested.outputs.site == '' }}
     runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
+    outputs:
+      new-engine: ${{ steps.engine.outputs.published != 'true' && steps.engine.outputs.tag || '' }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -77,12 +43,6 @@ jobs:
       - run: bun run engine:fetch
         if: steps.engine.outputs.published == 'true'
 
-      - name: Take the engine from the merged pull request
-        if: steps.engine.outputs.published != 'true' && needs.tested.outputs.engine != ''
-        run: gh run download "$RUN" --name "$TAG"
-        env:
-          RUN: ${{ needs.tested.outputs.engine }}
-          TAG: ${{ steps.engine.outputs.tag }}
       - name: Look for an engine from an earlier push
         if: hashFiles('engine.tar.gz') == ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -116,41 +76,33 @@ jobs:
           SITE_URL: https://whatthepg.com/
       - run: bun run smoke
 
-      - id: code
-        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - name: Keep the new engine for the deploy
-        if: steps.engine.outputs.published != 'true'
+        if: github.event_name == 'push' && steps.engine.outputs.published != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ steps.engine.outputs.tag }}
+          name: engine
           path: engine.tar.gz
           compression-level: 0
-          retention-days: 14
           overwrite: true
       - name: Keep the site for the deploy
+        if: github.event_name == 'push'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: site-${{ steps.code.outputs.tree }}
+          name: site
           path: packages/site/build
           if-no-files-found: error
-          retention-days: 14
           overwrite: true
 
   deploy:
     name: Deploy
-    needs: [tested, check]
-    if: >-
-      ${{ !cancelled() && github.event_name == 'push' && (needs.tested.outputs.site != '' ||
-      needs.check.result == 'success') }}
+    needs: check
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     environment:
       name: production
       url: https://whatthepg.com/
     permissions:
-      actions: read
       contents: write
-    env:
-      SOURCE_RUN: ${{ needs.tested.outputs.site || github.run_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -160,29 +112,28 @@ jobs:
         with:
           node-version: 24
       - run: bun install --frozen-lockfile
-      - id: code
-        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - name: Take the tested site
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: site-${{ steps.code.outputs.tree }}
+          name: site
           path: packages/site/build
-          run-id: ${{ env.SOURCE_RUN }}
-          github-token: ${{ github.token }}
       - run: bunx alchemy deploy --stage prod --yes
         working-directory: packages/infra
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
-      - name: Publish its engine if it is new
+      - name: Take the new engine
+        if: needs.check.outputs.new-engine != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: engine
+      - name: Publish the new engine
+        if: needs.check.outputs.new-engine != ''
         run: |
-          tag="engine-$(node packages/infra/src/Fingerprint.ts)"
-          published=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq 'length > 0')
-          if [ "$published" = true ]; then exit 0; fi
-          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --name "$tag"
-          gh release create "$tag" engine.tar.gz --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Engine ${tag#engine-}" --latest=false \
+          gh release create "$TAG" engine.tar.gz --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Engine ${TAG#engine-}" --latest=false \
             --notes 'Postgres for the browser, with its recordings. `bun run engine:fetch` unpacks it into a clone.'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.new-engine }}
