@@ -1,10 +1,10 @@
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
-import * as NodeServices from '@effect/platform-node/NodeServices';
 import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Schema from 'effect/Schema';
 import { dist } from '../build/Paths.ts';
 import { step } from '../build/Run.ts';
+import { services } from '../build/Services.ts';
 import * as Native from './Native.ts';
 import { Replay, Sessions, sessionsFile } from './Statements.ts';
 
@@ -67,8 +67,4 @@ const replay = Effect.gen(function* () {
   );
 });
 
-Native.prepare.pipe(
-  Effect.andThen(replay),
-  Effect.provide(NodeServices.layer),
-  NodeRuntime.runMain
-);
+Native.prepare.pipe(Effect.andThen(replay), Effect.provide(services), NodeRuntime.runMain);

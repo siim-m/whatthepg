@@ -1,12 +1,12 @@
 import { availableParallelism } from 'node:os';
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
-import * as NodeServices from '@effect/platform-node/NodeServices';
 import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import * as Schema from 'effect/Schema';
 import { dist, postgresSource } from '../build/Paths.ts';
 import { run, step } from '../build/Run.ts';
+import { services } from '../build/Services.ts';
 import { LineCounts } from './LineCounts.ts';
 import * as Native from './Native.ts';
 import { queries, warmUps } from './Queries.ts';
@@ -95,4 +95,4 @@ const verify = Effect.gen(function* () {
   );
 });
 
-verify.pipe(Effect.provide(NodeServices.layer), NodeRuntime.runMain);
+verify.pipe(Effect.provide(services), NodeRuntime.runMain);

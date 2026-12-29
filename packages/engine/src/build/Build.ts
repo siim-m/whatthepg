@@ -1,17 +1,23 @@
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
-import * as NodeServices from '@effect/platform-node/NodeServices';
 import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
 import { compileInitdb, compileServer } from './CompileWasm.ts';
 import { dist, generatedHeaders, wasmObjects } from './Paths.ts';
-import { configureForWasm, fetchSource, readMakefiles } from './PreparePostgres.ts';
+import {
+  configureForWasm,
+  fetchSource,
+  readMakefiles,
+  removeOutdatedWork,
+} from './PreparePostgres.ts';
 import { step } from './Run.ts';
+import { services } from './Services.ts';
 import * as Shop from './Shop.ts';
 import { writeAtlas } from './WriteAtlas.ts';
 
 const build = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem;
 
+  yield* removeOutdatedWork;
   yield* step('Fetched PostgreSQL', fetchSource);
   yield* step('Configured it for WebAssembly', configureForWasm);
   const log = yield* step('Learned how its makefiles compile it', readMakefiles);
@@ -31,4 +37,4 @@ const build = Effect.gen(function* () {
   yield* step('Mapped sites to source', writeAtlas(units));
 });
 
-build.pipe(Effect.provide(NodeServices.layer), NodeRuntime.runMain);
+build.pipe(Effect.provide(services), NodeRuntime.runMain);

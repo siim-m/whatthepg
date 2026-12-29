@@ -2,7 +2,7 @@ import { availableParallelism } from 'node:os';
 import { Digest } from 'effect/crypto';
 import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
-import { FetchHttpClient, HttpClient } from 'effect/http';
+import { HttpClient } from 'effect/http';
 import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import * as CommandLog from './CommandLog.ts';
@@ -45,14 +45,61 @@ const download = Effect.gen(function* () {
   if (found !== checksum) return yield* WrongChecksum.make({ url, expected: checksum, found });
 
   return archive;
-}).pipe(Effect.provide([FetchHttpClient.layer, Digest.layerWebCrypto]));
+});
+
+const archive = `${workRoot}/postgresql-${version}.tar.bz2`;
+
+const recipeFile = `${workRoot}/recipe`;
+
+// SYNC: these decide what stays in the work folder from one build to the next.
+const recipe = [
+  'docker/Dockerfile',
+  'src/build/capture-ar',
+  'src/build/capture-cc',
+  'src/build/ModuleTable.ts',
+  'src/build/Paths.ts',
+  'src/build/PreparePostgres.ts',
+  'src/verify/Native.ts',
+];
+
+/** Clears the work folder if it was made another way, or in another place, since its files hold absolute paths. */
+export const removeOutdatedWork = Effect.gen(function* () {
+  const files = yield* FileSystem.FileSystem;
+  const digest = yield* Digest.Digest;
+
+  const contents = yield* Effect.forEach(recipe, (name) =>
+    files.readFileString(`${engineRoot}/${name}`)
+  );
+
+  const current = yield* digest.digestHex(
+    Digest.sha256,
+    new TextEncoder().encode([engineRoot, ...contents].join('\n'))
+  );
+
+  yield* files.makeDirectory(workRoot, { recursive: true });
+
+  const known = (yield* files.exists(recipeFile)) ? yield* files.readFileString(recipeFile) : '';
+
+  if (known === current) return;
+
+  const outdated = (yield* files.readDirectory(workRoot))
+    .map((name) => `${workRoot}/${name}`)
+    .filter((path) => path !== archive);
+
+  if (outdated.length > 0) {
+    yield* Effect.log(`Starting over, because ${workRoot} is from another version of this build`);
+  }
+
+  for (const path of outdated) yield* files.remove(path, { recursive: true, force: true });
+
+  yield* files.writeFileString(recipeFile, current);
+});
 
 export const fetchSource = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem;
 
   if (yield* files.exists(postgresSource)) return;
 
-  const archive = `${workRoot}/postgresql-${version}.tar.bz2`;
   const draft = `${postgresSource}.part`;
 
   yield* files.makeDirectory(workRoot, { recursive: true });
