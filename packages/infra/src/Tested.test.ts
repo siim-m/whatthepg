@@ -10,7 +10,7 @@ const passed = (...runs: ReadonlyArray<readonly [id: number, head_sha: string]>)
   workflow_runs: runs.map(([id, head_sha]) => ({ id, head_sha })),
 });
 
-describe('the run whose site goes live', () => {
+describe('the run whose site or engine is used again', () => {
   it('is the one that passed for the merged pull request', () => {
     expect(testedRun('ours', { artifacts: [artifact(1, 'ours')] }, passed([1, 'ours']))).toBe(1);
   });

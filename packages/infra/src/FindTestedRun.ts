@@ -17,7 +17,8 @@ const ask = <S extends Schema.Top & { readonly DecodingServices: never }>(
   run(['gh', 'api', path]).pipe(Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(answer))));
 
 interface Finding {
-  readonly run?: number;
+  readonly siteRun?: number | undefined;
+  readonly engineRun?: number | undefined;
   readonly reason: string;
 }
 
@@ -25,10 +26,7 @@ const findTestedRun = Effect.gen(function* () {
   const repository = yield* Config.String('GITHUB_REPOSITORY');
   const commit = yield* Config.String('GITHUB_SHA');
   const before = yield* Config.String('BEFORE');
-
-  const steps = yield* git('diff', '--name-only', '--no-renames', before, commit, '--', '.github');
-
-  if (steps !== '') return { reason: 'This merge changes the CI steps.' } satisfies Finding;
+  const engineName = yield* Config.String('ENGINE');
 
   const pull = mergedPull(yield* ask(Pulls, `repos/${repository}/commits/${commit}/pulls`), commit);
 
@@ -36,31 +34,44 @@ const findTestedRun = Effect.gen(function* () {
     return { reason: 'This commit is not a merged pull request.' } satisfies Finding;
 
   const head = pull.head.sha;
-  const tree = yield* git('rev-parse', `${commit}^{tree}`);
 
-  const id = testedRun(
-    head,
-    yield* ask(Artifacts, `repos/${repository}/actions/artifacts?name=site-${tree}&per_page=100`),
-    yield* ask(
-      Runs,
-      `repos/${repository}/actions/workflows/ci.yml/runs?event=pull_request&status=success&head_sha=${head}`
-    )
+  const passed = yield* ask(
+    Runs,
+    `repos/${repository}/actions/workflows/ci.yml/runs?event=pull_request&status=success&head_sha=${head}`
   );
 
-  return id === undefined
-    ? ({
-        reason: `#${pull.number} has no passing run for exactly this code. Main may have moved on since.`,
-      } satisfies Finding)
-    : ({ run: id, reason: `#${pull.number} tested exactly this code.` } satisfies Finding);
+  const runWith = (artifact: string) =>
+    ask(Artifacts, `repos/${repository}/actions/artifacts?name=${artifact}&per_page=100`).pipe(
+      Effect.map((artifacts) => testedRun(head, artifacts, passed))
+    );
+
+  const engineRun = yield* runWith(engineName);
+  const steps = yield* git('diff', '--name-only', '--no-renames', before, commit, '--', '.github');
+
+  if (steps !== '')
+    return { engineRun, reason: 'This merge changes the CI steps.' } satisfies Finding;
+
+  const siteRun = yield* runWith(`site-${yield* git('rev-parse', `${commit}^{tree}`)}`);
+
+  const reason =
+    siteRun === undefined
+      ? `#${pull.number} has no passing run for exactly this code. Main may have moved on since.`
+      : `#${pull.number} tested exactly this code.`;
+
+  return { siteRun, engineRun, reason } satisfies Finding;
 });
 
-const report = Effect.fnUntraced(function* ({ run: id, reason }: Finding) {
+const report = Effect.fnUntraced(function* ({ siteRun, engineRun, reason }: Finding) {
   const files = yield* FileSystem.FileSystem;
-  const plan = id === undefined ? 'Running every check before the deploy.' : 'Deploying its site.';
 
-  yield* files.writeFileString(yield* Config.String('GITHUB_OUTPUT'), `run=${id ?? ''}\n`, {
-    flag: 'a',
-  });
+  const plan =
+    siteRun === undefined ? 'Running every check before the deploy.' : 'Deploying its site.';
+
+  yield* files.writeFileString(
+    yield* Config.String('GITHUB_OUTPUT'),
+    `site=${siteRun ?? ''}\nengine=${engineRun ?? ''}\n`,
+    { flag: 'a' }
+  );
   yield* files.writeFileString(yield* Config.String('GITHUB_STEP_SUMMARY'), `${reason} ${plan}\n`, {
     flag: 'a',
   });
