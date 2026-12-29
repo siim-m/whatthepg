@@ -5,13 +5,13 @@ import * as NodeServices from '@effect/platform-node/NodeServices';
 import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Schema from 'effect/Schema';
-import { outputRoot, sourceRoot } from '../build/Paths.ts';
+import { dist, postgresSource } from '../build/Paths.ts';
 import { reportFailure, run, step } from '../build/Run.ts';
 import { LineCounts } from './LineCounts.ts';
 import * as Native from './Native.ts';
 import { queries, warmUps } from './Queries.ts';
 
-const { nativeRoot, buildRoot } = Native;
+const { nativeRoot, nativeBuild } = Native;
 
 const reports = `${nativeRoot}/reports`;
 
@@ -26,7 +26,9 @@ const GcovReport = Schema.Struct({
 });
 
 const repositoryPath = (file: string): string | undefined => {
-  const root = [`${sourceRoot}/`, `${buildRoot}/`].find((candidate) => file.startsWith(candidate));
+  const root = [`${postgresSource}/`, `${nativeBuild}/`].find((candidate) =>
+    file.startsWith(candidate)
+  );
 
   return root === undefined ? undefined : file.slice(root.length);
 };
@@ -87,9 +89,9 @@ const verify = Effect.gen(function* () {
 
   const recorded = yield* step('Ran the queries', Effect.forEach(queries, recordQuery));
 
-  yield* files.makeDirectory(outputRoot, { recursive: true });
+  yield* files.makeDirectory(dist, { recursive: true });
   yield* files.writeFileString(
-    `${outputRoot}/gcov.json`,
+    `${dist}/gcov.json`,
     yield* Schema.encodeEffect(Schema.fromJsonString(LineCounts))(recorded)
   );
 });

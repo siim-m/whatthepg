@@ -62,3 +62,6 @@ export const Unit = Schema.Struct({
 });
 
 export type Unit = typeof Unit.Type;
+
+/** By unit, the number of the first recorded place in it. */
+export const SiteBases = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Int));

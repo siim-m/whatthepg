@@ -3,7 +3,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices';
 import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Schema from 'effect/Schema';
-import { outputRoot } from '../build/Paths.ts';
+import { dist } from '../build/Paths.ts';
 import { reportFailure, step } from '../build/Run.ts';
 import * as Native from './Native.ts';
 import { Replay, Sessions, sessionsFile } from './Statements.ts';
@@ -58,7 +58,7 @@ const replay = Effect.gen(function* () {
   }
 
   yield* files.writeFileString(
-    `${outputRoot}/replay.json`,
+    `${dist}/replay.json`,
     yield* Schema.encodeEffect(Schema.fromJsonString(Replay))(total)
   );
 });

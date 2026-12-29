@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as Coverage from '@whatthepg/trace/Coverage';
 import * as Schema from 'effect/Schema';
-import { outputRoot } from '../build/Paths.ts';
+import { dist } from '../build/Paths.ts';
 import { releaseName } from '../build/ReleaseNames.ts';
 import * as NodeServer from '../runtime/NodeServer.ts';
 import { Check, LineCounts } from './LineCounts.ts';
@@ -14,7 +14,7 @@ const wantedAgreement = 0.9995;
 const { atlas, detailOf } = NodeServer.openAtlas();
 
 const expected = Schema.decodeSync(Schema.fromJsonString(LineCounts))(
-  readFileSync(`${outputRoot}/gcov.json`, 'utf8')
+  readFileSync(`${dist}/gcov.json`, 'utf8')
 );
 
 const hitsByFileAndLine = (
@@ -95,7 +95,7 @@ for (const { sql, files } of expected) {
   }
 }
 
-writeFileSync(`${outputRoot}/check.json`, Schema.encodeSync(Schema.fromJsonString(Check))(checks));
+writeFileSync(`${dist}/check.json`, Schema.encodeSync(Schema.fromJsonString(Check))(checks));
 
 const total = checks.reduce(
   (sum, { lines, agreed }) => ({ lines: sum.lines + lines, agreed: sum.agreed + agreed }),

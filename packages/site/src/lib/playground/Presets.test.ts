@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { outputRoot } from '@whatthepg/engine/build/Paths';
+import { dist } from '@whatthepg/engine/build/Paths';
 import * as NodeServer from '@whatthepg/engine/runtime/NodeServer';
 import type { Postgres } from '@whatthepg/engine/runtime/Postgres';
 import * as Atlas from '@whatthepg/trace/Atlas';
@@ -16,7 +16,7 @@ import { tables } from './Shop.ts';
 
 const warmUps = 2;
 
-describe.skipIf(!existsSync(`${outputRoot}/postgres.wasm`))('the playground', () => {
+describe.skipIf(!existsSync(`${dist}/postgres.wasm`))('the playground', () => {
   let atlas: Atlas.Atlas;
   let detailOf: ReturnType<typeof NodeServer.openAtlas>['detailOf'];
   let sourceOf: ReturnType<typeof NodeServer.openAtlas>['sourceOf'];

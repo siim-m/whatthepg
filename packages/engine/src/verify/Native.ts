@@ -2,21 +2,21 @@ import { availableParallelism } from 'node:os';
 import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as CommandLog from '../build/CommandLog.ts';
-import { engineRoot, sourceRoot, workRoot } from '../build/Paths.ts';
+import { engineRoot, postgresSource, workRoot } from '../build/Paths.ts';
+import { fetchSource } from '../build/PreparePostgres.ts';
 import { blankLineDirectives, run, step } from '../build/Run.ts';
 import * as Shop from '../build/Shop.ts';
-import { fetchSource } from '../build/Source.ts';
 
 /** Where the server that GCC compiles for this machine lives, with gcov's counters in it. */
 export const nativeRoot = `${workRoot}/native`;
 
-export const buildRoot = `${nativeRoot}/build`;
+export const nativeBuild = `${nativeRoot}/build`;
 
-const installRoot = `${nativeRoot}/root`;
+const nativeInstall = `${nativeRoot}/install`;
 
-const dataRoot = `${nativeRoot}/data`;
+const nativeData = `${nativeRoot}/data`;
 
-const outputRoot = `${nativeRoot}/output`;
+const nativeReplies = `${nativeRoot}/replies`;
 
 const statementEnd = '\u001E';
 
@@ -25,19 +25,20 @@ const recordedMark = '\u0001';
 // WARNING: Postgres' makefiles refuse to build libpq with coverage counters unless this says they are meant.
 const make = (...words: ReadonlyArray<string>) =>
   run(['make', `-j${availableParallelism()}`, 'enable_coverage=yes', ...words], {
-    directory: buildRoot,
+    directory: nativeBuild,
   });
 
 const buildNative = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem;
 
-  if (yield* files.exists(`${installRoot}/share/postgresql/extension/pageinspect.control`)) return;
+  if (yield* files.exists(`${nativeInstall}/share/postgresql/extension/pageinspect.control`))
+    return;
 
-  yield* files.makeDirectory(buildRoot, { recursive: true });
+  yield* files.makeDirectory(nativeBuild, { recursive: true });
   yield* run(
     [
-      `${sourceRoot}/configure`,
-      `--prefix=${installRoot}`,
+      `${postgresSource}/configure`,
+      `--prefix=${nativeInstall}`,
       '--without-readline',
       '--without-icu',
       '--without-zlib',
@@ -46,10 +47,10 @@ const buildNative = Effect.gen(function* () {
       'CFLAGS=-O0 --coverage',
       'LDFLAGS=--coverage',
     ],
-    { directory: buildRoot }
+    { directory: nativeBuild }
   );
   yield* make('--silent', 'install');
-  yield* blankLineDirectives(buildRoot);
+  yield* blankLineDirectives(nativeBuild);
   yield* make('--silent', 'install');
   yield* make('--silent', '-C', 'contrib/pageinspect', 'install');
 });
@@ -57,12 +58,12 @@ const buildNative = Effect.gen(function* () {
 const linkServerWithDriver = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem;
   const log = `${nativeRoot}/link.tsv`;
-  const server = `${buildRoot}/src/backend/postgres`;
+  const server = `${nativeBuild}/src/backend/postgres`;
 
   yield* files.remove(log, { force: true });
   yield* files.remove(server, { force: true });
   yield* run(['make', '-C', 'src/backend', 'postgres', `CC=${engineRoot}/docker/capture-cc`], {
-    directory: buildRoot,
+    directory: nativeBuild,
     environment: { WTPG_COMMANDS: log },
   });
   const program = CommandLog.parse(yield* files.readFileString(log)).programs.get(server);
@@ -81,9 +82,9 @@ const linkServerWithDriver = Effect.gen(function* () {
       '-fno-strict-aliasing',
       '-fwrapv',
       '-D_GNU_SOURCE',
-      `-I${buildRoot}/src/include`,
-      `-I${sourceRoot}/src/include`,
-      `-I${sourceRoot}/src/backend`,
+      `-I${nativeBuild}/src/include`,
+      `-I${postgresSource}/src/include`,
+      `-I${postgresSource}/src/backend`,
       '-c',
       '-o',
       object,
@@ -97,14 +98,14 @@ const linkServerWithDriver = Effect.gen(function* () {
     '-Wl,--export-dynamic',
     ...(program?.objects ?? []).filter((object) => !object.endsWith('/tcop/postgres.o')),
     ...support.map(({ object }) => object),
-    `${buildRoot}/src/common/libpgcommon_srv.a`,
-    `${buildRoot}/src/port/libpgport_srv.a`,
+    `${nativeBuild}/src/common/libpgcommon_srv.a`,
+    `${nativeBuild}/src/port/libpgport_srv.a`,
     '-lm',
     '-ldl',
     '-lpthread',
     '-lrt',
     '-o',
-    `${installRoot}/bin/postgres-driver`,
+    `${nativeInstall}/bin/postgres-driver`,
   ]);
 });
 
@@ -133,30 +134,30 @@ export const serve = Effect.fnUntraced(function* (statements: ReadonlyArray<Stat
       .join('')
   );
 
-  for (const folder of [dataRoot, outputRoot]) {
+  for (const folder of [nativeData, nativeReplies]) {
     yield* files.remove(folder, { recursive: true, force: true });
   }
 
-  yield* files.makeDirectory(outputRoot);
-  yield* run(['cp', '-r', Shop.shopDirectory, dataRoot]);
-  yield* files.chmod(dataRoot, 0o700);
+  yield* files.makeDirectory(nativeReplies);
+  yield* run(['cp', '-r', Shop.shopData, nativeData]);
+  yield* files.chmod(nativeData, 0o700);
   yield* run(
     [
-      `${installRoot}/bin/postgres-driver`,
+      `${nativeInstall}/bin/postgres-driver`,
       '--single',
       '-D',
-      dataRoot,
+      nativeData,
       ...Shop.servingFlags,
       'postgres',
     ],
-    { environment: { WTPG_SERVE: script, WTPG_OUTPUT: outputRoot } }
+    { environment: { WTPG_SERVE: script, WTPG_OUTPUT: nativeReplies } }
   );
 
   return yield* Effect.forEach(statements, (_, index) =>
     Effect.all({
-      reply: files.readFile(`${outputRoot}/${index}.reply`),
+      reply: files.readFile(`${nativeReplies}/${index}.reply`),
       plans: files
-        .readFileString(`${outputRoot}/${index}.plans`)
+        .readFileString(`${nativeReplies}/${index}.plans`)
         .pipe(Effect.map((plans) => plans.split(statementEnd).filter((plan) => plan !== ''))),
     })
   );

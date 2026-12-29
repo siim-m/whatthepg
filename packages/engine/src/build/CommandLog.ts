@@ -43,6 +43,7 @@ export const parse = (text: string): CommandLog => {
     const [directory = '', ...words] = line.split('\t');
 
     if (words.length === 0) continue;
+
     if (words[0] === 'ar') {
       const [, , library = '', ...objects] = words;
 
@@ -52,9 +53,11 @@ export const parse = (text: string): CommandLog => {
       );
       continue;
     }
+
     const output = outputOf(words);
 
     if (output === undefined) continue;
+
     if (words.includes('-c')) {
       const source = sourceOf(words);
 
@@ -69,6 +72,7 @@ export const parse = (text: string): CommandLog => {
       });
       continue;
     }
+
     links.push({ directory, words });
   }
 
@@ -77,6 +81,7 @@ export const parse = (text: string): CommandLog => {
   for (const { directory, words } of links) {
     const output = path.resolve(directory, outputOf(words) ?? '');
     const inputs = words.filter((word, index) => words[index - 1] !== '-o');
+
     const named = inputs
       .filter((word) => word.startsWith('-l'))
       .flatMap((word) => {
@@ -85,6 +90,7 @@ export const parse = (text: string): CommandLog => {
 
         return library === undefined ? [] : [library];
       });
+
     const archives = inputs
       .filter((word) => word.endsWith('.a'))
       .map((word) => path.resolve(directory, word));

@@ -14,6 +14,7 @@ const { uid, gid } = userInfo();
 
 const docker = Effect.fnUntraced(function* (...words: ReadonlyArray<string>) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
   const code = yield* spawner.exitCode(
     ChildProcess.make('docker', words, { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' })
   );

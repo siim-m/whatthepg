@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { outputRoot } from '@whatthepg/engine/build/Paths';
+import { dist } from '@whatthepg/engine/build/Paths';
 import * as NodeServer from '@whatthepg/engine/runtime/NodeServer';
 import type { Postgres } from '@whatthepg/engine/runtime/Postgres';
 import * as Atlas from '@whatthepg/trace/Atlas';
@@ -54,7 +54,7 @@ describe('matching a walkthrough to the SQL that actually ran', () => {
   });
 });
 
-describe.skipIf(!existsSync(outputRoot + '/postgres.wasm'))(
+describe.skipIf(!existsSync(dist + '/postgres.wasm'))(
   'recording real queries in the debugger',
   () => {
     let files: ReturnType<typeof NodeServer.openAtlas>;

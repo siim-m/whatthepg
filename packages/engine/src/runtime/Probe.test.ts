@@ -3,11 +3,11 @@ import type * as Atlas from '@whatthepg/trace/Atlas';
 import * as Probe from '@whatthepg/trace/Probe';
 import * as Trace from '@whatthepg/trace/Trace';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { outputRoot } from '../build/Paths.ts';
+import { dist } from '../build/Paths.ts';
 import * as NodeServer from './NodeServer.ts';
 import type { Postgres } from './Postgres.ts';
 
-describe.skipIf(!existsSync(`${outputRoot}/postgres.wasm`))('the paths of a plan', () => {
+describe.skipIf(!existsSync(`${dist}/postgres.wasm`))('the paths of a plan', () => {
   let atlas: Atlas.Atlas;
   let server: Postgres;
 

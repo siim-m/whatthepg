@@ -2,21 +2,21 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { isDeepStrictEqual } from 'node:util';
 import { gzipSync } from 'node:zlib';
 import type * as Atlas from '@whatthepg/trace/Atlas';
+import * as Schema from 'effect/Schema';
 import type * as CoverageMap from '../instrument/CoverageMap.ts';
-import { basesFile, buildRoot, outputRoot, sourceRoot, unitRoot } from './Paths.ts';
+import { siteBasesFile, wasmBuild, dist, postgresSource, wasmObjects } from './Paths.ts';
 import { releaseName } from './ReleaseNames.ts';
 import { firstSite } from './Sites.ts';
-import type { InstrumentedFunction, Unit } from './Unit.ts';
+import { type InstrumentedFunction, SiteBases, Unit } from './Unit.ts';
 
-const atlasRoot = `${outputRoot}/atlas`;
+const atlasRoot = `${dist}/atlas`;
 
-const isGenerated = (file: string): boolean => !existsSync(`${sourceRoot}/${file}`);
+const isGenerated = (file: string): boolean => !existsSync(`${postgresSource}/${file}`);
 
 const readSource = (file: string): string =>
-  readFileSync(`${isGenerated(file) ? buildRoot : sourceRoot}/${file}`, 'latin1');
+  readFileSync(`${isGenerated(file) ? wasmBuild : postgresSource}/${file}`, 'latin1');
 
-/** Where a macro is used in the function's own text, for a branch inside the macro. */
-const useOf = (
+const macroUseInFunction = (
   files: InstrumentedFunction['coverage']['files'],
   mainFile: number,
   file: number
@@ -27,6 +27,7 @@ const useOf = (
     const holder = files.findIndex((candidate) =>
       candidate.regions.some((region) => region.expandedFile === current)
     );
+
     const use = files[holder]?.regions.find((region) => region.expandedFile === current);
 
     if (use === undefined) return undefined;
@@ -94,8 +95,10 @@ const detailOf = (
 ): Atlas.FunctionDetail => {
   const { files, mainFile } = entry.coverage;
   const main = files[mainFile];
+
   const regions = (main?.regions ?? []).map((region): Atlas.FunctionDetail['regions'][number] => {
     const end = region.kind === 'Expansion' ? endOfArguments(lines, region.end) : region.end;
+
     return [
       region.kind === 'Expansion' ? 'Code' : region.kind,
       region.start.line,
@@ -105,12 +108,13 @@ const detailOf = (
       countOf(files, region),
     ];
   });
+
   const branches = files.flatMap((file, index) =>
     file.branches.flatMap((branch): ReadonlyArray<Atlas.FunctionDetail['branches'][number]> => {
       const place =
         index === mainFile
           ? ([branch.start.line, branch.start.column, branch.end.line, branch.end.column] as const)
-          : useOf(files, mainFile, index);
+          : macroUseInFunction(files, mainFile, index);
 
       return place === undefined ? [] : [[...place, branch.whenTrue, branch.whenFalse]];
     })
@@ -137,12 +141,12 @@ const linesOf = (file: string): ReadonlyArray<string> => {
   return lines;
 };
 
-const bases: Record<string, number> = JSON.parse(readFileSync(basesFile, 'utf8'));
+const bases = Schema.decodeSync(SiteBases)(readFileSync(siteBasesFile, 'utf8'));
 
 const files = new Map<string, number>();
 const details = new Map<string, Map<string, Atlas.FunctionDetail>>();
 const enums: Record<string, Record<string, string>> = {};
-/** Names that several files give to enums of their own, such as those that bison writes. */
+
 const ambiguousEnums = new Set<string>();
 const names: Array<string> = [];
 const fileOf: Array<number> = [];
@@ -151,7 +155,9 @@ const ends: Array<number> = [];
 const kinds: Array<string> = [];
 
 for (const [name] of Object.entries(bases).toSorted(([, one], [, other]) => one - other)) {
-  const unit: Unit = JSON.parse(readFileSync(`${unitRoot}/${name}.json`, 'utf8'));
+  const unit = Schema.decodeSync(Schema.fromJsonString(Unit))(
+    readFileSync(`${wasmObjects}/${name}.json`, 'utf8')
+  );
 
   for (const [enumName, values] of Object.entries(unit.enums)) {
     const labels = Object.fromEntries(values.map(([value, label]) => [String(value), label]));
@@ -192,7 +198,9 @@ for (const functions of details.values()) {
 }
 
 rmSync(atlasRoot, { recursive: true, force: true });
+
 mkdirSync(`${atlasRoot}/files`, { recursive: true });
+
 mkdirSync(`${atlasRoot}/source`, { recursive: true });
 
 const write = (file: string, content: string | Uint8Array): void => {
@@ -203,6 +211,7 @@ const lineCounts = new Map<string, number>();
 
 for (const [file, index] of files) {
   const source = readSource(file);
+
   const functions = [...(details.get(file)?.values() ?? [])].toSorted(
     (one, other) => one.line - other.line
   );
@@ -229,4 +238,5 @@ const index: Atlas.Index = {
 };
 
 write('index.json', JSON.stringify(index));
+
 console.log(`${names.length} functions in ${files.size} files`);

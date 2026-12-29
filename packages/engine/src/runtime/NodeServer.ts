@@ -3,17 +3,17 @@ import { gunzipSync } from 'node:zlib';
 import * as Atlas from '@whatthepg/trace/Atlas';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import { outputRoot } from '../build/Paths.ts';
+import { dist } from '../build/Paths.ts';
 import * as Archive from './Archive.ts';
 import { loadModule } from './LoadModule.ts';
 import * as Postgres from './Postgres.ts';
 
-const unzip = (path: string): Uint8Array => gunzipSync(readFileSync(`${outputRoot}/${path}.gz`));
+const unzip = (path: string): Uint8Array => gunzipSync(readFileSync(`${dist}/${path}.gz`));
 
 /** Starts the built server under Node.js on a fresh copy of the shop. */
 export const boot = async (onLog?: (line: string) => void): Promise<Postgres.Postgres> =>
   Postgres.boot(
-    await loadModule(`${outputRoot}/postgres.mjs`),
+    await loadModule(`${dist}/postgres.mjs`),
     await Effect.runPromise(Archive.read(unzip('shop.tar'))),
     onLog === undefined ? {} : { onLog }
   );

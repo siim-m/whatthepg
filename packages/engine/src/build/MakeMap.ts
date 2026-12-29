@@ -3,9 +3,9 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import * as Atlas from '@whatthepg/trace/Atlas';
 import * as Coverage from '@whatthepg/trace/Coverage';
 import * as Schema from 'effect/Schema';
-import { outputRoot } from './Paths.ts';
+import { dist } from './Paths.ts';
 
-const atlasRoot = `${outputRoot}/atlas`;
+const atlasRoot = `${dist}/atlas`;
 
 const read = (path: string): string =>
   gunzipSync(readFileSync(`${atlasRoot}/${path}.gz`)).toString('latin1');
@@ -75,6 +75,7 @@ for (const [functionIndex, name] of index.names.entries()) {
   const detail = functionsByFile[index.fileOf[functionIndex] ?? 0]?.get(
     `${index.lines[functionIndex]}:${name}`
   );
+
   const runs: Array<{ start: number; length: number; readonly count: ReadonlyArray<number> }> = [];
 
   if (detail !== undefined) {
@@ -113,4 +114,5 @@ const write = (name: string, bytes: ReadonlyArray<number>): void => {
 };
 
 write('shapes', shapes);
+
 write('lines', lineSpans);

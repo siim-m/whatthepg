@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import * as Plan from '@whatthepg/trace/Plan';
 import * as Wire from '@whatthepg/trace/Wire';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { outputRoot } from '../build/Paths.ts';
+import { dist } from '../build/Paths.ts';
 import * as NodeServer from './NodeServer.ts';
 import type { Postgres } from './Postgres.ts';
 
@@ -38,7 +38,7 @@ const readText = (lines: ReadonlyArray<string>): ReadonlyArray<Step> => {
   return steps;
 };
 
-describe.skipIf(!existsSync(`${outputRoot}/postgres.wasm`))('plans', () => {
+describe.skipIf(!existsSync(`${dist}/postgres.wasm`))('plans', () => {
   let server: Postgres;
 
   beforeAll(async () => {

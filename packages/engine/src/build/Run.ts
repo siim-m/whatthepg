@@ -12,8 +12,10 @@ export class CommandFailed extends Schema.TaggedError<
 >()('CommandFailed', { command: Schema.String, output: Schema.String }) {}
 
 export interface RunOptions {
+  /** Where the command runs; by default, where the build itself does. */
   readonly directory?: string;
   readonly environment?: Readonly<Record<string, string>>;
+  readonly isLogged?: boolean;
 }
 
 export const run = Effect.fnUntraced(function* (
@@ -21,14 +23,20 @@ export const run = Effect.fnUntraced(function* (
   options: RunOptions = {}
 ) {
   const [command = '', ...rest] = words;
+  const { directory = process.cwd() } = options;
+
+  if (options.isLogged === true) {
+    yield* Effect.log(`${directory} $ ${words.join(' ')}`);
+  }
 
   return yield* Effect.scoped(
     Effect.gen(function* () {
       const handle = yield* ChildProcess.make(command, rest, {
-        ...(options.directory === undefined ? {} : { cwd: options.directory }),
+        cwd: directory,
         env: options.environment ?? {},
         extendEnv: true,
       });
+
       const output = yield* handle.all.pipe(Stream.decodeText(), Stream.mkString);
       const code = yield* handle.exitCode;
 
@@ -44,10 +52,7 @@ export const run = Effect.fnUntraced(function* (
   );
 });
 
-/**
- * Blanks what bison and flex write to point the compiler back at their grammar files, whose line
- * numbers coverage doesn't follow.
- */
+/** Makes coverage count lines of the C that bison and flex write, not of the grammar files they came from. */
 export const blankLineDirectives = (directory: string) =>
   run([
     'find',
