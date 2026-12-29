@@ -5,7 +5,7 @@ import * as FileSystem from 'effect/FileSystem';
 import { compileInitdb, compileServer } from './CompileWasm.ts';
 import { dist, generatedHeaders, wasmObjects } from './Paths.ts';
 import { configureForWasm, fetchSource, readMakefiles } from './PreparePostgres.ts';
-import { reportFailure, step } from './Run.ts';
+import { step } from './Run.ts';
 import * as Shop from './Shop.ts';
 import { writeAtlas } from './WriteAtlas.ts';
 
@@ -28,12 +28,7 @@ const build = Effect.gen(function* () {
   yield* Shop.makeShop;
   yield* step('Packed the shop', Shop.pack);
 
-  yield* step(
-    'Mapped sites to source',
-    Effect.sync(() => {
-      writeAtlas(units);
-    })
-  );
+  yield* step('Mapped sites to source', writeAtlas(units));
 });
 
-build.pipe(reportFailure, Effect.provide(NodeServices.layer), NodeRuntime.runMain);
+build.pipe(Effect.provide(NodeServices.layer), NodeRuntime.runMain);

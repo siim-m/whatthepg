@@ -4,7 +4,7 @@ import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Schema from 'effect/Schema';
 import { dist } from '../build/Paths.ts';
-import { reportFailure, step } from '../build/Run.ts';
+import { step } from '../build/Run.ts';
 import * as Native from './Native.ts';
 import { Replay, Sessions, sessionsFile } from './Statements.ts';
 
@@ -69,7 +69,6 @@ const replay = Effect.gen(function* () {
 
 Native.prepare.pipe(
   Effect.andThen(replay),
-  reportFailure,
   Effect.provide(NodeServices.layer),
   NodeRuntime.runMain
 );

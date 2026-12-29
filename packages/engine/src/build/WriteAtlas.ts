@@ -1,7 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { isDeepStrictEqual } from 'node:util';
 import { gzipSync } from 'node:zlib';
-import type * as Atlas from '@whatthepg/trace/Atlas';
+import * as Atlas from '@whatthepg/trace/Atlas';
+import * as Cache from 'effect/Cache';
+import * as Effect from 'effect/Effect';
+import * as Equal from 'effect/Equal';
+import * as FileSystem from 'effect/FileSystem';
 import * as Schema from 'effect/Schema';
 import type * as CoverageMap from '../instrument/CoverageMap.ts';
 import { dist, postgresSource, wasmBuild, wasmObjects } from './Paths.ts';
@@ -10,10 +12,15 @@ import { firstSite, type InstrumentedFunction, type NumberedUnit, Unit } from '.
 
 const atlasRoot = `${dist}/atlas`;
 
-const isGenerated = (file: string): boolean => !existsSync(`${postgresSource}/${file}`);
+const latin1 = new TextDecoder('latin1');
 
-const readSource = (file: string): string =>
-  readFileSync(`${isGenerated(file) ? wasmBuild : postgresSource}/${file}`, 'latin1');
+const readSource = Effect.fnUntraced(function* (file: string) {
+  const files = yield* FileSystem.FileSystem;
+  const isGenerated = !(yield* files.exists(`${postgresSource}/${file}`));
+  const bytes = yield* files.readFile(`${isGenerated ? wasmBuild : postgresSource}/${file}`);
+
+  return { isGenerated, bytes, lines: latin1.decode(bytes).split('\n') };
+});
 
 const macroUseInFunction = (
   files: InstrumentedFunction['coverage']['files'],
@@ -131,18 +138,10 @@ const detailOf = (
 };
 
 /** Writes which function, line and value each site stands for, given units in the order of their sites. */
-export const writeAtlas = (units: ReadonlyArray<NumberedUnit>): void => {
-  const openFiles = new Map<string, ReadonlyArray<string>>();
-
-  const linesOf = (file: string): ReadonlyArray<string> => {
-    const lines = openFiles.get(file) ?? readSource(file).split('\n');
-
-    openFiles.set(file, lines);
-
-    return lines;
-  };
-
-  const files = new Map<string, number>();
+export const writeAtlas = Effect.fnUntraced(function* (units: ReadonlyArray<NumberedUnit>) {
+  const files = yield* FileSystem.FileSystem;
+  const sources = yield* Cache.make({ capacity: Number.POSITIVE_INFINITY, lookup: readSource });
+  const indexOfFile = new Map<string, number>();
   const details = new Map<string, Map<string, Atlas.FunctionDetail>>();
   const enums: Record<string, Record<string, string>> = {};
 
@@ -154,33 +153,34 @@ export const writeAtlas = (units: ReadonlyArray<NumberedUnit>): void => {
   const kinds: Array<string> = [];
 
   for (const { name } of units) {
-    const unit = Schema.decodeSync(Schema.fromJsonString(Unit))(
-      readFileSync(`${wasmObjects}/${name}.json`, 'utf8')
-    );
+    const unit = yield* files
+      .readFileString(`${wasmObjects}/${name}.json`)
+      .pipe(Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(Unit))));
 
     for (const [enumName, values] of Object.entries(unit.enums)) {
       const labels = Object.fromEntries(values.map(([value, label]) => [String(value), label]));
       const known = enums[enumName];
 
-      if (known !== undefined && !isDeepStrictEqual(known, labels)) ambiguousEnums.add(enumName);
+      if (known !== undefined && !Equal.equals(known, labels)) ambiguousEnums.add(enumName);
 
       enums[enumName] = labels;
     }
 
     for (const compiled of unit.functions) {
       const entry = { ...compiled, file: releaseName(compiled.file) };
-      const detail = detailOf(entry, linesOf(entry.file));
+      const { lines: source } = yield* Cache.get(sources, entry.file);
+      const detail = detailOf(entry, source);
       let functions = details.get(entry.file);
 
       if (functions === undefined) {
         functions = new Map();
         details.set(entry.file, functions);
-        files.set(entry.file, files.size);
+        indexOfFile.set(entry.file, indexOfFile.size);
       }
 
       functions.set(`${entry.line}:${entry.name}`, detail);
       names.push(entry.name);
-      fileOf.push(files.get(entry.file) ?? 0);
+      fileOf.push(indexOfFile.get(entry.file) ?? 0);
       lines.push(entry.line);
       ends.push(detail.end);
       kinds.push(entry.siteKinds);
@@ -196,35 +196,40 @@ export const writeAtlas = (units: ReadonlyArray<NumberedUnit>): void => {
     }
   }
 
-  rmSync(atlasRoot, { recursive: true, force: true });
+  yield* files.remove(atlasRoot, { recursive: true, force: true });
+  yield* files.makeDirectory(`${atlasRoot}/files`, { recursive: true });
+  yield* files.makeDirectory(`${atlasRoot}/source`, { recursive: true });
 
-  mkdirSync(`${atlasRoot}/files`, { recursive: true });
-  mkdirSync(`${atlasRoot}/source`, { recursive: true });
-
-  const write = (file: string, content: string | Uint8Array): void => {
-    writeFileSync(`${atlasRoot}/${file}.gz`, gzipSync(content, { level: 9 }));
-  };
+  const write = (file: string, content: string | Uint8Array) =>
+    files.writeFile(`${atlasRoot}/${file}.gz`, gzipSync(content, { level: 9 }));
 
   const lineCounts = new Map<string, number>();
 
-  for (const [file, index] of files) {
-    const source = readSource(file);
+  for (const [file, index] of indexOfFile) {
+    const { isGenerated, bytes, lines: source } = yield* Cache.get(sources, file);
 
     const functions = [...(details.get(file)?.values() ?? [])].toSorted(
       (one, other) => one.line - other.line
     );
 
-    lineCounts.set(file, source.replace(/\n$/u, '').split('\n').length);
-    write(`source/${index}.txt`, Buffer.from(source, 'latin1'));
-    write(
+    lineCounts.set(file, source.at(-1) === '' ? source.length - 1 : source.length);
+    yield* write(`source/${index}.txt`, bytes);
+    yield* write(
       `files/${index}.json`,
-      JSON.stringify({ path: file, isGenerated: isGenerated(file), functions })
+      yield* Schema.encodeEffect(Schema.fromJsonString(Atlas.FileDetail))({
+        path: file,
+        isGenerated,
+        functions,
+      })
     );
   }
 
   const index: Atlas.Index = {
     firstSite,
-    files: [...files.keys()].map((file) => ({ path: file, lines: lineCounts.get(file) ?? 0 })),
+    files: [...indexOfFile.keys()].map((file) => ({
+      path: file,
+      lines: lineCounts.get(file) ?? 0,
+    })),
     names,
     fileOf,
     lines,
@@ -235,5 +240,5 @@ export const writeAtlas = (units: ReadonlyArray<NumberedUnit>): void => {
     ),
   };
 
-  write('index.json', JSON.stringify(index));
-};
+  yield* write('index.json', yield* Schema.encodeEffect(Schema.fromJsonString(Atlas.Index))(index));
+});

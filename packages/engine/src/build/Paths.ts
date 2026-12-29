@@ -2,6 +2,8 @@ import { posix as path } from 'node:path';
 
 export const engineRoot = path.resolve(import.meta.dirname, '../..');
 
+export const repositoryRoot = path.resolve(engineRoot, '../..');
+
 /** What the site and the tools read. */
 export const dist = `${engineRoot}/dist`;
 

@@ -1,10 +1,9 @@
 import { userInfo } from 'node:os';
-import { posix as path } from 'node:path';
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
 import * as NodeServices from '@effect/platform-node/NodeServices';
 import * as Effect from 'effect/Effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
-import { engineRoot } from './Paths.ts';
+import { engineRoot, repositoryRoot } from './Paths.ts';
 
 const image = 'whatthepg-toolchain';
 
@@ -38,7 +37,7 @@ const runInPinnedToolchain = Effect.gen(function* () {
     '--env=HOME=/tmp',
     // SYNC: c/shims.c gives the WebAssembly Postgres this user.
     `--env=WTPG_UID=${uid}`,
-    `--volume=${path.resolve(engineRoot, '../..')}:/whatthepg`,
+    `--volume=${repositoryRoot}:/whatthepg`,
     '--workdir=/whatthepg/packages/engine',
     image,
     'node',

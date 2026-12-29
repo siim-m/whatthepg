@@ -34,23 +34,23 @@ export const install = Effect.gen(function* () {
 
   yield* run(['cp', ...catalogFiles, share]);
   yield* run(['cp', '-r', `${postgresSource}/src/timezone/tznames`, `${share}/timezonesets`]);
-  yield* run([
-    'sh',
-    '-c',
-    `cp ${modules
-      .filter(({ isExtension }) => isExtension)
-      .map(
-        ({ directory }) =>
-          `${postgresSource}/${directory}/*.control ${postgresSource}/${directory}/*.sql`
-      )
-      .join(' ')} ${share}/extension`,
-  ]);
 
-  yield* run([
-    'sh',
-    '-c',
-    `cp ${postgresSource}/src/backend/snowball/stopwords/*.stop ${share}/tsearch_data`,
-  ]);
+  const extensions = yield* files.glob(
+    modules
+      .filter(({ isExtension }) => isExtension)
+      .map(({ directory }) => `${directory}/*.{control,sql}`),
+    { root: postgresSource }
+  );
+
+  const stopWords = yield* files.glob('src/backend/snowball/stopwords/*.stop', {
+    root: postgresSource,
+  });
+
+  const copyFromSource = (names: ReadonlyArray<string>, folder: string) =>
+    run(['cp', ...names, `${share}/${folder}`], { directory: postgresSource });
+
+  yield* copyFromSource(extensions, 'extension');
+  yield* copyFromSource(stopWords, 'tsearch_data');
 
   for (const { name } of modules) {
     yield* files.writeFileString(`${wasmInstall}/lib/${name}.so`, '');
@@ -88,6 +88,7 @@ const loadingFlags = flagsFor({
   io_method: 'sync',
 });
 
+// WARNING: this server reads its input as a file, which a shell's `<` gives it and a pipe from Node.js might not.
 const runSqlFile = (database: string, file: string) =>
   run(
     [

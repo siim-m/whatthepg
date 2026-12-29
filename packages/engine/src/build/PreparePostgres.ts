@@ -1,7 +1,9 @@
-import * as Crypto from 'node:crypto';
 import { availableParallelism } from 'node:os';
+import { Digest } from 'effect/crypto';
 import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
+import { FetchHttpClient, HttpClient } from 'effect/http';
+import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import * as CommandLog from './CommandLog.ts';
 import { modules } from './ModuleTable.ts';
@@ -20,30 +22,30 @@ export class WrongChecksum extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()('WrongChecksum', { url: Schema.String, expected: Schema.String, found: Schema.String }) {
   override get message(): string {
-    return `${this.url} has the checksum ${this.found}, where postgresql.org publishes ${this.expected}. It has been deleted, so run this again.`;
+    return `${this.url} has the checksum ${this.found}, where postgresql.org publishes ${this.expected}.`;
   }
 }
 
-const download = Effect.fnUntraced(function* (archive: string) {
-  const files = yield* FileSystem.FileSystem;
-  const draft = `${archive}.part`;
+const patiently = { times: 3, schedule: Schedule.exponential('1 second') };
 
-  yield* run(['curl', '--fail', '--silent', '--show-error', '--location', '--output', draft, url], {
-    isLogged: true,
-  });
+const download = Effect.gen(function* () {
+  const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk);
+  const digest = yield* Digest.Digest;
 
-  const found = Crypto.createHash('sha256')
-    .update(yield* files.readFile(draft))
-    .digest('hex');
+  yield* Effect.log(`Downloading ${url}`);
 
-  if (found !== checksum) {
-    yield* files.remove(draft);
+  const archive = yield* client.get(url).pipe(
+    Effect.flatMap((response) => response.arrayBuffer),
+    Effect.retry(patiently),
+    Effect.map((body) => new Uint8Array(body))
+  );
 
-    return yield* WrongChecksum.make({ url, expected: checksum, found });
-  }
+  const found = yield* digest.digestHex(Digest.sha256, archive);
 
-  yield* files.rename(draft, archive);
-});
+  if (found !== checksum) return yield* WrongChecksum.make({ url, expected: checksum, found });
+
+  return archive;
+}).pipe(Effect.provide([FetchHttpClient.layer, Digest.layerWebCrypto]));
 
 export const fetchSource = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem;
@@ -55,7 +57,10 @@ export const fetchSource = Effect.gen(function* () {
 
   yield* files.makeDirectory(workRoot, { recursive: true });
 
-  if (!(yield* files.exists(archive))) yield* download(archive);
+  if (!(yield* files.exists(archive))) {
+    yield* files.writeFile(`${archive}.part`, yield* download);
+    yield* files.rename(`${archive}.part`, archive);
+  }
 
   yield* files.remove(draft, { recursive: true, force: true });
   yield* files.makeDirectory(draft);

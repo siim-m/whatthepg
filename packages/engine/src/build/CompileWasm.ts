@@ -1,5 +1,4 @@
 import { availableParallelism } from 'node:os';
-import { posix as path } from 'node:path';
 import * as Array from 'effect/Array';
 import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
@@ -46,7 +45,7 @@ const systemCallFlags = [
 const inParallel = { concurrency: availableParallelism() };
 
 const flatName = (object: string): string =>
-  path.relative(wasmBuild, object).replaceAll('/', '__').replace(/\.o$/u, '');
+  object.slice(`${wasmBuild}/`.length).replaceAll('/', '__').replace(/\.o$/u, '');
 
 const serverFilesOf = (log: CommandLog.CommandLog) => {
   const server = CommandLog.programOf(log, `${wasmBuild}/src/backend/postgres`);

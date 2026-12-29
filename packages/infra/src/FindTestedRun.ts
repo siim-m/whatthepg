@@ -1,6 +1,6 @@
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
 import * as NodeServices from '@effect/platform-node/NodeServices';
-import { reportFailure, run } from '@whatthepg/engine/build/Run';
+import { run } from '@whatthepg/engine/build/Run';
 import * as Config from 'effect/Config';
 import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
@@ -78,9 +78,4 @@ const report = Effect.fnUntraced(function* ({ siteRun, engineRun, reason }: Find
   yield* Effect.log(`${reason} ${plan}`);
 });
 
-findTestedRun.pipe(
-  Effect.flatMap(report),
-  reportFailure,
-  Effect.provide(NodeServices.layer),
-  NodeRuntime.runMain
-);
+findTestedRun.pipe(Effect.flatMap(report), Effect.provide(NodeServices.layer), NodeRuntime.runMain);
