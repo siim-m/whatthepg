@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { reports } from '#lib/data/Reports.server.ts';
-import { savedExample } from '#lib/guide/Saved.server.ts';
-import { sampleOf } from '#lib/limit/Model.ts';
+import { sampleOf } from '#lib/how-it-works/LimitExample.ts';
+import { savedExample } from '#lib/how-it-works/SavedExample.server.ts';
 import type { PageServerLoad } from './$types';
 
 export const load = (async () => {

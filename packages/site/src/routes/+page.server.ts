@@ -1,4 +1,4 @@
-import { storiesData } from '#lib/guide/Stories.server.ts';
+import { storiesData } from '#lib/stories/Stories.server.ts';
 import type { PageServerLoad } from './$types';
 
 export const load = (async () => {

@@ -1,12 +1,12 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import CodeReceipt from '#lib/guide/CodeReceipt.svelte';
-  import Metadata from '#lib/guide/Metadata.svelte';
-  import { getSession } from '#lib/guide/Session.svelte.ts';
-  import StoryShell from '#lib/guide/StoryShell.svelte';
+  import { getAppState } from '#lib/site/AppState.svelte.ts';
+  import Metadata from '#lib/site/Metadata.svelte';
+  import CodeReceipt from '#lib/stories/CodeReceipt.svelte';
+  import StoryShell from '#lib/stories/StoryShell.svelte';
 
   const { data } = $props();
-  const session = getSession();
+  const session = getAppState();
 
   type CustomerRow = readonly (string | null)[];
 

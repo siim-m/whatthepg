@@ -1,13 +1,13 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { count } from '#lib/figures/Format.ts';
-  import CodeReceipt from '#lib/guide/CodeReceipt.svelte';
-  import Metadata from '#lib/guide/Metadata.svelte';
-  import { getSession } from '#lib/guide/Session.svelte.ts';
-  import StoryShell from '#lib/guide/StoryShell.svelte';
+  import { getAppState } from '#lib/site/AppState.svelte.ts';
+  import { count } from '#lib/site/Format.ts';
+  import Metadata from '#lib/site/Metadata.svelte';
+  import CodeReceipt from '#lib/stories/CodeReceipt.svelte';
+  import StoryShell from '#lib/stories/StoryShell.svelte';
 
   const { data } = $props();
-  const session = getSession();
+  const session = getAppState();
 
   const { orders, point33, point34 } = untrack(() => {
     const p33 = data.story.facts.points.find((p) => p.limit === 33);

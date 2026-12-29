@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { Check } from '@whatthepg/engine/verify/LineCounts';
 import { Replay } from '@whatthepg/engine/verify/Statements';
 import * as Schema from 'effect/Schema';
-import { Summary } from '#lib/chapters/Summary.ts';
-import { publicAddress } from '#lib/guide/Address.server.ts';
+import { publicAddress } from '#lib/site/Address.server.ts';
+import { Summary } from '#lib/stories/Summary.ts';
 
 // SYNC: packages/site/scripts/Record.ts and Assets.ts write these files before the site is built.
 const files = {

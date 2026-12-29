@@ -4,18 +4,18 @@ import * as NodeServer from '@whatthepg/engine/runtime/NodeServer';
 import type { Postgres } from '@whatthepg/engine/runtime/Postgres';
 import { Sessions, sessionsFile } from '@whatthepg/engine/verify/Statements';
 import * as Schema from 'effect/Schema';
-import * as AlreadyTrue from '#lib/chapters/AlreadyTrue.ts';
-import * as Breeding from '#lib/chapters/Breeding.ts';
-import * as LimitCliff from '#lib/chapters/LimitCliff.ts';
-import * as Lookup from '#lib/chapters/Lookup.ts';
-import * as NextPage from '#lib/chapters/NextPage.ts';
-import * as OneLetter from '#lib/chapters/OneLetter.ts';
-import * as SixthRun from '#lib/chapters/SixthRun.ts';
-import * as Summary from '#lib/chapters/Summary.ts';
-import * as TrashDay from '#lib/chapters/TrashDay.ts';
 import * as Recording from '#lib/run/Recording.ts';
 import * as Run from '#lib/run/Run.ts';
 import type { Runner } from '#lib/run/Runner.ts';
+import * as AlreadyTrue from '#lib/stories/AlreadyTrue.ts';
+import * as Breeding from '#lib/stories/Breeding.ts';
+import * as LimitCliff from '#lib/stories/LimitCliff.ts';
+import * as Lookup from '#lib/stories/Lookup.ts';
+import * as NextPage from '#lib/stories/NextPage.ts';
+import * as OneLetter from '#lib/stories/OneLetter.ts';
+import * as SixthRun from '#lib/stories/SixthRun.ts';
+import * as Summary from '#lib/stories/Summary.ts';
+import * as TrashDay from '#lib/stories/TrashDay.ts';
 
 const target = new URL('../static/recordings/', import.meta.url);
 

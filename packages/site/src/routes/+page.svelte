@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import Icon from '#lib/controls/Icon.svelte';
-  import { moreQuirkPresets } from '#lib/debugger/Experiments.ts';
-  import Metadata from '#lib/guide/Metadata.svelte';
-  import { brand, tagline } from '#lib/guide/Site.ts';
-  import TopBar from '#lib/guide/TopBar.svelte';
+  import Icon from '#lib/site/Icon.svelte';
+  import Metadata from '#lib/site/Metadata.svelte';
+  import { brand, tagline } from '#lib/site/Site.ts';
+  import TopBar from '#lib/site/TopBar.svelte';
+  import { moreQuirkPresets } from '#lib/tracer/Experiments.ts';
 
   const { data } = $props();
   let ready = $state(false);

@@ -2,9 +2,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { reports } from '#lib/data/Reports.server.ts';
-import { savedExample } from '#lib/guide/Saved.server.ts';
-import { brand, tagline } from '#lib/guide/Site.ts';
-import { sampleOf } from '#lib/limit/Model.ts';
+import { sampleOf } from '#lib/how-it-works/LimitExample.ts';
+import { savedExample } from '#lib/how-it-works/SavedExample.server.ts';
+import { brand, tagline } from '#lib/site/Site.ts';
 
 const asset = (file: string) => fileURLToPath(new URL('../static/' + file, import.meta.url));
 
