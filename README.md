@@ -11,6 +11,20 @@ the SQL Tracer (`/trace`), where you can compare two queries, see every C branch
 split, or write your own SQL on a fresh database. The [shop](packages/engine/sql/seed.sql) is
 fictional; its data distribution, statistics and settings explain where each plan changes.
 
+## How it works
+
+The build adds a recording call to every branch, assignment, comparison and return in Postgres’ C
+code, then compiles it to WebAssembly. A query run in that Postgres leaves a log of everything it
+did, and comparing two logs shows where they parted ways.
+
+- [packages/engine](packages/engine) builds that Postgres, starting from
+  [Build.ts](packages/engine/src/build/Build.ts), and checks it against one built the usual way.
+- [packages/trace](packages/trace) reads the logs: calls, values, plans, and where two runs split.
+- [packages/site](packages/site) is the website, with its stories and the SQL Tracer.
+- [packages/infra](packages/infra) puts it online.
+
+`bun run explore 'SELECT 1' 'SELECT 1 LIMIT 1'` compares two queries in the terminal.
+
 ## Build from a fresh clone
 
 You need Docker, Bun and Node.js 24 or newer.

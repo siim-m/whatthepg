@@ -15,7 +15,6 @@ const { values: flags, positionals: queries } = parseArgs({
     setup: { type: 'string', multiple: true, default: [] },
     in: { type: 'string', multiple: true, default: [] },
     paths: { type: 'boolean', default: false },
-    plan: { type: 'boolean', default: false },
     forks: { type: 'string', default: '14' },
     warm: { type: 'string', default: '2' },
   },
