@@ -1,10 +1,11 @@
 import { userInfo } from 'node:os';
-import { posix as path } from 'node:path';
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
 import * as NodeServices from '@effect/platform-node/NodeServices';
 import * as Effect from 'effect/Effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
-import { engineRoot } from './Paths.ts';
+import * as Runtime from 'effect/Runtime';
+import * as Schema from 'effect/Schema';
+import { engineRoot, repositoryRoot } from './Paths.ts';
 
 const image = 'whatthepg-toolchain';
 
@@ -12,13 +13,22 @@ const [script = ''] = process.argv.slice(2);
 
 const { uid, gid } = userInfo();
 
+class DockerFailed extends Schema.TaggedError<DockerFailed, { readonly brand: unique symbol }>()(
+  'DockerFailed',
+  { code: Schema.Int }
+) {
+  override readonly [Runtime.errorReported] = false;
+  override readonly [Runtime.errorExitCode] = this.code;
+}
+
 const docker = Effect.fnUntraced(function* (...words: ReadonlyArray<string>) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
   const code = yield* spawner.exitCode(
     ChildProcess.make('docker', words, { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' })
   );
 
-  if (code !== 0) return yield* Effect.die(`docker ${words[0]} ended with code ${code}`);
+  if (code !== 0) return yield* DockerFailed.make({ code });
 });
 
 const runInPinnedToolchain = Effect.gen(function* () {
@@ -35,7 +45,9 @@ const runInPinnedToolchain = Effect.gen(function* () {
     '--rm',
     `--user=${uid}:${gid}`,
     '--env=HOME=/tmp',
-    `--volume=${path.resolve(engineRoot, '../..')}:/whatthepg`,
+    // SYNC: c/shims.c gives the WebAssembly Postgres this user.
+    `--env=WTPG_UID=${uid}`,
+    `--volume=${repositoryRoot}:/whatthepg`,
     '--workdir=/whatthepg/packages/engine',
     image,
     'node',

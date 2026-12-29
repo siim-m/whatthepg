@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { outputRoot } from '../build/Paths.ts';
+import { dist } from '../build/Paths.ts';
 
 /** Every statement that ran to make the page's figures, one list for each server they ran in. */
 export const Sessions = Schema.Array(
@@ -17,7 +17,7 @@ export const Sessions = Schema.Array(
 
 export type Sessions = typeof Sessions.Type;
 
-export const sessionsFile = `${outputRoot}/statements.json`;
+export const sessionsFile = `${dist}/statements.json`;
 
 /** How a server compiled by GCC answered the same statements. */
 export const Replay = Schema.Struct({

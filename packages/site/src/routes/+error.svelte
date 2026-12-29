@@ -1,5 +1,5 @@
 <script lang="ts">
-  import TopBar from '#lib/guide/TopBar.svelte';
+  import TopBar from '#lib/site/TopBar.svelte';
 </script>
 
 <div class="studio site-page">

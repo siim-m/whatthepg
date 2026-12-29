@@ -8,7 +8,7 @@ export default defineConfig({
     '**/.work/**',
     '**/dist/**',
     '**/.svelte-kit/**',
-    '**/build/**',
+    'packages/site/build/**',
     '.reference/**',
     '.scratch/**',
   ],

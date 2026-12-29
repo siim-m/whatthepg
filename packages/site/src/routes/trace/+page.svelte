@@ -2,30 +2,30 @@
   import { replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { onMount, untrack } from 'svelte';
-  import Icon from '#lib/controls/Icon.svelte';
-  import About from '#lib/debugger/About.svelte';
-  import { initialCatalog } from '#lib/debugger/Catalog.ts';
-  import Editor from '#lib/debugger/Editor.svelte';
+  import { getAppState } from '#lib/site/AppState.svelte.ts';
+  import Icon from '#lib/site/Icon.svelte';
+  import Metadata from '#lib/site/Metadata.svelte';
+  import { brand } from '#lib/site/Site.ts';
+  import TopBar from '#lib/site/TopBar.svelte';
+  import About from '#lib/tracer/About.svelte';
+  import { initialCatalog } from '#lib/tracer/Catalog.ts';
+  import Editor from '#lib/tracer/Editor.svelte';
   import {
     featuredExperiments,
     moreQuirkPresets,
     options,
     type PresetKey,
     type Side,
-  } from '#lib/debugger/Experiments.ts';
-  import Output from '#lib/debugger/Output.svelte';
-  import Replay from '#lib/debugger/Replay.svelte';
-  import Tables from '#lib/debugger/Tables.svelte';
-  import type { Topic } from '#lib/debugger/Verification.ts';
-  import Metadata from '#lib/guide/Metadata.svelte';
-  import { getSession } from '#lib/guide/Session.svelte.ts';
-  import { brand } from '#lib/guide/Site.ts';
-  import TopBar from '#lib/guide/TopBar.svelte';
-  import * as Shared from '#lib/playground/Shared.ts';
+  } from '#lib/tracer/Experiments.ts';
+  import Output from '#lib/tracer/Output.svelte';
+  import Replay from '#lib/tracer/Replay.svelte';
+  import * as Shared from '#lib/tracer/SharedLink.ts';
+  import Tables from '#lib/tracer/Tables.svelte';
+  import type { Topic } from '#lib/tracer/Verification.ts';
 
   const { data } = $props();
-  const session = getSession();
-  const desk = session.desk;
+  const session = getAppState();
+  const tracer = session.tracer;
 
   const featured = featuredExperiments;
   const moreQuirks = moreQuirkPresets;
@@ -42,32 +42,32 @@
   let narrow = $state(false);
   let help = $state<Topic>('graph');
 
-  const sheet = $derived(desk.sheet);
-  const single = $derived(sheet.sandbox);
-  const active = $derived(sheet.result);
-  const a = $derived(sheet.results[0]);
-  const b = $derived(sheet.results[1]);
+  const workspace = $derived(tracer.workspace);
+  const single = $derived(workspace.sandbox);
+  const active = $derived(workspace.result);
+  const a = $derived(workspace.results[0]);
+  const b = $derived(workspace.results[1]);
 
   const isCustomCompare = $derived(
-    !single && (!sheet.pristine || sheet.scenario.key === 'compare')
+    !single && (!workspace.pristine || workspace.scenario.key === 'compare')
   );
 
-  const tableCount = $derived(single ? desk.tables.length : initialCatalog.length);
+  const tableCount = $derived(single ? tracer.tables.length : initialCatalog.length);
   const activeDialog = $derived(popup ?? (narrow && tablesOpen ? 'tables' : undefined));
 
   const canRun = $derived(
-    single ? sheet.sql.trim().length > 0 : sheet.text.every((sql) => sql.trim().length > 0)
+    single ? workspace.sql.trim().length > 0 : workspace.text.every((sql) => sql.trim().length > 0)
   );
 
-  const showOutput = $derived(single || !!a || !!b || sheet.loading);
+  const showOutput = $derived(single || !!a || !!b || workspace.loading);
 
   const runSql = () => {
-    if (desk.busy || !canRun) return;
-    void desk.execute(!single);
+    if (tracer.busy || !canRun) return;
+    void tracer.execute(!single);
   };
 
   $effect(() => {
-    if (desk.target && typeof window !== 'undefined' && window.innerWidth <= 860) {
+    if (tracer.target && typeof window !== 'undefined' && window.innerWidth <= 860) {
       mobileTab = 'trace';
     }
   });
@@ -91,57 +91,57 @@
   };
 
   const selectPreset = (key: PresetKey) => {
-    if (desk.busy) return;
+    if (tracer.busy) return;
     fromStory = undefined;
 
     if (key !== 'sql') {
       lastCompare = key;
-      desk.loadExample(key);
+      tracer.loadExample(key);
     } else {
-      desk.open(key);
+      tracer.open(key);
     }
 
     syncUrl(key, key === 'sql');
   };
 
   const setMode = (mode: 'compare' | 'single') => {
-    if (desk.busy) return;
+    if (tracer.busy) return;
 
     if (mode === 'single') {
-      desk.open('sql');
-      desk.sheet.view = 'rows';
+      tracer.open('sql');
+      tracer.workspace.view = 'rows';
       mobileTab = 'sql';
       syncUrl('sql', true);
     } else {
-      desk.open(lastCompare);
+      tracer.open(lastCompare);
       syncUrl(lastCompare, false);
     }
   };
 
   const createOwnTables = () => {
-    if (desk.busy) return;
+    if (tracer.busy) return;
 
     if (narrow) tablesOpen = false;
     setMode('single');
 
-    if (!desk.empty && !desk.edited && desk.sheet.pristine) {
-      void desk.reset(true);
+    if (!tracer.empty && !tracer.edited && tracer.workspace.pristine) {
+      void tracer.reset(true);
     }
   };
 
   const requestReset = (empty: boolean) => {
-    if (single && (desk.edited || !sheet.pristine)) {
+    if (single && (tracer.edited || !workspace.pristine)) {
       popup = empty ? 'empty' : 'reset';
 
       return;
     }
 
-    void desk.reset(empty);
+    void tracer.reset(empty);
   };
 
   const confirmReset = (empty: boolean) => {
     popup = undefined;
-    void desk.reset(empty);
+    void tracer.reset(empty);
   };
 
   const explain = (topic: Topic = 'graph') => {
@@ -187,7 +187,7 @@
 
         if (window.innerWidth <= 860 && handoff.at) mobileTab = 'trace';
 
-        void desk.openAt(handoff.preset, {
+        void tracer.openAt(handoff.preset, {
           side: handoff.side,
           at: handoff.at,
           sql: handoff.sql,
@@ -201,7 +201,7 @@
 
       if (shared && shared !== 'Damaged') {
         lastCompare = 'compare';
-        void desk.openAt('compare', { sql: [shared.a, shared.b] });
+        void tracer.openAt('compare', { sql: [shared.a, shared.b] });
 
         return;
       }
@@ -209,11 +209,11 @@
       const modeParam = params.get('mode');
 
       if (modeParam === 'single' || modeParam === 'scratch') {
-        desk.open('sql');
-        desk.sheet.view = 'rows';
+        tracer.open('sql');
+        tracer.workspace.view = 'rows';
 
-        if (params.get('empty') === '1' && !desk.empty && !desk.edited) {
-          void desk.reset(true);
+        if (params.get('empty') === '1' && !tracer.empty && !tracer.edited) {
+          void tracer.reset(true);
         }
 
         return;
@@ -231,7 +231,7 @@
 
       if (window.innerWidth <= 860 && at) mobileTab = 'trace';
 
-      void desk.openAt(requested, { side, at });
+      void tracer.openAt(requested, { side, at });
     };
 
     init();
@@ -278,7 +278,7 @@
         <button
           class={!single ? 'active' : ''}
           aria-pressed={!single}
-          disabled={desk.busy}
+          disabled={tracer.busy}
           onclick={() => setMode('compare')}
         >
           Compare
@@ -286,7 +286,7 @@
         <button
           class={single ? 'active' : ''}
           aria-pressed={single}
-          disabled={desk.busy}
+          disabled={tracer.busy}
           onclick={() => setMode('single')}
         >
           Single query
@@ -298,8 +298,8 @@
           <span class="sr-only">Load a SQL example</span>
           <select
             aria-label="Load a SQL example"
-            disabled={desk.busy}
-            value={isCustomCompare ? '__custom' : sheet.scenario.key}
+            disabled={tracer.busy}
+            value={isCustomCompare ? '__custom' : workspace.scenario.key}
             onchange={(e) => {
               const next = validPreset(e.currentTarget.value);
 
@@ -334,20 +334,20 @@
       {/if}
 
       <button
-        class={[desk.busy ? 'secondary stop-btn' : 'primary', 'run-btn']}
-        disabled={!desk.busy && !canRun}
+        class={[tracer.busy ? 'secondary stop-btn' : 'primary', 'run-btn']}
+        disabled={!tracer.busy && !canRun}
         title={
-          desk.busy
+          tracer.busy
             ? 'Stop running query'
             : (single ? 'Run SQL' : 'Run both queries') + ' (Ctrl or ⌘ + Enter)'
         }
-        aria-label={desk.busy ? 'Stop' : single ? 'Run SQL' : 'Run both'}
-        onclick={() => (desk.busy ? desk.stop() : runSql())}
+        aria-label={tracer.busy ? 'Stop' : single ? 'Run SQL' : 'Run both'}
+        onclick={() => (tracer.busy ? tracer.stop() : runSql())}
       >
-        {#if desk.busy}
+        {#if tracer.busy}
           <span class="spinner stop-spin"></span>
-          {#if desk.downloading}
-            {desk.downloadPercent ? desk.downloadPercent + '%' : 'Loading'}
+          {#if tracer.downloading}
+            {tracer.downloadPercent ? tracer.downloadPercent + '%' : 'Loading'}
           {:else}
             Stop
           {/if}
@@ -361,12 +361,12 @@
 
       <span class="spacer"></span>
 
-      {#if !single && sheet.scenario.key !== 'compare' && !sheet.pristine}
+      {#if !single && workspace.scenario.key !== 'compare' && !workspace.pristine}
         <button
           class="quiet tool-btn"
-          disabled={desk.busy}
+          disabled={tracer.busy}
           title="Restore the original queries"
-          onclick={() => requestReset(desk.empty)}
+          onclick={() => requestReset(tracer.empty)}
         >
           <Icon
             name="run"
@@ -377,16 +377,16 @@
         <div class="single-tools">
           <button
             class="quiet tool-btn"
-            disabled={desk.busy}
-            onclick={() => requestReset(!desk.empty)}
+            disabled={tracer.busy}
+            onclick={() => requestReset(!tracer.empty)}
           >
-            {desk.empty ? 'Load sample tables' : 'Start empty'}
+            {tracer.empty ? 'Load sample tables' : 'Start empty'}
           </button>
-          {#if desk.edited || !sheet.pristine}
+          {#if tracer.edited || !workspace.pristine}
             <button
               class="quiet tool-btn"
-              disabled={desk.busy}
-              onclick={() => requestReset(desk.empty)}
+              disabled={tracer.busy}
+              onclick={() => requestReset(tracer.empty)}
             >
               <Icon
                 name="run"
@@ -439,12 +439,12 @@
         class={['query-card', single && 'is-single', mobileTab !== 'sql' && 'mobile-hidden']}
       >
         <Editor
-          {desk}
+          {tracer}
           {single}
         />
         {#if showOutput}
           <Output
-            {desk}
+            {tracer}
             explain={() => explain('time')}
           />
         {/if}
@@ -453,22 +453,22 @@
       <section
         class={[
           'trace-pane',
-          !active && !sheet.loading && 'is-empty',
+          !active && !workspace.loading && 'is-empty',
           mobileTab !== 'trace' && (single || showOutput) && 'mobile-hidden',
         ]}
         aria-label="Postgres C execution trace"
       >
-        {#if active && desk.atlas && active.run.trace.eventCount > 0}
+        {#if active && tracer.atlas && active.run.trace.eventCount > 0}
           {#key active}
             <Replay
-              {desk}
-              atlas={desk.atlas}
+              {tracer}
+              atlas={tracer.atlas}
               result={active}
-              name={sheet.scenario.key}
+              name={workspace.scenario.key}
               explain={() => explain('graph')}
             />
           {/key}
-        {:else if sheet.loading}
+        {:else if workspace.loading}
           <div
             class="trace-empty"
             role="status"
@@ -478,10 +478,10 @@
         {:else}
           <div class="trace-empty">
             {#if !single}
-              <h2>{sheet.scenario.name}</h2>
+              <h2>{workspace.scenario.name}</h2>
             {/if}
             <p>
-              {single ? 'Run SQL above to record a C trace.' : sheet.scenario.question}
+              {single ? 'Run SQL above to record a C trace.' : workspace.scenario.question}
             </p>
             {#if !single}
               <p class="empty-hint">
@@ -510,7 +510,7 @@
         </div>
         <div class="rail-body">
           <Tables
-            {desk}
+            {tracer}
             playground={createOwnTables}
           />
         </div>
@@ -551,7 +551,7 @@
       <div class="modal-scroll">
         {#if activeDialog === 'tables'}
           <Tables
-            {desk}
+            {tracer}
             playground={createOwnTables}
           />
         {:else if activeDialog === 'empty' || activeDialog === 'reset'}

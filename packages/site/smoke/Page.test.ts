@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { type Browser, chromium, firefox, type Locator, type Page, webkit } from 'playwright';
 import { preview, type PreviewServer } from 'vite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { brand, tagline } from '../src/lib/guide/Site.ts';
+import { brand, tagline } from '#lib/site/Site.ts';
 
 const browsers = {
   chrome: () => chromium.launch({ channel: 'chrome' }),

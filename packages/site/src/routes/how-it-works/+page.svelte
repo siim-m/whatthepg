@@ -1,20 +1,20 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { onMount } from 'svelte';
-  import Icon from '#lib/controls/Icon.svelte';
-  import { count } from '#lib/figures/Format.ts';
-  import BuildDiagram from '#lib/guide/BuildDiagram.svelte';
-  import Metadata from '#lib/guide/Metadata.svelte';
-  import RecordedCalls from '#lib/guide/RecordedCalls.svelte';
-  import { getSession } from '#lib/guide/Session.svelte.ts';
-  import TopBar from '#lib/guide/TopBar.svelte';
-  import CostExpression from '#lib/limit/CostExpression.svelte';
-  import '#lib/limit/limit.css';
-  import { liveLimit } from '#lib/limit/Model.ts';
+  import BuildDiagram from '#lib/how-it-works/BuildDiagram.svelte';
+  import CostExpression from '#lib/how-it-works/CostExpression.svelte';
+  import { liveLimit } from '#lib/how-it-works/LimitExample.ts';
+  import RecordedCalls from '#lib/how-it-works/RecordedCalls.svelte';
+  import { getAppState } from '#lib/site/AppState.svelte.ts';
+  import { count } from '#lib/site/Format.ts';
+  import Icon from '#lib/site/Icon.svelte';
+  import Metadata from '#lib/site/Metadata.svelte';
+  import '#lib/how-it-works/how-it-works.css';
+  import TopBar from '#lib/site/TopBar.svelte';
 
   const { data } = $props();
   let ready = $state(false);
-  const session = getSession();
+  const session = getAppState();
   const example = $derived(data.sample);
   const check = $derived(data.verification);
   let returned = $state(false);
@@ -181,7 +181,7 @@
             PostgreSQL’s guide to EXPLAIN ↗
           </a>
         </div>
-        {#if session.desk.empty || session.desk.edited}
+        {#if session.tracer.empty || session.tracer.edited}
           <p class="explain-note">
             This uses your current Single query database. The example expects the original sample
             tables.

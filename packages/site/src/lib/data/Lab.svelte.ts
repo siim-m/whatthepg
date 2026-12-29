@@ -1,21 +1,14 @@
 import type * as Atlas from '@whatthepg/trace/Atlas';
 import * as Effect from 'effect/Effect';
 import * as ManagedRuntime from 'effect/ManagedRuntime';
-import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
-import { createContext } from 'svelte';
 import { Engine, layer as engineLayer } from '#lib/engine/Engine.ts';
 import type { Statement, Status } from '#lib/engine/EngineRpc.ts';
 import * as Recording from '#lib/run/Recording.ts';
 import * as Run from '#lib/run/Run.ts';
 import type { Runner, RunOptions } from '#lib/run/Runner.ts';
 import type { Session } from '#lib/run/Session.ts';
-import {
-  AtlasFiles,
-  layer as atlasLayer,
-  type FunctionSource,
-  type MapData,
-} from './AtlasFiles.ts';
+import { AtlasFiles, layer as atlasLayer, type FunctionSource } from './AtlasFiles.ts';
 import { download } from './Download.ts';
 
 export type EngineState = Status | { readonly _tag: 'Asleep' };
@@ -31,14 +24,7 @@ const wordsOf = (bytes: Uint8Array): Uint32Array =>
 export class Lab implements Runner {
   engine: EngineState = $state.raw({ _tag: 'Asleep' });
 
-  /** How much of the map's files has arrived. */
-  mapBytes = $state(0);
-
-  readonly #atlasRuntime = ManagedRuntime.make(
-    atlasLayer((count) => {
-      this.mapBytes += count;
-    })
-  );
+  readonly #atlasRuntime = ManagedRuntime.make(atlasLayer);
 
   readonly #recordings = new Map<string, Promise<ReadonlyArray<Run.Run>>>();
 
@@ -52,9 +38,6 @@ export class Lab implements Runner {
 
   readonly atlas = (): Promise<Atlas.Atlas> =>
     this.#atlasRuntime.runPromise(AtlasFiles.use((files) => files.atlas));
-
-  readonly map = (): Promise<MapData> =>
-    this.#atlasRuntime.runPromise(AtlasFiles.use((files) => files.map));
 
   readonly functionSource = (functionIndex: number): Promise<FunctionSource> =>
     this.#atlasRuntime.runPromise(AtlasFiles.use((files) => files.functionSource(functionIndex)));
@@ -168,16 +151,6 @@ export class Lab implements Runner {
     return loading;
   };
 
-  /** What an experiment measured when the site was built. */
-  readonly facts = async <S extends Schema.Top & { readonly DecodingServices: never }>(
-    name: string,
-    schema: S
-  ): Promise<S['Type']> => {
-    const bytes = await Effect.runPromise(download(`recordings/${name}.json.gz`));
-
-    return Schema.decodeSync(Schema.fromJsonString(schema))(new TextDecoder().decode(bytes));
-  };
-
   // WARNING: any question can be the first one to a server that starts over, so each has to bring what was changed before.
   readonly #withChanges = (session: Session): Session => ({
     ...session,
@@ -217,5 +190,3 @@ export class Lab implements Runner {
     void this.#atlasRuntime.dispose();
   };
 }
-
-export const [getLab, setLab] = createContext<Lab>();

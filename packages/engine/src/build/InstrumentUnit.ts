@@ -1,14 +1,10 @@
-/**
- * Rewrites one C file's IR. The build runs this as its own process for each file:
- * `node InstrumentUnit.ts <input.ll> <output.ll> <unit.json> <source root> <build root>`
- */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { posix as path } from 'node:path';
 import { instrument } from '../instrument/Instrument.ts';
 import { detailOf } from './Detail.ts';
+import { postgresSource, wasmBuild } from './Paths.ts';
 
-const [input = '', output = '', metadata = '', sourceRoot = '', buildRoot = ''] =
-  process.argv.slice(2);
+const [inputIr = '', outputIr = '', unitJson = ''] = process.argv.slice(2);
 
 const sources = new Map<string, ReadonlyArray<string>>();
 
@@ -24,15 +20,14 @@ const sourceLines = (file: string): ReadonlyArray<string> => {
   return lines;
 };
 
-/** The path as Postgres' repository has it, for both upstream and generated files. */
 const repositoryPath = (file: string): string => {
   const normal = path.normalize(file);
-  const root = [sourceRoot, buildRoot].find((candidate) => normal.startsWith(`${candidate}/`));
+  const root = [postgresSource, wasmBuild].find((candidate) => normal.startsWith(`${candidate}/`));
 
   return root === undefined ? normal : normal.slice(root.length + 1);
 };
 
-const ir = readFileSync(input, 'utf8');
+const ir = readFileSync(inputIr, 'utf8');
 
 const unit = instrument(ir, {
   detailOf: (file, functionName) => detailOf(repositoryPath(file), functionName),
@@ -45,10 +40,10 @@ const unit = instrument(ir, {
   ]),
 });
 
-writeFileSync(output, unit.ir);
+writeFileSync(outputIr, unit.ir);
 
 writeFileSync(
-  metadata,
+  unitJson,
   JSON.stringify({
     siteCount: unit.siteCount,
     functions: unit.functions.map((entry) => ({ ...entry, file: repositoryPath(entry.file) })),

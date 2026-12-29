@@ -9,58 +9,59 @@ const maxErrorLength = 6000;
 export class CommandFailed extends Schema.TaggedError<
   CommandFailed,
   { readonly brand: unique symbol }
->()('CommandFailed', { command: Schema.String, output: Schema.String }) {}
-
-export interface RunOptions {
-  readonly directory?: string;
-  readonly environment?: Readonly<Record<string, string>>;
+>()('CommandFailed', {
+  command: Schema.String,
+  directory: Schema.String,
+  code: Schema.Int,
+  output: Schema.String,
+}) {
+  override get message(): string {
+    return `${this.directory} $ ${this.command}\nended with code ${this.code}\n${this.output}`;
+  }
 }
 
+export interface RunOptions {
+  /** Where the command runs; by default, where the build itself does. */
+  readonly directory?: string;
+  readonly environment?: Readonly<Record<string, string>>;
+  readonly isLogged?: boolean;
+}
+
+const textOf = <E, R>(bytes: Stream.Stream<Uint8Array, E, R>) =>
+  bytes.pipe(Stream.decodeText(), Stream.mkString);
+
+/** Runs a command and gives back what it wrote to its standard output. */
 export const run = Effect.fnUntraced(function* (
   words: ReadonlyArray<string>,
-  options: RunOptions = {}
+  { directory = process.cwd(), environment = {}, isLogged = false }: RunOptions = {}
 ) {
   const [command = '', ...rest] = words;
 
-  return yield* Effect.scoped(
-    Effect.gen(function* () {
-      const handle = yield* ChildProcess.make(command, rest, {
-        ...(options.directory === undefined ? {} : { cwd: options.directory }),
-        env: options.environment ?? {},
-        extendEnv: true,
-      });
-      const output = yield* handle.all.pipe(Stream.decodeText(), Stream.mkString);
-      const code = yield* handle.exitCode;
+  if (isLogged) yield* Effect.log(`${directory} $ ${words.join(' ')}`);
 
-      if (code !== 0) {
-        return yield* CommandFailed.make({
-          command: words.join(' ').slice(0, maxErrorLength),
-          output: output.slice(-maxErrorLength),
-        });
-      }
+  const handle = yield* ChildProcess.make(command, rest, {
+    cwd: directory,
+    env: environment,
+    extendEnv: true,
+    stdin: 'ignore',
+  });
 
-      return output;
-    })
+  const [output, errors, code] = yield* Effect.all(
+    [textOf(handle.stdout), textOf(handle.stderr), handle.exitCode],
+    { concurrency: 'unbounded' }
   );
-});
 
-/**
- * Blanks what bison and flex write to point the compiler back at their grammar files, whose line
- * numbers coverage doesn't follow.
- */
-export const blankLineDirectives = (directory: string) =>
-  run([
-    'find',
-    directory,
-    '-name',
-    '*.c',
-    '-exec',
-    'sed',
-    '--in-place',
-    's/^#line .*$//',
-    '{}',
-    '+',
-  ]);
+  if (code !== 0) {
+    return yield* CommandFailed.make({
+      command: words.join(' ').slice(0, maxErrorLength),
+      directory,
+      code,
+      output: `${output}${errors}`.slice(-maxErrorLength),
+    });
+  }
+
+  return output;
+}, Effect.scoped);
 
 export const step = <A, E, R>(
   title: string,
@@ -72,16 +73,4 @@ export const step = <A, E, R>(
       Effect.log(`${title} (${Duration.toSeconds(duration).toFixed(1)} s)`)
     ),
     Effect.map(([, result]) => result)
-  );
-
-export const reportFailure = <A, E extends { readonly _tag: string }, R>(
-  effect: Effect.Effect<A, E | CommandFailed, R>
-) =>
-  effect.pipe(
-    Effect.tapError((error) =>
-      Schema.is(CommandFailed)(error)
-        ? Effect.logError(`${error.command}
-${error.output}`)
-        : Effect.void
-    )
   );

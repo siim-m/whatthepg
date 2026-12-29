@@ -2,21 +2,22 @@ import { posix as path } from 'node:path';
 
 export const engineRoot = path.resolve(import.meta.dirname, '../..');
 
+export const repositoryRoot = path.resolve(engineRoot, '../..');
+
+/** What the site and the tools read. */
+export const dist = `${engineRoot}/dist`;
+
 /** Everything that can be thrown away and built again. */
 export const workRoot = `${engineRoot}/.work`;
 
-export const sourceRoot = `${workRoot}/postgres-source`;
+export const postgresSource = `${workRoot}/postgres-source`;
 
-/** What the site and the tools read. */
-export const outputRoot = `${engineRoot}/dist`;
+/** The makefiles and generated C that Postgres' configure and make leave for a WebAssembly build. */
+export const wasmBuild = `${workRoot}/wasm-build`;
 
-export const buildRoot = `${workRoot}/build`;
+export const wasmObjects = `${workRoot}/wasm-objects`;
 
-export const unitRoot = `${workRoot}/units`;
+export const generatedHeaders = `${workRoot}/generated-headers`;
 
-export const generatedRoot = `${workRoot}/generated`;
-
-/** An installed Postgres as its programs expect to find it, next to `bin`. */
-export const installRoot = `${workRoot}/root`;
-
-export const basesFile = `${workRoot}/bases.json`;
+/** The WebAssembly Postgres laid out as its programs expect to find it, next to `bin`. */
+export const wasmInstall = `${workRoot}/wasm-install`;

@@ -3,8 +3,8 @@ import { gunzipSync } from 'node:zlib';
 import { Replay } from '@whatthepg/engine/verify/Statements';
 import * as Atlas from '@whatthepg/trace/Atlas';
 import * as Schema from 'effect/Schema';
-import { publicAddress } from '#lib/guide/Address.server.ts';
-import { brand, pages, tagline } from '#lib/guide/Site.ts';
+import { publicAddress } from '#lib/site/Address.server.ts';
+import { brand, pages, tagline } from '#lib/site/Site.ts';
 
 const address = publicAddress();
 const base = new URL(address ?? 'https://preview.invalid/');

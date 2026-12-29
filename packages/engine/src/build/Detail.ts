@@ -1,10 +1,12 @@
 import type { Detail } from '../instrument/Instrument.ts';
 
-/** Code that a visitor's queries can reach but that isn't part of the server itself. */
-const outside = [/^src\/backend\/snowball\//u, /^src\/include\/snowball\//u, /^contrib\//u];
+const notPartOfTheServer = [
+  /^src\/backend\/snowball\//u,
+  /^src\/include\/snowball\//u,
+  /^contrib\//u,
+];
 
-/** Code whose every step repeats too often, or is too generic, to log its values. */
-const quiet = [
+const tooRepetitiveToLogValues = [
   /^src\/(?:common|port|timezone|include)\//u,
   /^src\/backend\/(?:lib|nodes|port|regex)\//u,
   /^src\/backend\/utils\/(?:activity|hash|mb|mmgr)\//u,
@@ -14,14 +16,15 @@ const quiet = [
   /(?:gram|scan|scanner)\.c$/u,
 ];
 
-/** Functions in quiet files whose values are worth the room. */
-const loud = new Set(['process_integer_literal']);
+const loggedAnyway = new Set(['process_integer_literal']);
 
 /** How much to record of a function in the file at `path`, given from the source root. */
 export const detailOf = (path: string, functionName: string): Detail => {
-  if (!path.startsWith('src/') || outside.some((pattern) => pattern.test(path))) return 'Nothing';
+  if (!path.startsWith('src/') || notPartOfTheServer.some((pattern) => pattern.test(path)))
+    return 'Nothing';
 
-  return quiet.some((pattern) => pattern.test(path)) && !loud.has(functionName)
+  return tooRepetitiveToLogValues.some((pattern) => pattern.test(path)) &&
+    !loggedAnyway.has(functionName)
     ? 'Regions'
     : 'Everything';
 };

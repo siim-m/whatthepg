@@ -1,10 +1,10 @@
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
-import * as NodeServices from '@effect/platform-node/NodeServices';
 import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Schema from 'effect/Schema';
-import { outputRoot } from '../build/Paths.ts';
-import { reportFailure, step } from '../build/Run.ts';
+import { dist } from '../build/Paths.ts';
+import { step } from '../build/Run.ts';
+import { services } from '../build/Services.ts';
 import * as Native from './Native.ts';
 import { Replay, Sessions, sessionsFile } from './Statements.ts';
 
@@ -40,11 +40,15 @@ const replay = Effect.gen(function* () {
       if (withoutTimes(reply) === withoutTimes(answer?.reply)) total.sameReplies += 1;
       else yield* Effect.logWarning(`Another reply to ${sql}`);
 
+      if (answer?.plans.length !== plans.length) {
+        return yield* Effect.die(`Another number of plans for ${sql}`);
+      }
+
       for (const [at, plan] of plans.entries()) {
         total.plans += 1;
 
-        if (withoutMemory(plan) === withoutMemory(answer?.plans[at])) total.samePlans += 1;
-        else yield* Effect.logWarning(`Another plan for ${sql}: ${plan} ${answer?.plans[at]}`);
+        if (withoutMemory(plan) === withoutMemory(answer.plans[at])) total.samePlans += 1;
+        else yield* Effect.logWarning(`Another plan for ${sql}: ${plan} ${answer.plans[at]}`);
       }
     }
   }
@@ -58,14 +62,9 @@ const replay = Effect.gen(function* () {
   }
 
   yield* files.writeFileString(
-    `${outputRoot}/replay.json`,
+    `${dist}/replay.json`,
     yield* Schema.encodeEffect(Schema.fromJsonString(Replay))(total)
   );
 });
 
-Native.prepare.pipe(
-  Effect.andThen(replay),
-  reportFailure,
-  Effect.provide(NodeServices.layer),
-  NodeRuntime.runMain
-);
+Native.prepare.pipe(Effect.andThen(replay), Effect.provide(services), NodeRuntime.runMain);

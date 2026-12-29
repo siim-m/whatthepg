@@ -1,4 +1,4 @@
-import { publicAddress } from '#lib/guide/Address.server.ts';
+import { publicAddress } from '#lib/site/Address.server.ts';
 
 export const prerender = true;
 

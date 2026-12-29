@@ -6,11 +6,11 @@ import * as Plan from '@whatthepg/trace/Plan';
 import * as Trace from '@whatthepg/trace/Trace';
 import * as Wire from '@whatthepg/trace/Wire';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { outputRoot } from '../build/Paths.ts';
+import { dist } from '../build/Paths.ts';
 import * as NodeServer from './NodeServer.ts';
 import type { Postgres } from './Postgres.ts';
 
-describe.skipIf(!existsSync(`${outputRoot}/postgres.wasm`))('the built server', () => {
+describe.skipIf(!existsSync(`${dist}/postgres.wasm`))('the built server', () => {
   let atlas: Atlas.Atlas;
   let detailOf: ReturnType<typeof NodeServer.openAtlas>['detailOf'];
   let server: Postgres;

@@ -62,3 +62,12 @@ export const Unit = Schema.Struct({
 });
 
 export type Unit = typeof Unit.Type;
+
+/** SYNC: WTPG_FIRST_SITE in c/trace.h; the recorder's own events have the numbers before it. */
+export const firstSite = 16;
+
+/** Where the numbers of one unit's sites start, once every unit in the server has its own range. */
+export interface NumberedUnit {
+  readonly name: string;
+  readonly base: number;
+}

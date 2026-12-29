@@ -1,5 +1,5 @@
-import { publicAddress } from '#lib/guide/Address.server.ts';
-import { pages } from '#lib/guide/Site.ts';
+import { publicAddress } from '#lib/site/Address.server.ts';
+import { pages } from '#lib/site/Site.ts';
 
 export const prerender = true;
 

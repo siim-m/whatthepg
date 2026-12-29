@@ -756,7 +756,7 @@ export const instrument = (ir: string, options: Options): Unit => {
   };
 };
 
-/** SYNC: packages/site/src/lib/code/Values.ts leaves values of this type out. */
+/** SYNC: packages/site/src/lib/run/Values.ts leaves values of this type out. */
 const unknownType = 'unknown';
 
 // WARNING: clang numbers names that it uses again, so `t_infomask2168` is `t_infomask2`.

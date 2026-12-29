@@ -1,32 +1,34 @@
 import { availableParallelism } from 'node:os';
-import { posix as path } from 'node:path';
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
-import * as NodeServices from '@effect/platform-node/NodeServices';
 import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
+import * as Path from 'effect/Path';
 import * as Schema from 'effect/Schema';
-import { outputRoot, sourceRoot } from '../build/Paths.ts';
-import { reportFailure, run, step } from '../build/Run.ts';
+import { dist, postgresSource } from '../build/Paths.ts';
+import { run, step } from '../build/Run.ts';
+import { services } from '../build/Services.ts';
 import { LineCounts } from './LineCounts.ts';
 import * as Native from './Native.ts';
 import { queries, warmUps } from './Queries.ts';
 
-const { nativeRoot, buildRoot } = Native;
+const { nativeRoot, nativeBuild } = Native;
 
-const reports = `${nativeRoot}/reports`;
-
-const GcovReport = Schema.Struct({
-  current_working_directory: Schema.String,
-  files: Schema.Array(
-    Schema.Struct({
-      file: Schema.String,
-      lines: Schema.Array(Schema.Struct({ line_number: Schema.Int, count: Schema.Int })),
-    })
-  ),
-});
+const GcovReport = Schema.fromJsonString(
+  Schema.Struct({
+    current_working_directory: Schema.String,
+    files: Schema.Array(
+      Schema.Struct({
+        file: Schema.String,
+        lines: Schema.Array(Schema.Struct({ line_number: Schema.Int, count: Schema.Int })),
+      })
+    ),
+  })
+);
 
 const repositoryPath = (file: string): string | undefined => {
-  const root = [`${sourceRoot}/`, `${buildRoot}/`].find((candidate) => file.startsWith(candidate));
+  const root = [`${postgresSource}/`, `${nativeBuild}/`].find((candidate) =>
+    file.startsWith(candidate)
+  );
 
   return root === undefined ? undefined : file.slice(root.length);
 };
@@ -34,29 +36,28 @@ const repositoryPath = (file: string): string | undefined => {
 const recordQuery = Effect.fnUntraced(function* (sql: string) {
   const files = yield* FileSystem.FileSystem;
 
-  yield* run(['find', nativeRoot, '-name', '*.gcda', '-delete']);
+  const path = yield* Path.Path;
+  const findCounters = files.glob('**/*.gcda', { root: nativeRoot });
+
+  for (const counters of yield* findCounters) yield* files.remove(`${nativeRoot}/${counters}`);
+
   yield* Native.serve([
     ...Array.from({ length: warmUps }, () => ({ sql })),
     { sql, isRecorded: true },
   ]);
 
-  yield* run(['rm', '-rf', reports]);
-  yield* files.makeDirectory(reports);
-  yield* run(
-    [
-      'sh',
-      '-c',
-      `find . -name '*.gcda' -print0 | xargs -0 -n 1 -P ${availableParallelism()} sh -c 'gcov --json-format --stdout "$0" > ${reports}/$(echo "$0" | tr / _).json 2>/dev/null'`,
-    ],
-    { directory: nativeRoot }
+  const reports = yield* Effect.forEach(
+    yield* findCounters,
+    (counters) =>
+      run(['gcov', '--json-format', '--stdout', counters], { directory: nativeRoot }).pipe(
+        Effect.flatMap(Schema.decodeEffect(GcovReport))
+      ),
+    { concurrency: availableParallelism() }
   );
+
   const counts = new Map<string, Map<number, number>>();
 
-  for (const name of yield* files.readDirectory(reports)) {
-    const { current_working_directory: directory, files: reported } = yield* files
-      .readFileString(`${reports}/${name}`)
-      .pipe(Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(GcovReport))));
-
+  for (const { current_working_directory: directory, files: reported } of reports) {
     for (const { file, lines } of reported) {
       const place = repositoryPath(path.resolve(directory, file));
 
@@ -87,11 +88,11 @@ const verify = Effect.gen(function* () {
 
   const recorded = yield* step('Ran the queries', Effect.forEach(queries, recordQuery));
 
-  yield* files.makeDirectory(outputRoot, { recursive: true });
+  yield* files.makeDirectory(dist, { recursive: true });
   yield* files.writeFileString(
-    `${outputRoot}/gcov.json`,
+    `${dist}/gcov.json`,
     yield* Schema.encodeEffect(Schema.fromJsonString(LineCounts))(recorded)
   );
 });
 
-verify.pipe(reportFailure, Effect.provide(NodeServices.layer), NodeRuntime.runMain);
+verify.pipe(Effect.provide(services), NodeRuntime.runMain);

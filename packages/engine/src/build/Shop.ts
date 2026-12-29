@@ -2,72 +2,81 @@ import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
 import { seed, settings } from '../runtime/Postgres.ts';
 import { modules } from './ModuleTable.ts';
-import { buildRoot, engineRoot, installRoot, outputRoot, sourceRoot, workRoot } from './Paths.ts';
+import { wasmBuild, engineRoot, wasmInstall, dist, postgresSource, workRoot } from './Paths.ts';
 import { run, step } from './Run.ts';
 
-const share = `${installRoot}/share`;
+const share = `${wasmInstall}/share`;
 
 const catalogFiles = [
-  `${buildRoot}/src/backend/snowball/snowball_create.sql`,
-  `${buildRoot}/src/include/catalog/postgres.bki`,
-  `${buildRoot}/src/include/catalog/system_constraints.sql`,
-  `${sourceRoot}/src/backend/catalog/system_functions.sql`,
-  `${sourceRoot}/src/backend/catalog/system_views.sql`,
-  `${sourceRoot}/src/backend/catalog/information_schema.sql`,
-  `${sourceRoot}/src/backend/catalog/sql_features.txt`,
-  `${sourceRoot}/src/backend/utils/errcodes.txt`,
-  `${sourceRoot}/src/backend/utils/misc/postgresql.conf.sample`,
-  `${sourceRoot}/src/backend/libpq/pg_hba.conf.sample`,
-  `${sourceRoot}/src/backend/libpq/pg_ident.conf.sample`,
-  `${sourceRoot}/src/backend/libpq/pg_hosts.conf.sample`,
+  `${wasmBuild}/src/backend/snowball/snowball_create.sql`,
+  `${wasmBuild}/src/include/catalog/postgres.bki`,
+  `${wasmBuild}/src/include/catalog/system_constraints.sql`,
+  `${postgresSource}/src/backend/catalog/system_functions.sql`,
+  `${postgresSource}/src/backend/catalog/system_views.sql`,
+  `${postgresSource}/src/backend/catalog/information_schema.sql`,
+  `${postgresSource}/src/backend/catalog/sql_features.txt`,
+  `${postgresSource}/src/backend/utils/errcodes.txt`,
+  `${postgresSource}/src/backend/utils/misc/postgresql.conf.sample`,
+  `${postgresSource}/src/backend/libpq/pg_hba.conf.sample`,
+  `${postgresSource}/src/backend/libpq/pg_ident.conf.sample`,
+  `${postgresSource}/src/backend/libpq/pg_hosts.conf.sample`,
 ];
 
 /** Lays the programs and their files out the way `make install` would. */
 export const install = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem;
 
-  yield* files.remove(installRoot, { recursive: true, force: true });
+  yield* files.remove(wasmInstall, { recursive: true, force: true });
 
   for (const folder of ['bin', 'lib', 'share/extension', 'share/tsearch_data']) {
-    yield* files.makeDirectory(`${installRoot}/${folder}`, { recursive: true });
+    yield* files.makeDirectory(`${wasmInstall}/${folder}`, { recursive: true });
   }
 
   yield* run(['cp', ...catalogFiles, share]);
-  yield* run(['cp', '-r', `${sourceRoot}/src/timezone/tznames`, `${share}/timezonesets`]);
-  yield* run([
-    'sh',
-    '-c',
-    `cp ${modules
-      .filter(({ isExtension }) => isExtension)
-      .map(
-        ({ directory }) => `${sourceRoot}/${directory}/*.control ${sourceRoot}/${directory}/*.sql`
-      )
-      .join(' ')} ${share}/extension`,
-  ]);
+  yield* run(['cp', '-r', `${postgresSource}/src/timezone/tznames`, `${share}/timezonesets`]);
 
-  yield* run([
-    'sh',
-    '-c',
-    `cp ${sourceRoot}/src/backend/snowball/stopwords/*.stop ${share}/tsearch_data`,
-  ]);
+  const extensions = yield* files.glob(
+    modules
+      .filter(({ isExtension }) => isExtension)
+      .map(({ directory }) => `${directory}/*.{control,sql}`),
+    { root: postgresSource }
+  );
+
+  const stopWords = yield* files.glob('src/backend/snowball/stopwords/*.stop', {
+    root: postgresSource,
+  });
+
+  const copyFromSource = (names: ReadonlyArray<string>, folder: string) =>
+    run(['cp', ...names, `${share}/${folder}`], { directory: postgresSource });
+
+  yield* copyFromSource(extensions, 'extension');
+  yield* copyFromSource(stopWords, 'tsearch_data');
 
   for (const { name } of modules) {
-    yield* files.writeFileString(`${installRoot}/lib/${name}.so`, '');
+    yield* files.writeFileString(`${wasmInstall}/lib/${name}.so`, '');
   }
 
-  yield* files.writeFileString(`${installRoot}/bin/package.json`, '{"type":"commonjs"}');
+  yield* files.writeFileString(`${wasmInstall}/bin/package.json`, '{"type":"commonjs"}');
 
   for (const program of ['postgres', 'initdb']) {
     const code = yield* files.readFileString(`${workRoot}/${program}.cjs`);
 
-    yield* files.writeFileString(`${installRoot}/bin/${program}`, `#!/usr/bin/env node\n${code}`);
-    yield* files.chmod(`${installRoot}/bin/${program}`, 0o755);
-    yield* files.copyFile(`${workRoot}/${program}.wasm`, `${installRoot}/bin/${program}.wasm`);
+    yield* files.writeFileString(`${wasmInstall}/bin/${program}`, `#!/usr/bin/env node\n${code}`);
+    yield* files.chmod(`${wasmInstall}/bin/${program}`, 0o755);
+    yield* files.copyFile(`${workRoot}/${program}.wasm`, `${wasmInstall}/bin/${program}.wasm`);
   }
 });
 
-/** Settings for loading data quickly and leaving little write-ahead log behind. */
-const loadingSettings = {
+/** The demo database's files, as Postgres keeps them on disk. */
+export const shopData = `${workRoot}/shop`;
+
+const flagsFor = (settings: Readonly<Record<string, string>>): ReadonlyArray<string> =>
+  Object.entries(settings).flatMap(([name, value]) => ['-c', `${name}=${value}`]);
+
+/** The settings that visitors' queries run under. */
+export const servingFlags = flagsFor(settings);
+
+const loadingFlags = flagsFor({
   autovacuum: 'off',
   fsync: 'off',
   wal_level: 'minimal',
@@ -77,75 +86,66 @@ const loadingSettings = {
   max_wal_size: '32MB',
   log_min_messages: 'error',
   io_method: 'sync',
-};
+});
 
-const flagsFor = (values: Readonly<Record<string, string>>): ReadonlyArray<string> =>
-  Object.entries(values).flatMap(([name, value]) => ['-c', `${name}=${value}`]);
-
-const settingFlags = flagsFor(loadingSettings);
-
-/** The settings that visitors' queries run under. */
-export const servingFlags = flagsFor(settings);
-
-const dataRoot = `${workRoot}/shop`;
-
-const runScript = (program: string, dataDirectory: string, script: string, database: string) =>
+// WARNING: this server reads its input as a file, which a shell's `<` gives it and a pipe from Node.js might not.
+const runSqlFile = (database: string, file: string) =>
   run(
     [
       'sh',
       '-c',
-      `${program} --single -j -D ${dataDirectory} ${settingFlags.join(' ')} ${database} < ${script}`,
+      `${wasmInstall}/bin/postgres --single -j -D ${shopData} ${loadingFlags.join(' ')} ${database} < ${file}`,
     ],
-    { environment: { WTPG_SEED: seed } }
+    { environment: { WTPG_SEED: seed }, isLogged: true }
   );
 
-const dropDatabase = (name: string): string =>
-  [
-    `UPDATE pg_database SET datistemplate = false WHERE datname = '${name}';`,
-    `DROP DATABASE ${name};`,
-    'CHECKPOINT;',
-    '',
-  ].join('\n\n');
-
-/** Creates the demo database with Postgres' own initdb, then runs sql/seed.sql in it. */
-export const makeShop = Effect.fnUntraced(function* (programs: string, dataDirectory: string) {
+const dropTemplate = Effect.fnUntraced(function* (name: string, connectedTo: string) {
   const files = yield* FileSystem.FileSystem;
-  const [initdb, postgres] = [`${programs}/initdb`, `${programs}/postgres`];
+  const script = `${shopData}.sql`;
 
-  yield* files.remove(dataDirectory, { recursive: true, force: true });
-  yield* step(
-    'Ran initdb',
-    run([
-      initdb,
-      '-D',
-      dataDirectory,
-      '--username=postgres',
-      '--encoding=UTF8',
-      '--no-locale',
-      '--auth=trust',
-      '--wal-segsize=1',
-      '--no-sync',
-    ])
+  yield* files.writeFileString(
+    script,
+    [
+      `UPDATE pg_database SET datistemplate = false WHERE datname = '${name}';`,
+      `DROP DATABASE ${name};`,
+      'CHECKPOINT;',
+      '',
+    ].join('\n\n')
   );
-
-  const script = `${dataDirectory}.sql`;
-
-  // WARNING: each database holds its own 7 MB copy of the catalogs, so the shop keeps only one.
-  yield* files.writeFileString(script, dropDatabase('template0'));
-  yield* runScript(postgres, dataDirectory, script, 'template1');
-  yield* step(
-    'Filled the shop',
-    runScript(postgres, dataDirectory, `${engineRoot}/sql/seed.sql`, 'postgres')
-  );
-  yield* files.writeFileString(script, dropDatabase('template1'));
-  yield* runScript(postgres, dataDirectory, script, 'postgres');
+  yield* runSqlFile(connectedTo, script);
   yield* files.remove(script);
 });
 
-export const shopDirectory = dataRoot;
+/** Creates the demo database with Postgres' own initdb, then runs sql/seed.sql in it. */
+export const makeShop = Effect.gen(function* () {
+  const files = yield* FileSystem.FileSystem;
 
-/** Time zones by region, from the image's tzdata package. */
-const zones = [
+  yield* files.remove(shopData, { recursive: true, force: true });
+  yield* step(
+    'Ran initdb',
+    run(
+      [
+        `${wasmInstall}/bin/initdb`,
+        '-D',
+        shopData,
+        '--username=postgres',
+        '--encoding=UTF8',
+        '--no-locale',
+        '--auth=trust',
+        '--wal-segsize=1',
+        '--no-sync',
+      ],
+      { isLogged: true }
+    )
+  );
+
+  // WARNING: each database holds its own 7 MB copy of the catalogs, so the shop keeps only one.
+  yield* dropTemplate('template0', 'template1');
+  yield* step('Filled the shop', runSqlFile('postgres', `${engineRoot}/sql/seed.sql`));
+  yield* dropTemplate('template1', 'postgres');
+});
+
+const timeZoneFolders = [
   'UTC',
   'GMT',
   'Etc',
@@ -170,8 +170,8 @@ export const pack = Effect.gen(function* () {
   yield* files.makeDirectory(`${root}/pg/share`, { recursive: true });
   yield* files.writeFileString(`${root}/pg/bin/postgres`, '');
   yield* files.chmod(`${root}/pg/bin/postgres`, 0o755);
-  yield* run(['cp', '-r', dataRoot, `${root}/pg/data`]);
-  yield* run(['cp', '-r', `${installRoot}/lib`, `${root}/pg/lib`]);
+  yield* run(['cp', '-r', shopData, `${root}/pg/data`]);
+  yield* run(['cp', '-r', `${wasmInstall}/lib`, `${root}/pg/lib`]);
 
   for (const folder of ['extension', 'timezonesets', 'tsearch_data']) {
     yield* run(['cp', '-r', `${share}/${folder}`, `${root}/pg/share/${folder}`]);
@@ -181,11 +181,11 @@ export const pack = Effect.gen(function* () {
   yield* run([
     'cp',
     '-r',
-    ...zones.map((zone) => `/usr/share/zoneinfo/${zone}`),
+    ...timeZoneFolders.map((folder) => `/usr/share/zoneinfo/${folder}`),
     `${root}/usr/share/zoneinfo`,
   ]);
 
-  const archive = `${outputRoot}/shop.tar`;
+  const archive = `${dist}/shop.tar`;
 
   yield* run([
     'tar',

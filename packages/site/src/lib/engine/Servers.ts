@@ -21,6 +21,8 @@ const files = {
 
 const Sizes = Schema.Struct({ code: Schema.Int, shop: Schema.Int });
 
+const decodeSizes = Schema.decodeEffect(Schema.fromJsonString(Sizes));
+
 // WARNING: each server takes some 130 MB, so the one that has waited longest makes room for the next.
 const maxServers = 3;
 
@@ -92,12 +94,9 @@ const make = Effect.gen(function* () {
 
   const load = Effect.gen(function* () {
     const sizes = yield* download(new URL(files.sizes, root).href).pipe(
-      Effect.flatMap((bytes) =>
-        Effect.try({
-          try: () =>
-            Schema.decodeSync(Schema.fromJsonString(Sizes))(new TextDecoder().decode(bytes)),
-          catch: (cause) => DownloadFailed.make({ path: files.sizes, cause }),
-        })
+      Effect.flatMap((bytes) => decodeSizes(new TextDecoder().decode(bytes))),
+      Effect.catchTag('SchemaError', (cause) =>
+        Effect.fail(DownloadFailed.make({ path: files.sizes, cause }))
       )
     );
 
