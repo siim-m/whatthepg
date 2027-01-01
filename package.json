@@ -46,7 +46,7 @@
   "devDependencies": {
     "@effect/tsgo": "^0.79.0",
     "@effect/vitest": "catalog:",
-    "@siim-m/config": "^0.6.1",
+    "@siim-m/config": "^0.6.2",
     "@types/node": "catalog:",
     "husky": "9.1.7",
     "lint-staged": "17.7.0",
